@@ -1833,12 +1833,12 @@ bool b3ComputeMeshManifolds( b3World* world, int workerIndex, b3Contact* contact
 	b3Manifold oldManifolds[B3_MAX_MANIFOLDS];
 	if ( oldManifoldCount > 0 )
 	{
-		memcpy( oldManifolds, b3GetContactManifolds( contact ), oldManifoldCount * sizeof( b3Manifold ) );
+		memcpy( oldManifolds, b3GetContactManifolds( world->contactManifolds.data, contact ), oldManifoldCount * sizeof( b3Manifold ) );
 	}
 
 	// Resize and zero manifolds
 	b3ResizeContactManifolds( world, contact, clusterCount );
-	b3Manifold* manifolds = b3GetContactManifolds( contact );
+	b3Manifold* manifolds = b3GetContactManifolds( world->contactManifolds.data, contact );
 
 	bool consumed[B3_MAX_MANIFOLDS] = { 0 };
 

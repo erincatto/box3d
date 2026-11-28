@@ -596,6 +596,7 @@ B3_FORCE_INLINE bool b3PrepareConstraintW( b3ContactConstraintWide* c, b3Contact
 {
 	b3BodySim* sims = context->sims;
 	const b3BodySim* staticSims = context->staticSims;
+	b3Manifold* contactManifolds = context->contactManifolds;
 	b3BodyState* states = context->states;
 #if B3_ENABLE_VALIDATION
 	b3Body* bodies = context->world->bodies.data;
@@ -778,7 +779,7 @@ B3_FORCE_INLINE bool b3PrepareConstraintW( b3ContactConstraintWide* c, b3Contact
 		{
 			if ( manifoldIndex < manifoldCounts[lane] )
 			{
-				const b3Manifold* manifold = b3GetConstContactManifolds( contactLanes[lane] ) + manifoldIndex;
+				const b3Manifold* manifold = b3GetConstContactManifolds( contactManifolds, contactLanes[lane] ) + manifoldIndex;
 				manifoldLanes[lane] = manifold;
 				activeLanes[lane] = 1;
 				pointCounts[lane] = manifold->pointCount;
@@ -1020,7 +1021,7 @@ B3_FORCE_INLINE bool b3PrepareConstraintW( b3ContactConstraintWide* c, b3Contact
 							continue;
 						}
 
-						b3Manifold* manifold = b3GetContactManifolds( c->contacts[lane] ) + manifoldIndex;
+						b3Manifold* manifold = b3GetContactManifolds( contactManifolds, c->contacts[lane] ) + manifoldIndex;
 						if ( pointIndex < manifold->pointCount )
 						{
 							manifold->points[pointIndex].normalVelocity = normalVelocities[lane];
@@ -1075,7 +1076,9 @@ void B3_WIDE( b3PrepareContacts_Convex )( b3SolverBlock block, b3StepContext* co
 				int contactIndex = B3_SIMD_WIDTH * ( localWideIndex + 1 ) + lane;
 				if ( contactIndex < colorContactCount )
 				{
-					b3PrefetchRange( world->contacts.data + contactIds[contactIndex], (int)sizeof( b3Contact ) );
+					int contactId = contactIds[contactIndex];
+					b3PrefetchRange( world->contacts.data + contactId, (int)sizeof( b3Contact ) );
+					b3PrefetchRange( world->contactManifolds.data + contactId, (int)sizeof( b3Manifold ) );
 				}
 			}
 
@@ -1639,6 +1642,8 @@ B3_FORCE_INLINE void b3StoreImpulsesW( b3SolverBlock block, b3StepContext* conte
 	b3BitSet* hitEventBitSet = &taskContext->hitEventBitSet;
 	bool hasHitEvents = taskContext->hasHitEvents;
 	float negHitThreshold = -world->hitEventThreshold;
+	const b3Contact* contacts = world->contacts.data;
+	const b3Manifold* contactManifolds = context->contactManifolds;
 
 	b3ContactConstraintWide* c = b3GetConstraintW( base, manifoldStarts, block.startIndex, fixedManifoldCount );
 	for ( int i = 0; i < block.count; ++i )
@@ -1646,16 +1651,24 @@ B3_FORCE_INLINE void b3StoreImpulsesW( b3SolverBlock block, b3StepContext* conte
 		int manifoldCount = fixedManifoldCount > 0 ? fixedManifoldCount : c->manifoldCount;
 		const b3ContactManifoldWide* manifolds = b3GetManifoldsW( c );
 
-		// Prefetch the next wide constraint's contacts. Convex contacts have inline manifolds.
+		// Prefetch the next wide constraint's contacts and convex manifolds. The manifold address
+		// comes from the contact pointer without a dependent load.
 		if ( i + 1 < block.count )
 		{
 			const b3ContactConstraintWide* next =
 				b3GetConstraintW( base, manifoldStarts, block.startIndex + i + 1, fixedManifoldCount );
 			for ( int lane = 0; lane < B3_SIMD_WIDTH; ++lane )
 			{
-				if ( next->contacts[lane] != NULL )
+				const b3Contact* nextContact = next->contacts[lane];
+				if ( nextContact != NULL )
 				{
-					b3PrefetchRange( next->contacts[lane], (int)sizeof( b3Contact ) );
+					// Fields used here: contactId, flags, overflowManifolds, manifoldCount
+					b3PrefetchRange( nextContact, (int)offsetof( b3Contact, cachedRotationA ) );
+					if ( fixedManifoldCount == 1 )
+					{
+						ptrdiff_t contactId = nextContact - contacts;
+						b3PrefetchRange( contactManifolds + contactId, (int)sizeof( b3Manifold ) );
+					}
 				}
 			}
 		}
@@ -1665,7 +1678,7 @@ B3_FORCE_INLINE void b3StoreImpulsesW( b3SolverBlock block, b3StepContext* conte
 		for ( int lane = 0; lane < B3_SIMD_WIDTH; ++lane )
 		{
 			b3Contact* contact = c->contacts[lane];
-			laneManifolds[lane] = contact != NULL ? b3GetContactManifolds( contact ) : NULL;
+			laneManifolds[lane] = contact != NULL ? b3GetContactManifolds( context->contactManifolds, contact ) : NULL;
 		}
 
 		for ( int lane = 0; lane < B3_SIMD_WIDTH; ++lane )
@@ -1730,7 +1743,7 @@ B3_FORCE_INLINE void b3StoreImpulsesW( b3SolverBlock block, b3StepContext* conte
 				bool flagged = false;
 				for ( int manifoldIndex = 0; manifoldIndex < laneManifoldCount && flagged == false; ++manifoldIndex )
 				{
-					const b3Manifold* m = b3GetConstContactManifolds( contact ) + manifoldIndex;
+					const b3Manifold* m = b3GetConstContactManifolds( context->contactManifolds, contact ) + manifoldIndex;
 					for ( int pointIndex = 0; pointIndex < m->pointCount; ++pointIndex )
 					{
 						const b3ManifoldPoint* mp = m->points + pointIndex;

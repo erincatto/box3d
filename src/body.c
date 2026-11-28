@@ -496,7 +496,7 @@ int b3Body_GetContactData( b3BodyId bodyId, b3ContactData* contactData, int capa
 				(b3ContactId){ contact->contactId + 1, bodyId.world0, 0, contact->generation };
 			contactData[index].shapeIdA = (b3ShapeId){ shapeA->id + 1, bodyId.world0, shapeA->generation };
 			contactData[index].shapeIdB = (b3ShapeId){ shapeB->id + 1, bodyId.world0, shapeB->generation };
-			contactData[index].manifolds = contact->manifoldCount > 0 ? b3GetConstContactManifolds( contact ) : NULL;
+			contactData[index].manifolds = contact->manifoldCount > 0 ? b3GetConstContactManifolds( world->contactManifolds.data, contact ) : NULL;
 			contactData[index].manifoldCount = contact->manifoldCount;
 			index += 1;
 		}

@@ -81,7 +81,7 @@ b3ContactData b3Contact_GetData( b3ContactId contactId )
 
 	if ( contact->manifoldCount > 0 )
 	{
-		data.manifolds = b3GetConstContactManifolds( contact );
+		data.manifolds = b3GetConstContactManifolds( world->contactManifolds.data, contact );
 		data.manifoldCount = contact->manifoldCount;
 	}
 	else
@@ -165,7 +165,7 @@ void b3ResizeContactManifolds( b3World* world, b3Contact* contact, int count )
 
 	if ( count == 1 )
 	{
-		memset( &contact->manifold, 0, sizeof( b3Manifold ) );
+		memset( world->contactManifolds.data + contact->contactId, 0, sizeof( b3Manifold ) );
 	}
 	else if ( count > 1 && oldCount == count )
 	{
@@ -173,7 +173,8 @@ void b3ResizeContactManifolds( b3World* world, b3Contact* contact, int count )
 	}
 }
 
-void b3UpdateRecycledManifolds( b3Contact* contact, const b3BodySim* bodySimA, const b3BodySim* bodySimB )
+void b3UpdateRecycledManifolds( b3Manifold* contactManifolds, b3Contact* contact, const b3BodySim* bodySimA,
+								const b3BodySim* bodySimB )
 {
 	b3Quat dqA = b3MulQuat( bodySimA->transform.q, b3Conjugate( contact->cachedRotationA ) );
 	b3Quat dqB = b3MulQuat( bodySimB->transform.q, b3Conjugate( contact->cachedRotationB ) );
@@ -184,7 +185,7 @@ void b3UpdateRecycledManifolds( b3Contact* contact, const b3BodySim* bodySimA, c
 	b3Vec3 dc = b3SubPos( bodySimB->center, bodySimA->center );
 
 	int manifoldCount = contact->manifoldCount;
-	b3Manifold* manifolds = b3GetContactManifolds( contact );
+	b3Manifold* manifolds = b3GetContactManifolds( contactManifolds, contact );
 	for ( int manifoldIndex = 0; manifoldIndex < manifoldCount; ++manifoldIndex )
 	{
 		b3Manifold* manifold = manifolds + manifoldIndex;
@@ -205,7 +206,8 @@ void b3UpdateRecycledManifolds( b3Contact* contact, const b3BodySim* bodySimA, c
 	}
 }
 
-void b3PrepareRecycledContact( b3Contact* contact, const b3BodySim* awakeSims, const b3BodySim* staticSims )
+void b3PrepareRecycledContact( b3Manifold* contactManifolds, b3Contact* contact, const b3BodySim* awakeSims,
+							   const b3BodySim* staticSims )
 {
 	if ( ( contact->flags & b3_simRecycled ) == 0 )
 	{
@@ -220,7 +222,7 @@ void b3PrepareRecycledContact( b3Contact* contact, const b3BodySim* awakeSims, c
 	const b3BodySim* bodySimA = encodedA >= 0 ? awakeSims + encodedA : staticSims - encodedA - 2;
 	const b3BodySim* bodySimB = encodedB >= 0 ? awakeSims + encodedB : staticSims - encodedB - 2;
 
-	b3UpdateRecycledManifolds( contact, bodySimA, bodySimB );
+	b3UpdateRecycledManifolds( contactManifolds, contact, bodySimA, bodySimB );
 	contact->flags &= ~b3_simRecycled;
 }
 
@@ -274,7 +276,12 @@ void b3CreateContact( b3World* world, b3Shape* shapeA, b3Shape* shapeB, int chil
 	{
 		b3Contact emptyContact = { 0 };
 		b3Array_Push( world->contacts, emptyContact );
+
+		b3Manifold emptyManifold = { 0 };
+		b3Array_Push( world->contactManifolds, emptyManifold );
 	}
+
+	B3_ASSERT( world->contactManifolds.count == world->contacts.count );
 
 	int shapeIdA = shapeA->id;
 	int shapeIdB = shapeB->id;
@@ -637,11 +644,12 @@ static bool b3ComputeConvexManifold( b3World* world, int workerIndex, b3Contact*
 	}
 	else
 	{
-		oldCount = contact->manifold.pointCount;
-		memcpy( oldPoints, contact->manifold.points, oldCount * sizeof( b3ManifoldPoint ) );
+		const b3Manifold* oldManifold = world->contactManifolds.data + contact->contactId;
+		oldCount = oldManifold->pointCount;
+		memcpy( oldPoints, oldManifold->points, oldCount * sizeof( b3ManifoldPoint ) );
 	}
 
-	b3Manifold* manifold = &contact->manifold;
+	b3Manifold* manifold = world->contactManifolds.data + contact->contactId;
 	B3_ASSERT( 0 < geomManifold.pointCount && geomManifold.pointCount <= B3_MAX_MANIFOLD_POINTS );
 	manifold->pointCount = geomManifold.pointCount;
 
@@ -714,7 +722,7 @@ static bool b3UpdateConvexContact( b3World* world, int workerIndex, b3Contact* c
 	if ( flip )
 	{
 		// Not flipping the feature ids because they just need to match and flipping is consistent.
-		b3Manifold* manifold = &contact->manifold;
+		b3Manifold* manifold = world->contactManifolds.data + contact->contactId;
 		manifold->normal = b3Neg( manifold->normal );
 		int pointCount = manifold->pointCount;
 		for ( int i = 0; i < pointCount; ++i )
@@ -784,7 +792,7 @@ static bool b3UpdateConvexContact( b3World* world, int workerIndex, b3Contact* c
 		b3ShapeId shapeIdB = { shapeB->id + 1, world->worldId, shapeB->generation };
 
 		// this call assumes thread safety
-		const b3Manifold* manifold = b3GetConstContactManifolds( contact );
+		const b3Manifold* manifold = b3GetConstContactManifolds( world->contactManifolds.data, contact );
 		b3Pos point = b3OffsetPos( xfA.p, manifold->points[0].anchorA );
 		b3Vec3 normal = manifold->normal;
 		touching = world->preSolveFcn( shapeIdA, shapeIdB, point, normal, world->preSolveContext );
@@ -813,10 +821,15 @@ static bool b3UpdateConvexContact( b3World* world, int workerIndex, b3Contact* c
 
 // Update the contact manifold and touching status.
 // Note: do not assume the shape AABBs are overlapping or are valid.
+// The transforms are passed by pointer. Passing these 28 byte structs by value puts them on the stack and the
+// compiler's piecewise copy caused store forwarding stalls in the narrow phase.
 bool b3UpdateContact( b3World* world, int workerIndex, b3Contact* contact, b3Shape* shapeA, b3Vec3 localCenterA,
-					  b3WorldTransform xfA, b3Shape* shapeB, b3Vec3 localCenterB, b3WorldTransform xfB, bool isFast,
-					  b3Arena arena )
+					  const b3WorldTransform* transformA, b3Shape* shapeB, b3Vec3 localCenterB,
+					  const b3WorldTransform* transformB, bool isFast, b3Arena arena )
 {
+	b3WorldTransform xfA = *transformA;
+	b3WorldTransform xfB = *transformB;
+
 	bool touching;
 
 	B3_ASSERT( shapeB->type != b3_compoundShape );
@@ -905,7 +918,7 @@ bool b3UpdateContact( b3World* world, int workerIndex, b3Contact* contact, b3Sha
 		// The anchor is relative to the child origin but oriented in world space.
 		// Offset the anchor to be relative to the compound origin.
 		int manifoldCount = contact->manifoldCount;
-		b3Manifold* manifolds = b3GetContactManifolds( contact );
+		b3Manifold* manifolds = b3GetContactManifolds( world->contactManifolds.data, contact );
 		b3Vec3 offset = b3RotateVector( xfA.q, child.transform.p );
 		for ( int i = 0; i < manifoldCount; ++i )
 		{
@@ -949,7 +962,7 @@ bool b3UpdateContact( b3World* world, int workerIndex, b3Contact* contact, b3Sha
 		b3Vec3 centerB = b3RotateVector( xfB.q, localCenterB );
 
 		// Adjust anchors to be relative to center of mass
-		b3Manifold* manifolds = b3GetContactManifolds( contact );
+		b3Manifold* manifolds = b3GetContactManifolds( world->contactManifolds.data, contact );
 		for ( int i = 0; i < contact->manifoldCount; ++i )
 		{
 			b3Manifold* manifold = manifolds + i;

@@ -274,6 +274,9 @@ typedef struct b3StepContext
 	// shortcut to body sims from static set
 	b3BodySim* staticSims;
 
+	// b3World::contactManifolds
+	b3Manifold* contactManifolds;
+
 	// array of all shape ids for shapes that have enlarged AABBs
 	int* enlargedShapes;
 	int enlargedShapeCount;

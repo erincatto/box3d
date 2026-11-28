@@ -1459,6 +1459,7 @@ bool b3BeginSolve( b3World* world, b3StepContext* stepContext )
 
 		stepContext->sims = awakeSet->bodySims.data;
 		stepContext->staticSims = b3GetSolverSet( world, b3_staticSet )->bodySims.data;
+		stepContext->contactManifolds = world->contactManifolds.data;
 		stepContext->states = awakeSet->bodyStates.data;
 
 		// count contacts, joints, and colors
@@ -2055,7 +2056,7 @@ void b3BeginBullets( b3World* world, b3StepContext* stepContext )
 					bool found = false;
 					int triangleIndex = 0;
 					int manifoldCount = contact->manifoldCount;
-					b3Manifold* manifolds = b3GetContactManifolds( contact );
+					b3Manifold* manifolds = b3GetContactManifolds( world->contactManifolds.data, contact );
 					for ( int i = 0; i < manifoldCount; ++i )
 					{
 						b3Manifold* manifold = manifolds + i;

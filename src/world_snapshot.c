@@ -33,7 +33,7 @@
 
 // Snapshot image magic 'BNS3' and version
 #define B3_SNAP_MAGIC 0x33534E42u
-#define B3_SNAP_VERSION 13u // inline contact manifold
+#define B3_SNAP_VERSION 12u // body motion lock removal
 
 #define B3_SNAP_FLAG_VALIDATION 0x1u
 #define B3_SNAP_FLAG_DOUBLE_PRECISION 0x2u
@@ -838,10 +838,10 @@ static void b3DesShapes( b3SnapReader* r, b3World* world, b3RecReader* rdr )
 }
 
 // Contact serialization. b3Contact is not fully POD:
-// - overflowManifolds: heap array of b3Manifold when manifoldCount > 1, allocated via b3AllocateManifolds.
-//   A single manifold is stored inline and travels with the raw struct.
+// - manifolds: a single manifold is stored in world->contactManifolds at the contact id. Multiple manifolds
+//   use overflowManifolds, a heap array of b3Manifold allocated via b3AllocateManifolds.
 // - meshContact.triangleCache: heap b3Array, active when b3_simMeshContact flag is set
-// Serialize: raw struct (with nulled overflowManifolds/triangleCache), then overflow manifolds, then triangleCache.
+// Serialize: raw struct (with nulled overflowManifolds/triangleCache), then manifolds, then triangleCache.
 static void b3SerContacts( b3RecBuffer* buf, b3World* world )
 {
 	int count = world->contacts.count;
@@ -871,11 +871,12 @@ static void b3SerContacts( b3RecBuffer* buf, b3World* world )
 			continue;
 		}
 
-		// Overflow manifolds. A single manifold is inline in the raw struct.
+		// Manifolds
 		b3SnapW_I32( buf, c->manifoldCount );
-		if ( c->manifoldCount > 1 )
+		if ( c->manifoldCount > 0 )
 		{
-			b3SnapW_Bytes( buf, c->overflowManifolds, c->manifoldCount * (int)sizeof( b3Manifold ) );
+			const b3Manifold* manifolds = b3GetConstContactManifolds( world->contactManifolds.data, c );
+			b3SnapW_Bytes( buf, manifolds, c->manifoldCount * (int)sizeof( b3Manifold ) );
 		}
 
 		// Mesh triangleCache
@@ -904,9 +905,11 @@ static void b3DesContacts( b3SnapReader* r, b3World* world )
 	}
 
 	b3Array_Resize( world->contacts, count );
+	b3Array_Resize( world->contactManifolds, count );
 	if ( count > 0 )
 	{
 		memset( world->contacts.data, 0, (size_t)count * sizeof( b3Contact ) );
+		memset( world->contactManifolds.data, 0, (size_t)count * sizeof( b3Manifold ) );
 	}
 
 	for ( int i = 0; i < count && r->ok; ++i )
@@ -944,8 +947,8 @@ static void b3DesContacts( b3SnapReader* r, b3World* world )
 		}
 		else if ( isLive && manifoldCount == 1 )
 		{
-			// Inline manifold restored with the raw struct
 			dst->manifoldCount = 1;
+			b3SnapR_Bytes( r, world->contactManifolds.data + i, (int)sizeof( b3Manifold ) );
 		}
 		else
 		{

@@ -168,6 +168,9 @@ typedef struct b3World
 	// or in the solver sets.
 	b3Array( b3Contact ) contacts;
 
+	// Parallel to contacts. Holds the manifold of contacts with manifoldCount == 1.
+	b3Array( b3Manifold ) contactManifolds;
+
 	// Used to create stable ids for islands
 	b3IdPool islandIdPool;
 
