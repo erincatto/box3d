@@ -619,7 +619,11 @@ static bool b3ComputeConvexManifold( b3World* world, int workerIndex, b3Contact*
 
 	if ( geomManifold.pointCount == 0 )
 	{
-		b3ResizeContactManifolds( world, contact, 0 );
+		// Avoid the call in the common case of no manifold. This path is hot for non-touching contacts.
+		if ( contact->manifoldCount > 0 )
+		{
+			b3ResizeContactManifolds( world, contact, 0 );
+		}
 		return false;
 	}
 
