@@ -1817,12 +1817,7 @@ bool b3ComputeMeshManifolds( b3World* world, int workerIndex, b3Contact* contact
 
 	if ( clusterCount == 0 )
 	{
-		if ( contact->manifoldCount > 0 )
-		{
-			b3FreeManifolds( world, contact->manifolds, contact->manifoldCount );
-			contact->manifolds = NULL;
-			contact->manifoldCount = 0;
-		}
+		b3ResizeContactManifolds( world, contact, 0 );
 		return false;
 	}
 
@@ -1834,21 +1829,12 @@ bool b3ComputeMeshManifolds( b3World* world, int workerIndex, b3Contact* contact
 	b3Manifold oldManifolds[B3_MAX_MANIFOLDS];
 	if ( oldManifoldCount > 0 )
 	{
-		memcpy( oldManifolds, contact->manifolds, oldManifoldCount * sizeof( b3Manifold ) );
+		memcpy( oldManifolds, b3GetContactManifolds( contact ), oldManifoldCount * sizeof( b3Manifold ) );
 	}
 
-	// Resize manifolds if needed
-	if ( oldManifoldCount != clusterCount )
-	{
-		b3FreeManifolds( world, contact->manifolds, contact->manifoldCount );
-		contact->manifolds = b3AllocateManifolds( world, clusterCount );
-		contact->manifoldCount = (uint16_t)clusterCount;
-	}
-	else
-	{
-		// Mem zero manifolds
-		memset( contact->manifolds, 0, contact->manifoldCount * sizeof( b3Manifold ) );
-	}
+	// Resize and zero manifolds
+	b3ResizeContactManifolds( world, contact, clusterCount );
+	b3Manifold* manifolds = b3GetContactManifolds( contact );
 
 	bool consumed[B3_MAX_MANIFOLDS] = { 0 };
 
@@ -1862,7 +1848,7 @@ bool b3ComputeMeshManifolds( b3World* world, int workerIndex, b3Contact* contact
 		int pointCount = cm->pointCount;
 		B3_ASSERT( 0 < pointCount && pointCount <= B3_MAX_MANIFOLD_POINTS );
 
-		b3Manifold* manifold = contact->manifolds + i;
+		b3Manifold* manifold = manifolds + i;
 		manifold->pointCount = pointCount;
 		manifold->normal = b3MulMV( matrixB, cm->manifoldNormal );
 
@@ -1954,7 +1940,7 @@ bool b3ComputeMeshManifolds( b3World* world, int workerIndex, b3Contact* contact
 
 		for ( int i = 0; i < clusterCount; ++i )
 		{
-			b3Manifold* manifold = contact->manifolds + i;
+			b3Manifold* manifold = manifolds + i;
 			int pointCount = manifold->pointCount;
 			for ( int j = 0; j < pointCount; ++j )
 			{

@@ -559,10 +559,43 @@ B3_FORCE_INLINE b3ContactConstraintWide* b3NextConstraintW( b3ContactConstraintW
 
 // Contact constraint data is stored in a heterogious stream. Constraints followed by an array of constraint manifolds.
 // [c1 m11 m12 c2 m21 c3 m31 m32 m33 ... ]
+// Per lane data for recycled contacts. The narrow phase deferred the separation update to here.
+// See b3UpdateRecycledManifolds. The math must match exactly for determinism.
+typedef struct b3RecycleLane
+{
+	b3Matrix3 matrixA;
+	b3Matrix3 matrixB;
+	b3Vec3 dc;
+} b3RecycleLane;
+
+static inline b3FloatW b3GatherRecycleW( const b3RecycleLane* lanes, const float* first )
+{
+	const float* p = first;
+	const size_t stride = sizeof( b3RecycleLane ) / sizeof( float );
+	B3_UNUSED( lanes );
+#if B3_SIMD_WIDTH == 8
+	return b3SetW( p[0], p[stride], p[2 * stride], p[3 * stride], p[4 * stride], p[5 * stride], p[6 * stride], p[7 * stride] );
+#else
+	return b3SetW( p[0], p[stride], p[2 * stride], p[3 * stride] );
+#endif
+}
+
+// m * a with the same operation order as b3MulMV
+static inline b3Vec3W b3MulFullMVW( b3Matrix3W m, b3Vec3W a )
+{
+	b3Vec3W b = {
+		b3AddW( b3AddW( b3MulW( m.cx.X, a.X ), b3MulW( m.cy.X, a.Y ) ), b3MulW( m.cz.X, a.Z ) ),
+		b3AddW( b3AddW( b3MulW( m.cx.Y, a.X ), b3MulW( m.cy.Y, a.Y ) ), b3MulW( m.cz.Y, a.Z ) ),
+		b3AddW( b3AddW( b3MulW( m.cx.Z, a.X ), b3MulW( m.cy.Z, a.Y ) ), b3MulW( m.cz.Z, a.Z ) ),
+	};
+	return b;
+}
+
 B3_FORCE_INLINE bool b3PrepareConstraintW( b3ContactConstraintWide* c, b3Contact* const* contacts, int manifoldCount,
 										   b3StepContext* context, b3FloatW warmStartScale )
 {
 	b3BodySim* sims = context->sims;
+	const b3BodySim* staticSims = context->staticSims;
 	b3BodyState* states = context->states;
 #if B3_ENABLE_VALIDATION
 	b3Body* bodies = context->world->bodies.data;
@@ -583,6 +616,10 @@ B3_FORCE_INLINE bool b3PrepareConstraintW( b3ContactConstraintWide* c, b3Contact
 	int hitEventLanes = 0;
 	float separationFloors[B3_SIMD_WIDTH];
 	int maxManifoldCount = 0;
+
+	b3RecycleLane recycleLanes[B3_SIMD_WIDTH];
+	int recycledLanes[B3_SIMD_WIDTH];
+	int anyRecycled = 0;
 
 	for ( int lane = 0; lane < B3_SIMD_WIDTH; ++lane )
 	{
@@ -605,6 +642,34 @@ B3_FORCE_INLINE bool b3PrepareConstraintW( b3ContactConstraintWide* c, b3Contact
 			c->indexB[lane] = indexB + 1;
 			manifoldCounts[lane] = contact->manifoldCount;
 
+			if ( contact->flags & b3_simRecycled )
+			{
+				// Contacts in the constraint graph only have awake and static bodies
+				int encodedA = contact->encodedBodySimA;
+				int encodedB = contact->encodedBodySimB;
+				B3_ASSERT( encodedA >= 0 || b3IsStaticSimIndex( encodedA ) );
+				B3_ASSERT( encodedB >= 0 || b3IsStaticSimIndex( encodedB ) );
+				const b3BodySim* bodySimA = encodedA >= 0 ? sims + encodedA : staticSims - encodedA - 2;
+				const b3BodySim* bodySimB = encodedB >= 0 ? sims + encodedB : staticSims - encodedB - 2;
+
+				b3Quat dqA = b3MulQuat( bodySimA->transform.q, b3Conjugate( contact->cachedRotationA ) );
+				b3Quat dqB = b3MulQuat( bodySimB->transform.q, b3Conjugate( contact->cachedRotationB ) );
+				recycleLanes[lane].matrixA = b3MakeMatrixFromQuat( dqA );
+				recycleLanes[lane].matrixB = b3MakeMatrixFromQuat( dqB );
+
+				// Minimize round-off
+				recycleLanes[lane].dc = b3SubPos( bodySimB->center, bodySimA->center );
+
+				recycledLanes[lane] = 1;
+				anyRecycled = 1;
+				contact->flags &= ~b3_simRecycled;
+			}
+			else
+			{
+				recycleLanes[lane] = ( b3RecycleLane ){ 0 };
+				recycledLanes[lane] = 0;
+			}
+
 			contactLanes[lane] = contact;
 			simLanesA[lane] = indexA == B3_NULL_INDEX ? &b3_zeroBodySim : sims + indexA;
 			simLanesB[lane] = indexB == B3_NULL_INDEX ? &b3_zeroBodySim : sims + indexB;
@@ -625,7 +690,38 @@ B3_FORCE_INLINE bool b3PrepareConstraintW( b3ContactConstraintWide* c, b3Contact
 			simLanesA[lane] = &b3_zeroBodySim;
 			simLanesB[lane] = &b3_zeroBodySim;
 			separationFloors[lane] = -FLT_MAX;
+			recycleLanes[lane] = ( b3RecycleLane ){ 0 };
+			recycledLanes[lane] = 0;
 		}
+	}
+
+	b3Matrix3W recycleMatrixA, recycleMatrixB;
+	b3Vec3W recycleDC;
+	b3FloatW recycledMask;
+	if ( anyRecycled )
+	{
+		const b3RecycleLane* r = recycleLanes;
+		recycleMatrixA.cx = ( b3Vec3W ){ b3GatherRecycleW( r, &r->matrixA.cx.x ), b3GatherRecycleW( r, &r->matrixA.cx.y ),
+										 b3GatherRecycleW( r, &r->matrixA.cx.z ) };
+		recycleMatrixA.cy = ( b3Vec3W ){ b3GatherRecycleW( r, &r->matrixA.cy.x ), b3GatherRecycleW( r, &r->matrixA.cy.y ),
+										 b3GatherRecycleW( r, &r->matrixA.cy.z ) };
+		recycleMatrixA.cz = ( b3Vec3W ){ b3GatherRecycleW( r, &r->matrixA.cz.x ), b3GatherRecycleW( r, &r->matrixA.cz.y ),
+										 b3GatherRecycleW( r, &r->matrixA.cz.z ) };
+		recycleMatrixB.cx = ( b3Vec3W ){ b3GatherRecycleW( r, &r->matrixB.cx.x ), b3GatherRecycleW( r, &r->matrixB.cx.y ),
+										 b3GatherRecycleW( r, &r->matrixB.cx.z ) };
+		recycleMatrixB.cy = ( b3Vec3W ){ b3GatherRecycleW( r, &r->matrixB.cy.x ), b3GatherRecycleW( r, &r->matrixB.cy.y ),
+										 b3GatherRecycleW( r, &r->matrixB.cy.z ) };
+		recycleMatrixB.cz = ( b3Vec3W ){ b3GatherRecycleW( r, &r->matrixB.cz.x ), b3GatherRecycleW( r, &r->matrixB.cz.y ),
+										 b3GatherRecycleW( r, &r->matrixB.cz.z ) };
+		recycleDC = ( b3Vec3W ){ b3GatherRecycleW( r, &r->dc.x ), b3GatherRecycleW( r, &r->dc.y ), b3GatherRecycleW( r, &r->dc.z ) };
+		recycledMask = b3GreaterThanW( b3IntsToFloatW( recycledLanes ), b3ZeroW() );
+	}
+	else
+	{
+		recycleMatrixA = ( b3Matrix3W ){ 0 };
+		recycleMatrixB = ( b3Matrix3W ){ 0 };
+		recycleDC = ( b3Vec3W ){ 0 };
+		recycledMask = b3ZeroW();
 	}
 
 #if B3_SIMD_WIDTH == 8
@@ -682,7 +778,7 @@ B3_FORCE_INLINE bool b3PrepareConstraintW( b3ContactConstraintWide* c, b3Contact
 		{
 			if ( manifoldIndex < manifoldCounts[lane] )
 			{
-				const b3Manifold* manifold = contactLanes[lane]->manifolds + manifoldIndex;
+				const b3Manifold* manifold = b3GetConstContactManifolds( contactLanes[lane] ) + manifoldIndex;
 				manifoldLanes[lane] = manifold;
 				activeLanes[lane] = 1;
 				pointCounts[lane] = manifold->pointCount;
@@ -775,6 +871,43 @@ B3_FORCE_INLINE bool b3PrepareConstraintW( b3ContactConstraintWide* c, b3Contact
 			b3TransposeW( b3LoadW( p0 + 4 ), b3LoadW( p1 + 4 ), b3LoadW( p2 + 4 ), b3LoadW( p3 + 4 ), &rB.Y, &rB.Z, &separation,
 						  &normalImpulse );
 #endif
+
+			if ( anyRecycled )
+			{
+				// Recycled contact: keep anchors but update separation, same as sub-stepping.
+				// Same math and operation order as b3UpdateRecycledManifolds.
+				const size_t baseOffset = offsetof( b3ManifoldPoint, baseSeparation ) / sizeof( float );
+#if B3_SIMD_WIDTH == 8
+				b3FloatW baseSeparation = b3SetW( p0[baseOffset], p1[baseOffset], p2[baseOffset], p3[baseOffset], p4[baseOffset],
+												  p5[baseOffset], p6[baseOffset], p7[baseOffset] );
+#else
+				b3FloatW baseSeparation = b3SetW( p0[baseOffset], p1[baseOffset], p2[baseOffset], p3[baseOffset] );
+#endif
+				b3Vec3W qA = b3MulFullMVW( recycleMatrixA, rA );
+				b3Vec3W qB = b3MulFullMVW( recycleMatrixB, rB );
+				b3Vec3W dp = {
+					b3AddW( recycleDC.X, b3SubW( qB.X, qA.X ) ),
+					b3AddW( recycleDC.Y, b3SubW( qB.Y, qA.Y ) ),
+					b3AddW( recycleDC.Z, b3SubW( qB.Z, qA.Z ) ),
+				};
+				b3FloatW dot = b3AddW( b3AddW( b3MulW( dp.X, normal.X ), b3MulW( dp.Y, normal.Y ) ), b3MulW( dp.Z, normal.Z ) );
+				b3FloatW recycledSeparation = b3AddW( baseSeparation, dot );
+				separation = b3BlendW( separation, recycledSeparation, recycledMask );
+
+				// Write back for users and debug draw
+				float separations[B3_SIMD_WIDTH];
+				b3StoreW( separations, recycledSeparation );
+				for ( int lane = 0; lane < B3_SIMD_WIDTH; ++lane )
+				{
+					if ( recycledLanes[lane] && pointIndex < pointCounts[lane] )
+					{
+						b3ManifoldPoint* mp = (b3ManifoldPoint*)manifoldLanes[lane]->points + pointIndex;
+						mp->separation = separations[lane];
+						mp->normalVelocity = 0.0f;
+						mp->persisted = true;
+					}
+				}
+			}
 
 			rA.X = b3BlendW( zeroW, rA.X, pointMask );
 			rA.Y = b3BlendW( zeroW, rA.Y, pointMask );
@@ -887,7 +1020,7 @@ B3_FORCE_INLINE bool b3PrepareConstraintW( b3ContactConstraintWide* c, b3Contact
 							continue;
 						}
 
-						b3Manifold* manifold = c->contacts[lane]->manifolds + manifoldIndex;
+						b3Manifold* manifold = b3GetContactManifolds( c->contacts[lane] ) + manifoldIndex;
 						if ( pointIndex < manifold->pointCount )
 						{
 							manifold->points[pointIndex].normalVelocity = normalVelocities[lane];
@@ -934,6 +1067,17 @@ void B3_WIDE( b3PrepareContacts_Convex )( b3SolverBlock block, b3StepContext* co
 		{
 			b3ContactConstraintWide* c = b3GetConstraintW( wideBase, NULL, wideIndex, 1 );
 			int localWideIndex = wideIndex - colorWideStart;
+
+			// Prefetch the contacts for the next wide constraint in this color. The contacts are
+			// accessed in graph color order which is effectively random.
+			for ( int lane = 0; lane < B3_SIMD_WIDTH; ++lane )
+			{
+				int contactIndex = B3_SIMD_WIDTH * ( localWideIndex + 1 ) + lane;
+				if ( contactIndex < colorContactCount )
+				{
+					b3PrefetchRange( world->contacts.data + contactIds[contactIndex], (int)sizeof( b3Contact ) );
+				}
+			}
 
 			b3Contact* contacts[B3_SIMD_WIDTH];
 			for ( int lane = 0; lane < B3_SIMD_WIDTH; ++lane )
@@ -1502,12 +1646,26 @@ B3_FORCE_INLINE void b3StoreImpulsesW( b3SolverBlock block, b3StepContext* conte
 		int manifoldCount = fixedManifoldCount > 0 ? fixedManifoldCount : c->manifoldCount;
 		const b3ContactManifoldWide* manifolds = b3GetManifoldsW( c );
 
+		// Prefetch the next wide constraint's contacts. Convex contacts have inline manifolds.
+		if ( i + 1 < block.count )
+		{
+			const b3ContactConstraintWide* next =
+				b3GetConstraintW( base, manifoldStarts, block.startIndex + i + 1, fixedManifoldCount );
+			for ( int lane = 0; lane < B3_SIMD_WIDTH; ++lane )
+			{
+				if ( next->contacts[lane] != NULL )
+				{
+					b3PrefetchRange( next->contacts[lane], (int)sizeof( b3Contact ) );
+				}
+			}
+		}
+
 		// Pay the cache misses up front.
 		b3Manifold* laneManifolds[B3_SIMD_WIDTH];
 		for ( int lane = 0; lane < B3_SIMD_WIDTH; ++lane )
 		{
 			b3Contact* contact = c->contacts[lane];
-			laneManifolds[lane] = contact != NULL ? contact->manifolds : NULL;
+			laneManifolds[lane] = contact != NULL ? b3GetContactManifolds( contact ) : NULL;
 		}
 
 		for ( int lane = 0; lane < B3_SIMD_WIDTH; ++lane )
@@ -1572,7 +1730,7 @@ B3_FORCE_INLINE void b3StoreImpulsesW( b3SolverBlock block, b3StepContext* conte
 				bool flagged = false;
 				for ( int manifoldIndex = 0; manifoldIndex < laneManifoldCount && flagged == false; ++manifoldIndex )
 				{
-					const b3Manifold* m = contact->manifolds + manifoldIndex;
+					const b3Manifold* m = b3GetConstContactManifolds( contact ) + manifoldIndex;
 					for ( int pointIndex = 0; pointIndex < m->pointCount; ++pointIndex )
 					{
 						const b3ManifoldPoint* mp = m->points + pointIndex;

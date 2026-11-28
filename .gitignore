@@ -1,4 +1,5 @@
 build/
+build-perf/
 imgui.ini
 settings.ini
 .vscode/
