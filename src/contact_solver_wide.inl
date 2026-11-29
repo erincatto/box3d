@@ -596,7 +596,6 @@ B3_FORCE_INLINE bool b3PrepareConstraintW( b3ContactConstraintWide* c, b3Contact
 {
 	b3BodySim* sims = context->sims;
 	const b3BodySim* staticSims = context->staticSims;
-	b3Manifold* contactManifolds = context->contactManifolds;
 	b3BodyState* states = context->states;
 #if B3_ENABLE_VALIDATION
 	b3Body* bodies = context->world->bodies.data;
@@ -779,7 +778,7 @@ B3_FORCE_INLINE bool b3PrepareConstraintW( b3ContactConstraintWide* c, b3Contact
 		{
 			if ( manifoldIndex < manifoldCounts[lane] )
 			{
-				const b3Manifold* manifold = b3GetConstContactManifolds( contactManifolds, contactLanes[lane] ) + manifoldIndex;
+				const b3Manifold* manifold = contactLanes[lane]->manifolds + manifoldIndex;
 				manifoldLanes[lane] = manifold;
 				activeLanes[lane] = 1;
 				pointCounts[lane] = manifold->pointCount;
@@ -1021,7 +1020,7 @@ B3_FORCE_INLINE bool b3PrepareConstraintW( b3ContactConstraintWide* c, b3Contact
 							continue;
 						}
 
-						b3Manifold* manifold = b3GetContactManifolds( contactManifolds, c->contacts[lane] ) + manifoldIndex;
+						b3Manifold* manifold = c->contacts[lane]->manifolds + manifoldIndex;
 						if ( pointIndex < manifold->pointCount )
 						{
 							manifold->points[pointIndex].normalVelocity = normalVelocities[lane];
@@ -1068,19 +1067,6 @@ void B3_WIDE( b3PrepareContacts_Convex )( b3SolverBlock block, b3StepContext* co
 		{
 			b3ContactConstraintWide* c = b3GetConstraintW( wideBase, NULL, wideIndex, 1 );
 			int localWideIndex = wideIndex - colorWideStart;
-
-			// Prefetch the contacts for the next wide constraint in this color. The contacts are
-			// accessed in graph color order which is effectively random.
-			for ( int lane = 0; lane < B3_SIMD_WIDTH; ++lane )
-			{
-				int contactIndex = B3_SIMD_WIDTH * ( localWideIndex + 1 ) + lane;
-				if ( contactIndex < colorContactCount )
-				{
-					int contactId = contactIds[contactIndex];
-					b3PrefetchRange( world->contacts.data + contactId, (int)sizeof( b3Contact ) );
-					b3PrefetchRange( world->contactManifolds.data + contactId, (int)sizeof( b3Manifold ) );
-				}
-			}
 
 			b3Contact* contacts[B3_SIMD_WIDTH];
 			for ( int lane = 0; lane < B3_SIMD_WIDTH; ++lane )
@@ -1642,8 +1628,6 @@ B3_FORCE_INLINE void b3StoreImpulsesW( b3SolverBlock block, b3StepContext* conte
 	b3BitSet* hitEventBitSet = &taskContext->hitEventBitSet;
 	bool hasHitEvents = taskContext->hasHitEvents;
 	float negHitThreshold = -world->hitEventThreshold;
-	const b3Contact* contacts = world->contacts.data;
-	const b3Manifold* contactManifolds = context->contactManifolds;
 
 	b3ContactConstraintWide* c = b3GetConstraintW( base, manifoldStarts, block.startIndex, fixedManifoldCount );
 	for ( int i = 0; i < block.count; ++i )
@@ -1651,9 +1635,9 @@ B3_FORCE_INLINE void b3StoreImpulsesW( b3SolverBlock block, b3StepContext* conte
 		int manifoldCount = fixedManifoldCount > 0 ? fixedManifoldCount : c->manifoldCount;
 		const b3ContactManifoldWide* manifolds = b3GetManifoldsW( c );
 
-		// Prefetch the next wide constraint's contacts and convex manifolds. The manifold address
-		// comes from the contact pointer without a dependent load.
-		if ( i + 1 < block.count )
+		// Prefetch the next wide constraint's convex manifolds and the contacts two ahead.
+		// The manifold address comes from the contact, which was prefetched in the previous iteration.
+		if ( fixedManifoldCount == 1 && i + 1 < block.count )
 		{
 			const b3ContactConstraintWide* next =
 				b3GetConstraintW( base, manifoldStarts, block.startIndex + i + 1, fixedManifoldCount );
@@ -1662,13 +1646,21 @@ B3_FORCE_INLINE void b3StoreImpulsesW( b3SolverBlock block, b3StepContext* conte
 				const b3Contact* nextContact = next->contacts[lane];
 				if ( nextContact != NULL )
 				{
-					// Fields used here: contactId, flags, overflowManifolds, manifoldCount
-					b3PrefetchRange( nextContact, (int)offsetof( b3Contact, cachedRotationA ) );
-					if ( fixedManifoldCount == 1 )
-					{
-						ptrdiff_t contactId = nextContact - contacts;
-						b3PrefetchRange( contactManifolds + contactId, (int)sizeof( b3Manifold ) );
-					}
+					b3PrefetchRange( nextContact->manifolds, (int)sizeof( b3Manifold ) );
+				}
+			}
+		}
+
+		if ( i + 2 < block.count )
+		{
+			const b3ContactConstraintWide* next2 =
+				b3GetConstraintW( base, manifoldStarts, block.startIndex + i + 2, fixedManifoldCount );
+			for ( int lane = 0; lane < B3_SIMD_WIDTH; ++lane )
+			{
+				// Fields used here: contactId, flags, manifolds, manifoldCount
+				if ( next2->contacts[lane] != NULL )
+				{
+					b3PrefetchRange( next2->contacts[lane], (int)offsetof( b3Contact, cachedRotationA ) );
 				}
 			}
 		}
@@ -1678,7 +1670,7 @@ B3_FORCE_INLINE void b3StoreImpulsesW( b3SolverBlock block, b3StepContext* conte
 		for ( int lane = 0; lane < B3_SIMD_WIDTH; ++lane )
 		{
 			b3Contact* contact = c->contacts[lane];
-			laneManifolds[lane] = contact != NULL ? b3GetContactManifolds( context->contactManifolds, contact ) : NULL;
+			laneManifolds[lane] = contact != NULL ? contact->manifolds : NULL;
 		}
 
 		for ( int lane = 0; lane < B3_SIMD_WIDTH; ++lane )
@@ -1743,7 +1735,7 @@ B3_FORCE_INLINE void b3StoreImpulsesW( b3SolverBlock block, b3StepContext* conte
 				bool flagged = false;
 				for ( int manifoldIndex = 0; manifoldIndex < laneManifoldCount && flagged == false; ++manifoldIndex )
 				{
-					const b3Manifold* m = b3GetConstContactManifolds( context->contactManifolds, contact ) + manifoldIndex;
+					const b3Manifold* m = contact->manifolds + manifoldIndex;
 					for ( int pointIndex = 0; pointIndex < m->pointCount; ++pointIndex )
 					{
 						const b3ManifoldPoint* mp = m->points + pointIndex;

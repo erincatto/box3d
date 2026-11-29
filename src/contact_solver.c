@@ -58,7 +58,7 @@ void b3PrepareContacts_Overflow( b3StepContext* context )
 		int indexA = b3DecodeAwakeIndex( contact->encodedBodySimA );
 		int indexB = b3DecodeAwakeIndex( contact->encodedBodySimB );
 
-		b3PrepareRecycledContact( context->contactManifolds, contact, bodySims, context->staticSims );
+		b3PrepareRecycledContact( contact, bodySims, context->staticSims );
 
 #if B3_ENABLE_VALIDATION
 		{
@@ -153,7 +153,7 @@ void b3PrepareContacts_Overflow( b3StepContext* context )
 		b3ManifoldConstraint* manifoldConstraints = manifoldBase + specs[index].manifoldStart;
 		contactConstraint->constraints = manifoldConstraints;
 
-		b3Manifold* manifolds = b3GetContactManifolds( context->contactManifolds, contact );
+		b3Manifold* manifolds = contact->manifolds;
 		for ( int manifoldIndex = 0; manifoldIndex < manifoldCount; ++manifoldIndex )
 		{
 			b3Manifold* manifold = manifolds + manifoldIndex;
@@ -826,7 +826,7 @@ void b3StoreImpulses_Overflow( b3StepContext* context )
 		bool checkHitEvents = ( contact->flags & b3_simEnableHitEvent ) != 0;
 		bool flagged = false;
 
-		b3Manifold* manifolds = b3GetContactManifolds( context->contactManifolds, contact );
+		b3Manifold* manifolds = contact->manifolds;
 		for ( int manifoldIndex = 0; manifoldIndex < manifoldCount; ++manifoldIndex )
 		{
 			b3Manifold* manifold = manifolds + manifoldIndex;

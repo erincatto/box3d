@@ -314,7 +314,6 @@ b3WorldId b3CreateWorld( const b3WorldDef* def )
 
 	world->contactIdPool = b3CreateIdPool();
 	b3Array_Reserve( world->contacts, b3MaxInt( 16, def->capacity.contactCount ) );
-	b3Array_Reserve( world->contactManifolds, b3MaxInt( 16, def->capacity.contactCount ) );
 
 	world->jointIdPool = b3CreateIdPool();
 	b3Array_Reserve( world->joints, 16 );
@@ -520,7 +519,6 @@ void b3DestroyWorld( b3WorldId worldId )
 	b3Array_Destroy( world->shapes );
 	b3Array_Destroy( world->fatAABBs );
 	b3Array_Destroy( world->contacts );
-	b3Array_Destroy( world->contactManifolds );
 	b3Array_Destroy( world->joints );
 
 	for ( int i = 0; i < world->islands.count; ++i )
@@ -591,12 +589,12 @@ static inline void b3PrefetchContactHeader( const b3Contact* contact )
 
 // Stage 2: requires the contact header. Prefetch the body sims, the fat AABBs, and the single manifold.
 static inline void b3PrefetchContactData( const b3Contact* contact, const b3BodySim* awakeSims, const b3BodySim* staticSims,
-										  const b3AABB* fatAABBs, const b3Manifold* contactManifolds )
+										  const b3AABB* fatAABBs )
 {
 	// Contacts that are not recycled read and write the manifold in the narrow phase
 	if ( contact->manifoldCount == 1 && ( contact->flags & b3_simRecycleHint ) == 0 )
 	{
-		b3PrefetchRange( contactManifolds + contact->contactId, (int)sizeof( b3Manifold ) );
+		b3PrefetchRange( contact->manifolds, (int)sizeof( b3Manifold ) );
 	}
 
 	int encodedA = contact->encodedBodySimA;
@@ -681,8 +679,7 @@ static void b3CollideTask( int startIndex, int endIndex, int workerIndex, void* 
 
 		if ( i + dataPrefetchDistance < endIndex )
 		{
-			b3PrefetchContactData( contacts + contactIndices[i + dataPrefetchDistance], awakeSims, staticSims, fatAABBs,
-								   world->contactManifolds.data );
+			b3PrefetchContactData( contacts + contactIndices[i + dataPrefetchDistance], awakeSims, staticSims, fatAABBs );
 		}
 
 		int contactIndex = contactIndices[i];
@@ -780,7 +777,7 @@ static void b3CollideTask( int startIndex, int endIndex, int workerIndex, void* 
 						}
 						else
 						{
-							b3UpdateRecycledManifolds( world->contactManifolds.data, contact, bodySimA, bodySimB );
+							b3UpdateRecycledManifolds( contact, bodySimA, bodySimB );
 						}
 					}
 
@@ -841,7 +838,7 @@ static void b3CollideTask( int startIndex, int endIndex, int workerIndex, void* 
 		if ( touching )
 		{
 			int manifoldCount = contact->manifoldCount;
-			b3Manifold* manifolds = b3GetContactManifolds( world->contactManifolds.data, contact );
+			b3Manifold* manifolds = contact->manifolds;
 			for ( int manifoldIndex = 0; manifoldIndex < manifoldCount; ++manifoldIndex )
 			{
 				b3Manifold* manifold = manifolds + manifoldIndex;
@@ -1941,7 +1938,7 @@ void b3World_Draw( b3WorldId worldId, b3DebugDraw* draw, uint64_t maskBits )
 						b3Body* bodyB = b3Array_Get( world->bodies, contact->edges[1].bodyId );
 						b3BodySim* bodySimB = b3GetBodySim( world, bodyB );
 
-						const b3Manifold* manifolds = b3GetConstContactManifolds( world->contactManifolds.data, contact );
+						const b3Manifold* manifolds = contact->manifolds;
 						for ( int manifoldIndex = 0; manifoldIndex < contact->manifoldCount; ++manifoldIndex )
 						{
 							const b3Manifold* manifold = manifolds + manifoldIndex;
@@ -2827,7 +2824,7 @@ static uint64_t b3GetWorldByteCount( b3World* world, bool log )
 	int bodyArrayBytes = b3Array_ByteCount( world->bodies );
 	int solverSetArrayBytes = b3Array_ByteCount( world->sleepingSets );
 	int jointArrayBytes = b3Array_ByteCount( world->joints );
-	int contactArrayBytes = b3Array_ByteCount( world->contacts ) + b3Array_ByteCount( world->contactManifolds );
+	int contactArrayBytes = b3Array_ByteCount( world->contacts );
 	int islandArrayBytes = b3Array_ByteCount( world->islands );
 	int shapeArrayBytes = b3Array_ByteCount( world->shapes );
 	int sensorArrayBytes = b3Array_ByteCount( world->sensors );
@@ -4646,7 +4643,7 @@ void b3ValidateContacts( b3World* world )
 			else
 			{
 				B3_ASSERT( contact->colorIndex == B3_NULL_INDEX );
-				B3_ASSERT( contact->overflowManifolds == NULL );
+				B3_ASSERT( contact->manifolds == NULL );
 				B3_ASSERT( contact->manifoldCount == 0 );
 
 				int* index = b3Array_Get( set->contactIndices, contact->localIndex );
@@ -4657,8 +4654,8 @@ void b3ValidateContacts( b3World* world )
 		{
 			// Only touching contacts allowed in a sleeping set
 			B3_ASSERT( touching == true );
+			B3_ASSERT( contact->manifolds != NULL );
 			B3_ASSERT( contact->manifoldCount > 0 );
-			B3_ASSERT( ( contact->manifoldCount > 1 ) == ( contact->overflowManifolds != NULL ) );
 			int* index = b3Array_Get( set->contactIndices, contact->localIndex );
 			B3_ASSERT( *index == contactIndex );
 		}
@@ -4666,7 +4663,7 @@ void b3ValidateContacts( b3World* world )
 		{
 			// Sleeping and non-touching contacts belong in the disabled set
 			B3_ASSERT( touching == false && setId == b3_disabledSet );
-			B3_ASSERT( contact->overflowManifolds == NULL );
+			B3_ASSERT( contact->manifolds == NULL );
 			B3_ASSERT( contact->manifoldCount == 0 );
 			int* index = b3Array_Get( set->contactIndices, contact->localIndex );
 			B3_ASSERT( *index == contactIndex );

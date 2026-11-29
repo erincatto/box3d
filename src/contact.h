@@ -140,10 +140,8 @@ typedef struct b3Contact
 	// b3ContactFlags
 	uint32_t flags;
 
-	// Heap storage used only when manifoldCount > 1 (mesh and height-field contacts).
-	// A single manifold is stored in b3World::contactManifolds at contactId.
-	// Use b3GetContactManifolds to access the manifolds.
-	b3Manifold* overflowManifolds;
+	// Use b3ResizeContactManifolds to change the manifold count.
+	b3Manifold* manifolds;
 	int manifoldCount;
 
 	// Cache for contact recycling.
@@ -170,8 +168,6 @@ typedef struct b3Contact
 	uint32_t generation;
 } b3Contact;
 
-b3DeclareArray( b3Manifold );
-
 typedef struct b3ContactSpec
 {
 	int contactId;
@@ -183,31 +179,16 @@ typedef struct b3ContactSpec
 
 b3DeclareArray( b3ContactSpec );
 
-// A single manifold is stored in a parallel array indexed by contact id (b3World::contactManifolds).
-// This is the common case and it avoids a pointer chase in the narrow phase and solver while keeping
-// b3Contact compact for contacts that are not touching. Multiple manifolds (mesh contacts) use heap storage.
-static inline b3Manifold* b3GetContactManifolds( b3Manifold* contactManifolds, b3Contact* contact )
-{
-	return contact->manifoldCount > 1 ? contact->overflowManifolds : contactManifolds + contact->contactId;
-}
-
-static inline const b3Manifold* b3GetConstContactManifolds( const b3Manifold* contactManifolds, const b3Contact* contact )
-{
-	return contact->manifoldCount > 1 ? contact->overflowManifolds : contactManifolds + contact->contactId;
-}
-
 // Set the manifold count and zero the manifolds. A count of zero releases any heap storage.
 void b3ResizeContactManifolds( b3World* world, b3Contact* contact, int count );
 
 // Update the separation of a recycled contact's manifold points using the current body poses.
 // The anchors are kept, same as sub-stepping. This eliminates jitter.
-void b3UpdateRecycledManifolds( b3Manifold* contactManifolds, b3Contact* contact, const b3BodySim* bodySimA,
-								const b3BodySim* bodySimB );
+void b3UpdateRecycledManifolds( b3Contact* contact, const b3BodySim* bodySimA, const b3BodySim* bodySimB );
 
 // Called by the contact solver prepare stage. If the narrow phase deferred the recycled
 // manifold update, do it now while the manifolds are being loaded anyway.
-void b3PrepareRecycledContact( b3Manifold* contactManifolds, b3Contact* contact, const b3BodySim* awakeSims,
-							   const b3BodySim* staticSims );
+void b3PrepareRecycledContact( b3Contact* contact, const b3BodySim* awakeSims, const b3BodySim* staticSims );
 
 void b3InitializeContactRegisters( void );
 
