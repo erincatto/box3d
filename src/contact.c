@@ -547,8 +547,12 @@ void b3DestroyContact( b3World* world, b3Contact* contact, bool wakeBodies )
 }
 
 static bool b3ComputeConvexManifold( b3World* world, int workerIndex, b3Contact* contact, const b3Shape* shapeA,
-									 b3WorldTransform xfA, const b3Shape* shapeB, b3WorldTransform xfB, b3Arena arena )
+									 const b3WorldTransform* xfA, const b3Shape* shapeB, const b3WorldTransform* xfB,
+									 const b3Arena* parentArena )
 {
+	// Local copy so the allocations are released on return
+	b3Arena arena = *parentArena;
+
 	b3ShapeType typeA = shapeA->type;
 	b3ShapeType typeB = shapeB->type;
 
@@ -560,7 +564,7 @@ static bool b3ComputeConvexManifold( b3World* world, int workerIndex, b3Contact*
 	b3LocalManifold geomManifold = { 0 };
 	geomManifold.points = pointBuffer;
 
-	b3Transform transformBtoA = b3InvMulWorldTransforms( xfA, xfB );
+	b3Transform transformBtoA = b3InvMulWorldTransforms( *xfA, *xfB );
 
 	if ( typeA == b3_sphereShape )
 	{
@@ -632,7 +636,7 @@ static bool b3ComputeConvexManifold( b3World* world, int workerIndex, b3Contact*
 	B3_ASSERT( 0 < geomManifold.pointCount && geomManifold.pointCount <= B3_MAX_MANIFOLD_POINTS );
 	manifold->pointCount = geomManifold.pointCount;
 
-	b3Matrix3 matrixA = b3MakeMatrixFromQuat( xfA.q );
+	b3Matrix3 matrixA = b3MakeMatrixFromQuat( xfA->q );
 	manifold->normal = b3MulMV( matrixA, geomManifold.normal );
 
 	// Store point data in contact
@@ -643,7 +647,7 @@ static bool b3ComputeConvexManifold( b3World* world, int workerIndex, b3Contact*
 
 		// Contact points are computed in frame A
 		target->anchorA = b3MulMV( matrixA, source->point );
-		target->anchorB = b3Add( target->anchorA, b3SubPos( xfA.p, xfB.p ) );
+		target->anchorB = b3Add( target->anchorA, b3SubPos( xfA->p, xfB->p ) );
 		target->separation = source->separation;
 		target->featureId = b3MakeFeatureId( source->pair );
 		target->triangleIndex = B3_NULL_INDEX;
@@ -684,8 +688,9 @@ static bool b3ComputeConvexManifold( b3World* world, int workerIndex, b3Contact*
 	return true;
 }
 
-static bool b3UpdateConvexContact( b3World* world, int workerIndex, b3Contact* contact, b3Shape* shapeA, b3WorldTransform xfA,
-								   b3Shape* shapeB, b3WorldTransform xfB, bool flip, b3Arena arena )
+static bool b3UpdateConvexContact( b3World* world, int workerIndex, b3Contact* contact, b3Shape* shapeA,
+								   const b3WorldTransform* xfA, b3Shape* shapeB, const b3WorldTransform* xfB, bool flip,
+								   const b3Arena* arena )
 {
 	// Compute new manifold
 	bool touching = b3ComputeConvexManifold( world, workerIndex, contact, shapeA, xfA, shapeB, xfB, arena );
@@ -761,8 +766,8 @@ static bool b3UpdateConvexContact( b3World* world, int workerIndex, b3Contact* c
 		contact->rollingResistance = 0.0f;
 	}
 
-	b3Vec3 tangentVelocityA = b3RotateVector( xfA.q, materialA->tangentVelocity );
-	b3Vec3 tangentVelocityB = b3RotateVector( xfB.q, materialB->tangentVelocity );
+	b3Vec3 tangentVelocityA = b3RotateVector( xfA->q, materialA->tangentVelocity );
+	b3Vec3 tangentVelocityB = b3RotateVector( xfB->q, materialB->tangentVelocity );
 	contact->tangentVelocity = b3Sub( tangentVelocityA, tangentVelocityB );
 
 	if ( world->preSolveFcn && ( contact->flags & b3_simEnablePreSolveEvents ) != 0 )
@@ -772,7 +777,7 @@ static bool b3UpdateConvexContact( b3World* world, int workerIndex, b3Contact* c
 
 		// this call assumes thread safety
 		const b3Manifold* manifold = contact->manifolds;
-		b3Pos point = b3OffsetPos( xfA.p, manifold->points[0].anchorA );
+		b3Pos point = b3OffsetPos( xfA->p, manifold->points[0].anchorA );
 		b3Vec3 normal = manifold->normal;
 		touching = world->preSolveFcn( shapeIdA, shapeIdB, point, normal, world->preSolveContext );
 		if ( touching == false )
@@ -800,11 +805,12 @@ static bool b3UpdateConvexContact( b3World* world, int workerIndex, b3Contact* c
 
 // Update the contact manifold and touching status.
 // Note: do not assume the shape AABBs are overlapping or are valid.
-// The transforms are passed by pointer. Passing these 28 byte structs by value puts them on the stack and the
-// compiler's piecewise copy caused store forwarding stalls in the narrow phase.
+// The transforms and the arena are passed by pointer through the narrow phase. Passing these 24-28 byte structs by
+// value puts them on the stack and the compiler's piecewise copy caused store forwarding stalls. Pass the
+// caller's pointers down rather than pointers to recently written locals.
 bool b3UpdateContact( b3World* world, int workerIndex, b3Contact* contact, b3Shape* shapeA, b3Vec3 localCenterA,
 					  const b3WorldTransform* transformA, b3Shape* shapeB, b3Vec3 localCenterB,
-					  const b3WorldTransform* transformB, bool isFast, b3Arena arena )
+					  const b3WorldTransform* transformB, bool isFast, const b3Arena* arena )
 {
 	b3WorldTransform xfA = *transformA;
 	b3WorldTransform xfB = *transformB;
@@ -841,12 +847,12 @@ bool b3UpdateContact( b3World* world, int workerIndex, b3Contact* contact, b3Sha
 			{
 				// Flip
 				bool flip = true;
-				touching = b3UpdateConvexContact( world, workerIndex, contact, shapeB, xfB, &childShapeA, xfA, flip, arena );
+				touching = b3UpdateConvexContact( world, workerIndex, contact, shapeB, transformB, &childShapeA, transformA, flip, arena );
 			}
 			else
 			{
 				bool flip = false;
-				touching = b3UpdateConvexContact( world, workerIndex, contact, &childShapeA, xfA, shapeB, xfB, flip, arena );
+				touching = b3UpdateConvexContact( world, workerIndex, contact, &childShapeA, transformA, shapeB, transformB, flip, arena );
 			}
 		}
 		else if ( child.type == b3_hullShape )
@@ -854,15 +860,15 @@ bool b3UpdateContact( b3World* world, int workerIndex, b3Contact* contact, b3Sha
 			childShapeA.hull = child.hull;
 			b3WorldTransform xfChild = b3MulWorldTransforms( xfA, child.transform );
 			bool flip = false;
-			touching = b3UpdateConvexContact( world, workerIndex, contact, &childShapeA, xfChild, shapeB, xfB, flip, arena );
+			touching = b3UpdateConvexContact( world, workerIndex, contact, &childShapeA, &xfChild, shapeB, transformB, flip, arena );
 		}
 		else if ( child.type == b3_meshShape )
 		{
 			childShapeA.mesh = child.mesh;
 			b3WorldTransform xfChild = b3MulWorldTransforms( xfA, child.transform );
 
-			touching = b3ComputeMeshManifolds( world, workerIndex, contact, &childShapeA, child.materialIndices, xfChild, shapeB,
-											   xfB, isFast, arena );
+			touching = b3ComputeMeshManifolds( world, workerIndex, contact, &childShapeA, child.materialIndices, &xfChild, shapeB,
+											   transformB, isFast, arena );
 
 			if ( touching && ( ( shapeA->flags & b3_enableHitEvents ) || ( shapeB->flags & b3_enableHitEvents ) ) )
 			{
@@ -885,12 +891,12 @@ bool b3UpdateContact( b3World* world, int workerIndex, b3Contact* contact, b3Sha
 			{
 				// Flip
 				bool flip = true;
-				touching = b3UpdateConvexContact( world, workerIndex, contact, shapeB, xfB, &childShapeA, xfA, flip, arena );
+				touching = b3UpdateConvexContact( world, workerIndex, contact, shapeB, transformB, &childShapeA, transformA, flip, arena );
 			}
 			else
 			{
 				bool flip = false;
-				touching = b3UpdateConvexContact( world, workerIndex, contact, &childShapeA, xfA, shapeB, xfB, flip, arena );
+				touching = b3UpdateConvexContact( world, workerIndex, contact, &childShapeA, transformA, shapeB, transformB, flip, arena );
 			}
 		}
 
@@ -915,7 +921,7 @@ bool b3UpdateContact( b3World* world, int workerIndex, b3Contact* contact, b3Sha
 		// Does this contact touch a mesh or height-field?
 
 		// Compute mesh manifolds
-		touching = b3ComputeMeshManifolds( world, workerIndex, contact, shapeA, NULL, xfA, shapeB, xfB, isFast, arena );
+		touching = b3ComputeMeshManifolds( world, workerIndex, contact, shapeA, NULL, transformA, shapeB, transformB, isFast, arena );
 
 		if ( touching && ( ( shapeA->flags & b3_enableHitEvents ) || ( shapeB->flags & b3_enableHitEvents ) ) )
 		{
@@ -932,7 +938,7 @@ bool b3UpdateContact( b3World* world, int workerIndex, b3Contact* contact, b3Sha
 	{
 		// Convex-vs-convex
 		bool flip = false;
-		touching = b3UpdateConvexContact( world, workerIndex, contact, shapeA, xfA, shapeB, xfB, flip, arena );
+		touching = b3UpdateConvexContact( world, workerIndex, contact, shapeA, transformA, shapeB, transformB, flip, arena );
 	}
 
 	if ( touching )

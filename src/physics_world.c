@@ -805,7 +805,7 @@ static void b3CollideTask( int startIndex, int endIndex, int workerIndex, void* 
 
 		// This updates solid contacts
 		bool touching = b3UpdateContact( world, workerIndex, contact, shapeA, bodySimA->localCenter, &bodySimA->transform,
-										 shapeB, bodySimB->localCenter, &bodySimB->transform, isFast, taskContext->arena );
+										 shapeB, bodySimB->localCenter, &bodySimB->transform, isFast, &taskContext->arena );
 
 		int bucketIndex = b3MinInt( contact->manifoldCount, B3_MAX_MANIFOLDS );
 		if ( bucketIndex > 0 )

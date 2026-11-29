@@ -197,8 +197,8 @@ void b3DestroyContact( b3World* world, b3Contact* contact, bool wakeBodies );
 
 bool b3UpdateContact( b3World* world, int workerIndex, b3Contact* contact, b3Shape* shapeA, b3Vec3 localCenterA,
 					  const b3WorldTransform* transformA, b3Shape* shapeB, b3Vec3 localCenterB,
-					  const b3WorldTransform* transformB, bool isFast, b3Arena arena );
+					  const b3WorldTransform* transformB, bool isFast, const b3Arena* arena );
 
 bool b3ComputeMeshManifolds( b3World* world, int workerIndex, b3Contact* contact, const b3Shape* shapeA,
-							 const uint16_t* materialMap, b3WorldTransform xfA, const b3Shape* shapeB, b3WorldTransform xfB,
-							 bool isFast, b3Arena arena );
+							 const uint16_t* materialMap, const b3WorldTransform* transformA, const b3Shape* shapeB,
+							 const b3WorldTransform* transformB, bool isFast, const b3Arena* parentArena );

@@ -1796,9 +1796,15 @@ static int b3CollideMeshTriangles( b3Cluster** clustersOut, const b3Shape* shape
 }
 
 bool b3ComputeMeshManifolds( b3World* world, int workerIndex, b3Contact* contact, const b3Shape* shapeA,
-							 const uint16_t* materialMap, b3WorldTransform xfA, const b3Shape* shapeB,
-							 b3WorldTransform xfB, bool isFast, b3Arena arena )
+							 const uint16_t* materialMap, const b3WorldTransform* transformA, const b3Shape* shapeB,
+							 const b3WorldTransform* transformB, bool isFast, const b3Arena* parentArena )
 {
+	b3WorldTransform xfA = *transformA;
+	b3WorldTransform xfB = *transformB;
+
+	// Local copy so the allocations are released on return
+	b3Arena arena = *parentArena;
+
 	B3_ASSERT( shapeA->type == b3_meshShape || shapeA->type == b3_heightShape );
 	b3TaskContext* context = b3Array_Get( world->taskContexts, workerIndex );
 
