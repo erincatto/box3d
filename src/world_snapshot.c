@@ -838,10 +838,9 @@ static void b3DesShapes( b3SnapReader* r, b3World* world, b3RecReader* rdr )
 }
 
 // Contact serialization. b3Contact is not fully POD:
-// - manifolds: a single manifold is stored in world->contactManifolds at the contact id. Multiple manifolds
-//   use overflowManifolds, a heap array of b3Manifold allocated via b3AllocateManifolds.
+// - manifolds: heap array of b3Manifold, allocated via b3AllocateManifolds
 // - meshContact.triangleCache: heap b3Array, active when b3_simMeshContact flag is set
-// Serialize: raw struct (with nulled overflowManifolds/triangleCache), then manifolds, then triangleCache.
+// Serialize: raw struct (with nulled manifolds/triangleCache), then manifolds, then triangleCache.
 static void b3SerContacts( b3RecBuffer* buf, b3World* world )
 {
 	int count = world->contacts.count;
@@ -854,7 +853,7 @@ static void b3SerContacts( b3RecBuffer* buf, b3World* world )
 
 		// Write raw struct with pointer fields zeroed
 		b3Contact copy = *c;
-		copy.overflowManifolds = NULL;
+		copy.manifolds = NULL;
 		if ( copy.flags & b3_simMeshContact )
 		{
 			copy.meshContact.triangleCache.data = NULL;
@@ -873,10 +872,9 @@ static void b3SerContacts( b3RecBuffer* buf, b3World* world )
 
 		// Manifolds
 		b3SnapW_I32( buf, c->manifoldCount );
-		if ( c->manifoldCount > 0 )
+		if ( c->manifoldCount > 0 && c->manifolds != NULL )
 		{
-			const b3Manifold* manifolds = b3GetConstContactManifolds( world->contactManifolds.data, c );
-			b3SnapW_Bytes( buf, manifolds, c->manifoldCount * (int)sizeof( b3Manifold ) );
+			b3SnapW_Bytes( buf, c->manifolds, c->manifoldCount * (int)sizeof( b3Manifold ) );
 		}
 
 		// Mesh triangleCache
@@ -905,18 +903,16 @@ static void b3DesContacts( b3SnapReader* r, b3World* world )
 	}
 
 	b3Array_Resize( world->contacts, count );
-	b3Array_Resize( world->contactManifolds, count );
 	if ( count > 0 )
 	{
 		memset( world->contacts.data, 0, (size_t)count * sizeof( b3Contact ) );
-		memset( world->contactManifolds.data, 0, (size_t)count * sizeof( b3Manifold ) );
 	}
 
 	for ( int i = 0; i < count && r->ok; ++i )
 	{
 		b3Contact* dst = world->contacts.data + i;
 		b3SnapR_Bytes( r, dst, sizeof( b3Contact ) );
-		dst->overflowManifolds = NULL;
+		dst->manifolds = NULL;
 		if ( dst->flags & b3_simMeshContact )
 		{
 			dst->meshContact.triangleCache.data = NULL;
@@ -933,7 +929,7 @@ static void b3DesContacts( b3SnapReader* r, b3World* world )
 			break;
 		}
 
-		if ( isLive && manifoldCount > 1 )
+		if ( isLive && manifoldCount > 0 )
 		{
 			if ( manifoldCount > B3_MAX_MANIFOLDS ||
 				 b3SnapCheckCount( r, manifoldCount, (int)sizeof( b3Manifold ), (int)sizeof( b3Manifold ) ) == false )
@@ -941,17 +937,13 @@ static void b3DesContacts( b3SnapReader* r, b3World* world )
 				r->ok = false;
 				break;
 			}
-			dst->overflowManifolds = b3AllocateManifolds( world, manifoldCount );
+			dst->manifolds = b3AllocateManifolds( world, manifoldCount );
 			dst->manifoldCount = manifoldCount;
-			b3SnapR_Bytes( r, dst->overflowManifolds, manifoldCount * (int)sizeof( b3Manifold ) );
-		}
-		else if ( isLive && manifoldCount == 1 )
-		{
-			dst->manifoldCount = 1;
-			b3SnapR_Bytes( r, world->contactManifolds.data + i, (int)sizeof( b3Manifold ) );
+			b3SnapR_Bytes( r, dst->manifolds, manifoldCount * (int)sizeof( b3Manifold ) );
 		}
 		else
 		{
+			dst->manifolds = NULL;
 			dst->manifoldCount = 0;
 		}
 
@@ -1012,12 +1004,12 @@ static void b3FreeLiveSimElements( b3World* world )
 		b3Contact* c = world->contacts.data + i;
 		if ( c->contactId == i )
 		{
-			if ( c->manifoldCount > 1 )
+			if ( c->manifolds != NULL )
 			{
-				b3FreeManifolds( world, c->overflowManifolds, c->manifoldCount );
+				b3FreeManifolds( world, c->manifolds, c->manifoldCount );
+				c->manifolds = NULL;
+				c->manifoldCount = 0;
 			}
-			c->overflowManifolds = NULL;
-			c->manifoldCount = 0;
 			if ( c->flags & b3_simMeshContact )
 			{
 				b3Array_Destroy( c->meshContact.triangleCache );
