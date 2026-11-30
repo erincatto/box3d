@@ -58,6 +58,8 @@ void b3PrepareContacts_Overflow( b3StepContext* context )
 		int indexA = b3DecodeAwakeIndex( contact->encodedBodySimA );
 		int indexB = b3DecodeAwakeIndex( contact->encodedBodySimB );
 
+		b3PrepareRecycledContact( contact, bodySims, context->staticSims );
+
 #if B3_ENABLE_VALIDATION
 		{
 			b3Body* bodyA = b3Array_Get( world->bodies, contact->edges[0].bodyId );
@@ -151,9 +153,10 @@ void b3PrepareContacts_Overflow( b3StepContext* context )
 		b3ManifoldConstraint* manifoldConstraints = manifoldBase + specs[index].manifoldStart;
 		contactConstraint->constraints = manifoldConstraints;
 
+		b3Manifold* manifolds = contact->manifolds;
 		for ( int manifoldIndex = 0; manifoldIndex < manifoldCount; ++manifoldIndex )
 		{
-			b3Manifold* manifold = contact->manifolds + manifoldIndex;
+			b3Manifold* manifold = manifolds + manifoldIndex;
 			b3ManifoldConstraint* constraint = manifoldConstraints + manifoldIndex;
 			int pointCount = manifold->pointCount;
 			b3Vec3 normal = manifold->normal;
@@ -823,9 +826,10 @@ void b3StoreImpulses_Overflow( b3StepContext* context )
 		bool checkHitEvents = ( contact->flags & b3_simEnableHitEvent ) != 0;
 		bool flagged = false;
 
+		b3Manifold* manifolds = contact->manifolds;
 		for ( int manifoldIndex = 0; manifoldIndex < manifoldCount; ++manifoldIndex )
 		{
-			b3Manifold* manifold = contact->manifolds + manifoldIndex;
+			b3Manifold* manifold = manifolds + manifoldIndex;
 			b3ManifoldConstraint* constraint = contactConstraint->constraints + manifoldIndex;
 			manifold->twistImpulse = constraint->twistImpulse;
 			manifold->frictionImpulse = b3Blend2( constraint->frictionImpulse.x, constraint->tangent1,

@@ -1796,9 +1796,15 @@ static int b3CollideMeshTriangles( b3Cluster** clustersOut, const b3Shape* shape
 }
 
 bool b3ComputeMeshManifolds( b3World* world, int workerIndex, b3Contact* contact, const b3Shape* shapeA,
-							 const uint16_t* materialMap, b3WorldTransform xfA, const b3Shape* shapeB,
-							 b3WorldTransform xfB, bool isFast, b3Arena arena )
+							 const uint16_t* materialMap, const b3WorldTransform* transformA, const b3Shape* shapeB,
+							 const b3WorldTransform* transformB, bool isFast, const b3Arena* parentArena )
 {
+	b3WorldTransform xfA = *transformA;
+	b3WorldTransform xfB = *transformB;
+
+	// Local copy so the allocations are released on return
+	b3Arena arena = *parentArena;
+
 	B3_ASSERT( shapeA->type == b3_meshShape || shapeA->type == b3_heightShape );
 	b3TaskContext* context = b3Array_Get( world->taskContexts, workerIndex );
 
@@ -1817,11 +1823,10 @@ bool b3ComputeMeshManifolds( b3World* world, int workerIndex, b3Contact* contact
 
 	if ( clusterCount == 0 )
 	{
+		// Avoid the call in the common case of no manifold. This path is hot for non-touching contacts.
 		if ( contact->manifoldCount > 0 )
 		{
-			b3FreeManifolds( world, contact->manifolds, contact->manifoldCount );
-			contact->manifolds = NULL;
-			contact->manifoldCount = 0;
+			b3ResizeContactManifolds( world, contact, 0 );
 		}
 		return false;
 	}
@@ -1837,18 +1842,9 @@ bool b3ComputeMeshManifolds( b3World* world, int workerIndex, b3Contact* contact
 		memcpy( oldManifolds, contact->manifolds, oldManifoldCount * sizeof( b3Manifold ) );
 	}
 
-	// Resize manifolds if needed
-	if ( oldManifoldCount != clusterCount )
-	{
-		b3FreeManifolds( world, contact->manifolds, contact->manifoldCount );
-		contact->manifolds = b3AllocateManifolds( world, clusterCount );
-		contact->manifoldCount = (uint16_t)clusterCount;
-	}
-	else
-	{
-		// Mem zero manifolds
-		memset( contact->manifolds, 0, contact->manifoldCount * sizeof( b3Manifold ) );
-	}
+	// Resize and zero manifolds
+	b3ResizeContactManifolds( world, contact, clusterCount );
+	b3Manifold* manifolds = contact->manifolds;
 
 	bool consumed[B3_MAX_MANIFOLDS] = { 0 };
 
@@ -1862,7 +1858,7 @@ bool b3ComputeMeshManifolds( b3World* world, int workerIndex, b3Contact* contact
 		int pointCount = cm->pointCount;
 		B3_ASSERT( 0 < pointCount && pointCount <= B3_MAX_MANIFOLD_POINTS );
 
-		b3Manifold* manifold = contact->manifolds + i;
+		b3Manifold* manifold = manifolds + i;
 		manifold->pointCount = pointCount;
 		manifold->normal = b3MulMV( matrixB, cm->manifoldNormal );
 
@@ -1954,7 +1950,7 @@ bool b3ComputeMeshManifolds( b3World* world, int workerIndex, b3Contact* contact
 
 		for ( int i = 0; i < clusterCount; ++i )
 		{
-			b3Manifold* manifold = contact->manifolds + i;
+			b3Manifold* manifold = manifolds + i;
 			int pointCount = manifold->pointCount;
 			for ( int j = 0; j < pointCount; ++j )
 			{

@@ -581,13 +581,45 @@ int b3GetMaxWorldCount( void )
 // Issues T0 prefetches across the cache lines of a b3Contact (216 B / 4 lines).
 // Used to hide the random-access latency of contact lookups while we work on an
 // earlier index.
-static inline void b3PrefetchContact( const b3Contact* contact )
+// Stage 1: the contact
+static inline void b3PrefetchContactHeader( const b3Contact* contact )
 {
-	const char* p = (const char*)contact;
-	b3Prefetch( p );
-	b3Prefetch( p + 64 );
-	b3Prefetch( p + 128 );
-	b3Prefetch( p + 192 );
+	b3PrefetchRange( contact, (int)sizeof( b3Contact ) );
+}
+
+// Stage 2: requires the contact header. Prefetch the body sims, the fat AABBs, and the single manifold.
+static inline void b3PrefetchContactData( const b3Contact* contact, const b3BodySim* awakeSims, const b3BodySim* staticSims,
+										  const b3AABB* fatAABBs )
+{
+	// Contacts that are not recycled read and write the manifold in the narrow phase
+	if ( contact->manifoldCount == 1 && ( contact->flags & b3_simRecycleHint ) == 0 )
+	{
+		b3PrefetchRange( contact->manifolds, (int)sizeof( b3Manifold ) );
+	}
+
+	int encodedA = contact->encodedBodySimA;
+	int encodedB = contact->encodedBodySimB;
+
+	if ( encodedA >= 0 )
+	{
+		b3Prefetch( awakeSims + encodedA );
+	}
+	else if ( b3IsStaticSimIndex( encodedA ) )
+	{
+		b3Prefetch( staticSims - encodedA - 2 );
+	}
+
+	if ( encodedB >= 0 )
+	{
+		b3Prefetch( awakeSims + encodedB );
+	}
+	else if ( b3IsStaticSimIndex( encodedB ) )
+	{
+		b3Prefetch( staticSims - encodedB - 2 );
+	}
+
+	b3Prefetch( fatAABBs + contact->shapeIdA );
+	b3Prefetch( fatAABBs + contact->shapeIdB );
 }
 
 static inline b3BodySim* b3ResolveContactBodySim( b3World* world, b3BodySim* awakeSims, b3BodySim* staticSims, int encodedIndex,
@@ -629,14 +661,25 @@ static void b3CollideTask( int startIndex, int endIndex, int workerIndex, void* 
 	float speculativeDistance = B3_SPECULATIVE_DISTANCE;
 	float recycleDistanceNonTouching = b3MinFloat( recycleDistance, speculativeDistance );
 
-	const int contactPrefetchDistance = 4;
-	int prefetchEnd = endIndex - contactPrefetchDistance;
+	// Touching contacts are in the constraint graph and the contact solver prepare stage
+	// updates recycled manifolds. This only works if the solver runs.
+	bool deferRecycledUpdate = stepContext->solveSkipped == false;
+
+	// Two stage prefetch. The header is prefetched first so the second stage can read
+	// the manifold count, body sim indices, and shape ids.
+	const int headerPrefetchDistance = 8;
+	const int dataPrefetchDistance = 4;
 
 	for ( int i = startIndex; i < endIndex; ++i )
 	{
-		if ( i < prefetchEnd )
+		if ( i + headerPrefetchDistance < endIndex )
 		{
-			b3PrefetchContact( contacts + contactIndices[i + contactPrefetchDistance] );
+			b3PrefetchContactHeader( contacts + contactIndices[i + headerPrefetchDistance] );
+		}
+
+		if ( i + dataPrefetchDistance < endIndex )
+		{
+			b3PrefetchContactData( contacts + contactIndices[i + dataPrefetchDistance], awakeSims, staticSims, fatAABBs );
 		}
 
 		int contactIndex = contactIndices[i];
@@ -721,31 +764,20 @@ static void b3CollideTask( int startIndex, int endIndex, int workerIndex, void* 
 				float arcSq = 4.0f * b3LengthSquared( arc );
 				if ( arcSq < slack * slack )
 				{
-					b3Quat dqA = b3MulQuat( transformA.q, b3Conjugate( contact->cachedRotationA ) );
-					b3Quat dqB = b3MulQuat( transformB.q, b3Conjugate( contact->cachedRotationB ) );
-					b3Matrix3 matrixA = b3MakeMatrixFromQuat( dqA );
-					b3Matrix3 matrixB = b3MakeMatrixFromQuat( dqB );
-
-					// Minimize round-off
-					b3Vec3 dc = b3SubPos( bodySimB->center, bodySimA->center );
+					contact->flags |= b3_simRecycleHint;
 
 					int manifoldCount = contact->manifoldCount;
-					for ( int manifoldIndex = 0; manifoldIndex < manifoldCount; ++manifoldIndex )
+					if ( manifoldCount > 0 )
 					{
-						b3Manifold* manifold = contact->manifolds + manifoldIndex;
-						b3Vec3 normal = manifold->normal;
-
-						int pointCount = manifold->pointCount;
-						for ( int pointIndex = 0; pointIndex < pointCount; ++pointIndex )
+						if ( deferRecycledUpdate )
 						{
-							// Keep anchors but update separation, same as sub-stepping. This eliminates jitter.
-							b3ManifoldPoint* mp = manifold->points + pointIndex;
-							b3Vec3 rA = b3MulMV( matrixA, mp->anchorA );
-							b3Vec3 rB = b3MulMV( matrixB, mp->anchorB );
-							b3Vec3 dp = b3Add( dc, b3Sub( rB, rA ) );
-							mp->separation = mp->baseSeparation + b3Dot( dp, normal );
-							mp->normalVelocity = 0.0f;
-							mp->persisted = true;
+							// The contact solver updates the separation while it loads the manifolds.
+							// This avoids touching the manifolds in the narrow phase.
+							contact->flags |= b3_simRecycled;
+						}
+						else
+						{
+							b3UpdateRecycledManifolds( contact, bodySimA, bodySimB );
 						}
 					}
 
@@ -765,15 +797,15 @@ static void b3CollideTask( int startIndex, int endIndex, int workerIndex, void* 
 		}
 
 		// Caching for contact recycling.
+		contact->flags &= ~( b3_simRecycled | b3_simRecycleHint );
 		contact->cachedRotationA = transformA.q;
 		contact->cachedRotationB = transformB.q;
 		contact->cachedRelativePose = b3InvMulWorldTransforms( transformA, transformB );
 		contact->flags |= b3_relativeTransformValid;
 
 		// This updates solid contacts
-		bool touching = b3UpdateContact( world, workerIndex, contact, shapeA, bodySimA->localCenter,
-										 transformA, shapeB,
-										 bodySimB->localCenter, transformB, isFast, taskContext->arena );
+		bool touching = b3UpdateContact( world, workerIndex, contact, shapeA, bodySimA->localCenter, &bodySimA->transform,
+										 shapeB, bodySimB->localCenter, &bodySimB->transform, isFast, &taskContext->arena );
 
 		int bucketIndex = b3MinInt( contact->manifoldCount, B3_MAX_MANIFOLDS );
 		if ( bucketIndex > 0 )
@@ -806,9 +838,10 @@ static void b3CollideTask( int startIndex, int endIndex, int workerIndex, void* 
 		if ( touching )
 		{
 			int manifoldCount = contact->manifoldCount;
+			b3Manifold* manifolds = contact->manifolds;
 			for ( int manifoldIndex = 0; manifoldIndex < manifoldCount; ++manifoldIndex )
 			{
-				b3Manifold* manifold = contact->manifolds + manifoldIndex;
+				b3Manifold* manifold = manifolds + manifoldIndex;
 				int pointCount = manifold->pointCount;
 				for ( int pointIndex = 0; pointIndex < pointCount; ++pointIndex )
 				{
@@ -1905,9 +1938,10 @@ void b3World_Draw( b3WorldId worldId, b3DebugDraw* draw, uint64_t maskBits )
 						b3Body* bodyB = b3Array_Get( world->bodies, contact->edges[1].bodyId );
 						b3BodySim* bodySimB = b3GetBodySim( world, bodyB );
 
+						const b3Manifold* manifolds = contact->manifolds;
 						for ( int manifoldIndex = 0; manifoldIndex < contact->manifoldCount; ++manifoldIndex )
 						{
-							const b3Manifold* manifold = contact->manifolds + manifoldIndex;
+							const b3Manifold* manifold = manifolds + manifoldIndex;
 							B3_ASSERT( manifold->pointCount > 0 );
 
 							b3Vec3 normal = manifold->normal;
