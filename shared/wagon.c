@@ -29,7 +29,7 @@ WagonTuning GetDefaultWagonTuning( void )
 	tuning.maxSuspensionForce = 1.0f;
 
 	// A wheel that bottoms out on a rock at speed sinks into it a little instead of throwing the
-	// chassis. The axle capsules are the hard stop behind it.
+	// chassis.
 	tuning.bumpStopHertz = 5.0f;
 	tuning.bumpStopDampingRatio = 1.0f;
 
@@ -456,15 +456,28 @@ Wagon CreateWagon( b3WorldId worldId, const WagonDef* def )
 
 		int pointCount = (int)( sizeof( points ) / sizeof( points[0] ) );
 		b3HullData* hullData = b3CreateHull( points, pointCount, pointCount );
-		B3_ASSERT( hullData != NULL );
 
 		// Massless, the mass comes from the running gear below
 		b3ShapeDef shapeDef = b3DefaultShapeDef();
 		shapeDef.density = 0.0f;
 		shapeDef.filter.categoryBits = def->categoryBits;
 		shapeDef.baseMaterial.friction = def->tuning.bumperFriction;
-		wagon.chassisShapeId = b3CreateHullShape( wagon.chassisId, &shapeDef, hullData );
-		b3DestroyHull( hullData );
+
+		if ( hullData != NULL )
+		{
+			wagon.chassisShapeId = b3CreateHullShape( wagon.chassisId, &shapeDef, hullData );
+			b3DestroyHull( hullData );
+		}
+		else
+		{
+			// The hull sliders can make a degenerate point set. Fall back to a bed sized box with its
+			// floor below the wheel mounts.
+			float boxBottom = frontRadius + travel - 0.05f;
+			float boxHalfHeight = 0.3f;
+			b3Vec3 center = { 0.0f, boxBottom + boxHalfHeight, 0.0f };
+			b3BoxHull box = b3MakeOffsetBoxHull( 1.6f, boxHalfHeight, 0.6f, center );
+			wagon.chassisShapeId = b3CreateHullShape( wagon.chassisId, &shapeDef, &box.base );
+		}
 	}
 
 	// The mass and inertia of a bed, with the center pulled low by the axles, wheels and running gear.

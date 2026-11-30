@@ -544,7 +544,7 @@ public:
 			angular = b3MaxFloat( angular, b3Joint_GetAngularSeparation( m_jointIds[i] ) );
 		}
 
-		DrawTextLine( "driven angle = %.1f deg", B3_RAD_TO_DEG * b3RevoluteJoint_GetAngle( m_jointIds[1] ) );
+		DrawTextLine( "angle = %.1f deg", B3_RAD_TO_DEG * b3RevoluteJoint_GetAngle( m_jointIds[1] ) );
 		DrawTextLine( "max separation: linear = %.4f, angular = %.4f", linear, angular );
 	}
 

@@ -418,7 +418,7 @@ public:
 
 		if ( ImGui::CollapsingHeader( "Suspension" ) )
 		{
-			// The wheel mounts and axles are placed from the travel, so a new travel rebuilds the wagon
+			// The wheel mounts are placed from the travel, so a new travel rebuilds the wagon
 			rebuild |= ImGui::SliderFloat( "Travel", &m_tuning.suspensionTravel, 0.01f, 0.4f, "%.3f m" );
 			ImGui::SetItemTooltip( "Suspension travel from full compression to full extension. Rebuilds the wagon." );
 			changed |= ImGui::SliderFloat( "Rest Length", &m_tuning.suspensionRestLength, 0.0f, 0.5f, "%.3f m" );
