@@ -557,8 +557,6 @@ B3_FORCE_INLINE b3ContactConstraintWide* b3NextConstraintW( b3ContactConstraintW
 									   manifoldCount * sizeof( b3ContactManifoldWide ) );
 }
 
-// Contact constraint data is stored in a heterogious stream. Constraints followed by an array of constraint manifolds.
-// [c1 m11 m12 c2 m21 c3 m31 m32 m33 ... ]
 // Per lane data for recycled contacts. The narrow phase deferred the separation update to here.
 // See b3UpdateRecycledManifolds. The math must match exactly for determinism.
 typedef struct b3RecycleLane
@@ -591,6 +589,8 @@ static inline b3Vec3W b3MulFullMVW( b3Matrix3W m, b3Vec3W a )
 	return b;
 }
 
+// Contact constraint data is stored in a heterogious stream. Constraints followed by an array of constraint manifolds.
+// [c1 m11 m12 c2 m21 c3 m31 m32 m33 ... ]
 B3_FORCE_INLINE bool b3PrepareConstraintW( b3ContactConstraintWide* c, b3Contact* const* contacts, int manifoldCount,
 										   b3StepContext* context, b3FloatW warmStartScale )
 {

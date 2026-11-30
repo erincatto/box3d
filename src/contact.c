@@ -148,7 +148,7 @@ void b3ResizeContactManifolds( b3World* world, b3Contact* contact, int count )
 	int oldCount = contact->manifoldCount;
 	if ( oldCount != count )
 	{
-		// Zeroed by the allocator
+		// Zeroed by the allocator.
 		b3FreeManifolds( world, contact->manifolds, oldCount );
 		contact->manifolds = b3AllocateManifolds( world, count );
 		contact->manifoldCount = count;
@@ -166,7 +166,7 @@ void b3UpdateRecycledManifolds( b3Contact* contact, const b3BodySim* bodySimA, c
 	b3Matrix3 matrixA = b3MakeMatrixFromQuat( dqA );
 	b3Matrix3 matrixB = b3MakeMatrixFromQuat( dqB );
 
-	// Minimize round-off
+	// Minimize round-off.
 	b3Vec3 dc = b3SubPos( bodySimB->center, bodySimA->center );
 
 	int manifoldCount = contact->manifoldCount;
@@ -198,7 +198,7 @@ void b3PrepareRecycledContact( b3Contact* contact, const b3BodySim* awakeSims, c
 		return;
 	}
 
-	// Contacts in the constraint graph only have awake and static bodies
+	// Contacts in the constraint graph only have awake and static bodies.
 	int encodedA = contact->encodedBodySimA;
 	int encodedB = contact->encodedBodySimB;
 	B3_ASSERT( encodedA >= 0 || b3IsStaticSimIndex( encodedA ) );
