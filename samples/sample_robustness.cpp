@@ -1,13 +1,12 @@
 // SPDX-FileCopyrightText: 2025 Erin Catto
 // SPDX-License-Identifier: MIT
 
+#include "gfx/debug_adapter.h"
 #include "overflow_color.h"
 #include "sample.h"
-#include "gfx/draw.h"
 
 #include "box3d/box3d.h"
 #include "box3d/constants.h"
-#include "gfx/debug_adapter.h"
 
 #include <imgui.h>
 #include <stdlib.h>
@@ -22,7 +21,6 @@ public:
 		if ( m_context->restart == false )
 		{
 			m_camera->SetView( 30.0f, 15.0f, 70.0f, b3Pos_zero );
-			
 		}
 
 		AddGroundBox( 50.0f );
@@ -250,7 +248,6 @@ public:
 		if ( m_context->restart == false )
 		{
 			m_camera->SetView( 30.0f, 35.0f, 15.0f, b3Pos_zero );
-			
 		}
 
 		m_data = CreateOverflowColorPile( m_worldId );
@@ -279,3 +276,285 @@ public:
 };
 
 static int sampleOverflowColorPile = RegisterSample( "Robustness", "Overflow Color Pile", OverflowColorPile::Create );
+
+// Motorized hinges test scene from APE, following HingeJointMotors in PEEL. Zero gravity. Each box is 50%
+// longer than the previous and the boxes are joined edge to edge with all hinge axes along x.
+// This sample shows how to tune Box3D to get stiffer joints.
+class HingeJointMotors : public Sample
+{
+public:
+	enum
+	{
+		e_maxCount = 10
+	};
+
+	explicit HingeJointMotors( SampleContext* context )
+		: Sample( context )
+	{
+		if ( m_context->restart == false )
+		{
+			m_camera->SetView( 0.0f, 22.0f, 31.0f, { 4.5f, 1.0f, 13.0f } );
+
+			// Using 16 substeps allows a joint stiffness of 240Hz.
+			m_context->subStepCount = 16;
+		}
+
+		b3World_SetGravity( m_worldId, b3Vec3_zero );
+
+		m_count = 5;
+		m_motorSpeed = 1.0f;
+		m_motorTorque = 1000000.0f;
+
+		for ( int i = 0; i < e_maxCount; ++i )
+		{
+			m_bodyIds[i] = b3_nullBodyId;
+			m_jointIds[i] = b3_nullJointId;
+		}
+
+		{
+			b3BodyDef bodyDef = b3DefaultBodyDef();
+			bodyDef.position = { 0.0f, 1.0f, 0.0f };
+			m_groundId = b3CreateBody( m_worldId, &bodyDef );
+
+			b3ShapeDef shapeDef = b3DefaultShapeDef();
+			b3BoxHull box = b3MakeBoxHull( 1.0f, 1.0f, 1.0f );
+			b3CreateHullShape( m_groundId, &shapeDef, &box.base );
+		}
+
+		CreateChain();
+	}
+
+	void CreateChain()
+	{
+		for ( int i = 0; i < e_maxCount; ++i )
+		{
+			if ( b3Body_IsValid( m_bodyIds[i] ) )
+			{
+				b3DestroyBody( m_bodyIds[i] );
+				m_bodyIds[i] = b3_nullBodyId;
+			}
+			m_jointIds[i] = b3_nullJointId;
+		}
+
+		b3Quat axisQuat = b3ComputeQuatBetweenUnitVectors( b3Vec3_axisZ, b3Vec3_axisX );
+
+		b3BodyDef bodyDef = b3DefaultBodyDef();
+		bodyDef.type = b3_dynamicBody;
+
+		b3ShapeDef shapeDef = b3DefaultShapeDef();
+
+		float ex = 1.0f;
+		float ey = 1.0f;
+		float ez = 1.0f;
+		float x = 0.0f;
+		float y = 1.0f;
+		float z = 0.0f;
+
+		b3BodyId prevId = m_groundId;
+
+		for ( int i = 0; i < m_count; ++i )
+		{
+			x += 2.0f * ex;
+			z += ez;
+
+			b3Vec3 anchorA = { ex, 0.0f, ez };
+
+			ez *= 1.5f;
+			z += ez;
+
+			bodyDef.position = { x, y, z };
+			m_bodyIds[i] = b3CreateBody( m_worldId, &bodyDef );
+
+			// PEEL assigns mass i + 1
+			shapeDef.density = 100.0f * ( i + 1.0f ) / ( 8.0f * ex * ey * ez );
+			b3BoxHull box = b3MakeBoxHull( ex, ey, ez );
+			b3CreateHullShape( m_bodyIds[i], &shapeDef, &box.base );
+
+			b3RevoluteJointDef jointDef = b3DefaultRevoluteJointDef();
+			jointDef.base.bodyIdA = prevId;
+			jointDef.base.bodyIdB = m_bodyIds[i];
+			jointDef.base.localFrameA.p = anchorA;
+			jointDef.base.localFrameA.q = axisQuat;
+			jointDef.base.localFrameB.p = { -ex, 0.0f, -ez };
+			jointDef.base.localFrameB.q = axisQuat;
+			jointDef.base.drawScale = 2.0f;
+
+			// Make it stiffer. Internally this is clamped to maintain stability. By using 16 sub-steps at 60Hz this
+			// is not clamped. The clamping rule is:
+			// final_hz = min(hz, 0.25 * subStepCount / timeStep)
+			//          = min(240, 0.25 * 16 / (1/60))
+			//          = min(240, 240)
+			//          = 240
+			jointDef.base.constraintHertz = 240.0f;
+
+			jointDef.enableMotor = true;
+			jointDef.maxMotorTorque = m_motorTorque;
+			jointDef.motorSpeed = m_motorSpeed;
+			m_jointIds[i] = b3CreateRevoluteJoint( m_worldId, &jointDef );
+
+			prevId = m_bodyIds[i];
+		}
+	}
+
+	bool DrawControls() override
+	{
+		ImGui::PushItemWidth( 8.0f * ImGui::GetFontSize() );
+
+		if ( ImGui::SliderInt( "Count", &m_count, 1, e_maxCount ) )
+		{
+			CreateChain();
+		}
+
+		bool changed = false;
+		changed = ImGui::SliderFloat( "Speed", &m_motorSpeed, -5.0f, 5.0f, "%.1f" ) || changed;
+		changed = ImGui::SliderFloat( "Torque", &m_motorTorque, 0.0f, 10000000.0f, "%.0f" ) || changed;
+
+		if ( changed )
+		{
+			for ( int i = 0; i < m_count; ++i )
+			{
+				b3RevoluteJoint_SetMotorSpeed( m_jointIds[i], m_motorSpeed );
+				b3RevoluteJoint_SetMaxMotorTorque( m_jointIds[i], m_motorTorque );
+				b3Joint_WakeBodies( m_jointIds[i] );
+			}
+		}
+
+		if ( ImGui::Button( "Reset" ) )
+		{
+			CreateChain();
+		}
+
+		ImGui::PopItemWidth();
+		return true;
+	}
+
+	void Step() override
+	{
+		Sample::Step();
+
+		for ( int i = 0; i < m_count; ++i )
+		{
+			b3Vec3 w = b3Body_GetAngularVelocity( m_bodyIds[i] );
+			DrawTextLine( "w%d = (%.2f, %.2f, %.2f)", i, w.x, w.y, w.z );
+		}
+	}
+
+	static Sample* Create( SampleContext* context )
+	{
+		return new HingeJointMotors( context );
+	}
+
+	b3BodyId m_groundId;
+	b3BodyId m_bodyIds[e_maxCount];
+	b3JointId m_jointIds[e_maxCount];
+	int m_count;
+	float m_motorSpeed;
+	float m_motorTorque;
+};
+
+static int sampleHingeJointMotors = RegisterSample( "Robustness", "Hinge Joint Motors", HingeJointMotors::Create );
+
+// Bricard linkage: six bars in a closed loop joined by six hinges. Mobility counting gives zero degrees of
+// freedom, yet the loop moves with one, so the joint constraints are redundant. This is the orthogonal Bricard
+// built on a cube: the bars run along a skew hexagon of cube edges and each hinge axis is perpendicular to
+// both of its bars. One bar is static.
+class BricardLinkage : public Sample
+{
+public:
+	explicit BricardLinkage( SampleContext* context )
+		: Sample( context )
+	{
+		if ( m_context->restart == false )
+		{
+			m_camera->SetView( 35.0f, 25.0f, 12.0f, { 0.0f, 3.0f, 0.0f } );
+			m_context->subStepCount = 16;
+		}
+
+		AddGroundBox( 20.0f );
+
+		float a = 2.0f;
+		float h = 0.1f;
+		b3Vec3 origin = { -0.5f * a, 4.0f, -0.5f * a };
+
+		b3Vec3 vertices[6] = {
+			{ 0.0f, 0.0f, 0.0f }, { a, 0.0f, 0.0f }, { a, a, 0.0f }, { a, a, a }, { 0.0f, a, a }, { 0.0f, 0.0f, a },
+		};
+
+		b3Vec3 axes[6] = {
+			b3Vec3_axisY, b3Vec3_axisZ, b3Vec3_axisX, b3Vec3_axisY, b3Vec3_axisZ, b3Vec3_axisX,
+		};
+
+		b3BodyDef bodyDef = b3DefaultBodyDef();
+		b3ShapeDef shapeDef = b3DefaultShapeDef();
+		shapeDef.filter.groupIndex = -1;
+
+		b3Vec3 centers[6];
+		for ( int i = 0; i < 6; ++i )
+		{
+			b3Vec3 p1 = vertices[i];
+			b3Vec3 p2 = vertices[( i + 1 ) % 6];
+			centers[i] = b3MulSV( 0.5f, b3Add( p1, p2 ) );
+
+			b3Vec3 d = b3Sub( p2, p1 );
+			b3Vec3 extents = {
+				d.x != 0.0f ? 0.5f * a + h : h,
+				d.y != 0.0f ? 0.5f * a + h : h,
+				d.z != 0.0f ? 0.5f * a + h : h,
+			};
+
+			bodyDef.type = i == 0 ? b3_staticBody : b3_dynamicBody;
+			b3Vec3 c = b3Add( origin, centers[i] );
+			bodyDef.position = { c.x, c.y, c.z };
+			m_bodyIds[i] = b3CreateBody( m_worldId, &bodyDef );
+
+			b3BoxHull box = b3MakeBoxHull( extents.x, extents.y, extents.z );
+			b3CreateHullShape( m_bodyIds[i], &shapeDef, &box.base );
+		}
+
+		// Hinge i sits at vertex i between the bar ending there and the bar starting there
+		for ( int i = 0; i < 6; ++i )
+		{
+			int prev = ( i + 5 ) % 6;
+			b3Quat q = b3ComputeQuatBetweenUnitVectors( b3Vec3_axisZ, axes[i] );
+
+			b3RevoluteJointDef jointDef = b3DefaultRevoluteJointDef();
+			jointDef.base.bodyIdA = m_bodyIds[prev];
+			jointDef.base.bodyIdB = m_bodyIds[i];
+			jointDef.base.localFrameA.p = b3Sub( vertices[i], centers[prev] );
+			jointDef.base.localFrameA.q = q;
+			jointDef.base.localFrameB.p = b3Sub( vertices[i], centers[i] );
+			jointDef.base.localFrameB.q = q;
+			jointDef.base.drawScale = 0.5f;
+			jointDef.base.constraintHertz = 240.0f;
+			jointDef.enableMotor = false;
+			jointDef.maxMotorTorque = 1000.0f;
+			m_jointIds[i] = b3CreateRevoluteJoint( m_worldId, &jointDef );
+		}
+	}
+
+	void Step() override
+	{
+		Sample::Step();
+
+		float linear = 0.0f;
+		float angular = 0.0f;
+		for ( int i = 0; i < 6; ++i )
+		{
+			linear = b3MaxFloat( linear, b3Joint_GetLinearSeparation( m_jointIds[i] ) );
+			angular = b3MaxFloat( angular, b3Joint_GetAngularSeparation( m_jointIds[i] ) );
+		}
+
+		DrawTextLine( "angle = %.1f deg", B3_RAD_TO_DEG * b3RevoluteJoint_GetAngle( m_jointIds[1] ) );
+		DrawTextLine( "max separation: linear = %.4f, angular = %.4f", linear, angular );
+	}
+
+	static Sample* Create( SampleContext* context )
+	{
+		return new BricardLinkage( context );
+	}
+
+	b3BodyId m_bodyIds[6];
+	b3JointId m_jointIds[6];
+};
+
+static int sampleBricardLinkage = RegisterSample( "Robustness", "Bricard Linkage", BricardLinkage::Create );
