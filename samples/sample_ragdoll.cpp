@@ -421,7 +421,7 @@ public:
 	static constexpr int m_gridSize = m_isDebug ? 3 : 6;
 	static constexpr int m_count = m_gridSize * m_gridSize;
 	static constexpr float m_halfWidth = 12.0f;
-	static constexpr float m_height = 6.0f;
+	static constexpr float m_height = 4.0f;
 
 	Human m_humans[m_count] = {};
 	float m_waterLevel;

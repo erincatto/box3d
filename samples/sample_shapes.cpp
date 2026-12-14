@@ -936,7 +936,7 @@ public:
 	{
 		if ( m_context->restart == false )
 		{
-			m_camera->SetView( 20.0f, 25.0f, 16.0f, { 0.0f, 2.0f, 0.0f } );
+			m_camera->SetView( 20.0f, 25.0f, 22.0f, { 0.0f, 2.0f, 0.0f } );
 		}
 
 		{
@@ -1132,7 +1132,7 @@ public:
 	static constexpr int m_dropCount = 30;
 	static constexpr int m_rockCount = 3;
 	static constexpr float m_halfWidth = 10.0f;
-	static constexpr float m_height = 8.0f;
+	static constexpr float m_height = 4.0f;
 
 	b3BodyId m_bodyIds[m_maxCount] = {};
 	b3HullData* m_cylinderHull;

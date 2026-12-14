@@ -2120,14 +2120,16 @@ void b3Shape_ApplyWind( b3ShapeId shapeId, b3Vec3 wind, float drag, float lift, 
 	}
 
 	// Clamp wind for stability. Don't let it stop the velocity in one step.
-	if ( drag > 0.0f && speed > 0.0f )
+	if ( drag > 0.0f )
 	{
-		float k = sim->invMass + b3MaxAbsRowSum( sim->invInertiaWorld ) * b3LengthSquared( lever );
-		float push = drag * k * b3Dot( force, direction );
-		float limit = speed * world->inv_dt;
-		if ( push > limit )
+		b3Vec3 relativeCenterVelocity = b3MulSub( wind, drag, state->linearVelocity );
+		float work = b3Dot( force, relativeCenterVelocity ) - drag * b3Dot( torque, state->angularVelocity );
+		float energyRate =
+			drag * ( sim->invMass * b3LengthSquared( force ) + b3Dot( torque, b3MulMV( sim->invInertiaWorld, torque ) ) );
+		float limit = work * world->inv_dt;
+		if ( work > 0.0f && energyRate > limit )
 		{
-			float scale = limit / push;
+			float scale = limit / energyRate;
 			force = b3MulSV( scale, force );
 			torque = b3MulSV( scale, torque );
 		}
@@ -2528,7 +2530,7 @@ b3SubmergedVolume b3ComputeSubmergedCapsule( const b3Capsule* capsule, b3Plane p
 	breakCount = b3GetCapBreaks( breaks, &slicer, halfLength );
 	b3SliceCapsulePiece( &slicer, halfLength, halfLength + radius, halfLength, true, breaks, breakCount );
 
-	if ( slicer.volume <= 0.0f )
+	if ( slicer.volume <= FLT_MIN )
 	{
 		return result;
 	}
@@ -2585,41 +2587,28 @@ void b3Shape_ApplyBuoyancy( b3ShapeId shapeId, b3Vec3 waterNormal, b3Pos waterPo
 
 	b3Plane localPlane = {
 		.normal = b3InvRotateVector( transform.q, waterNormal ),
-		.offset = b3Dot( waterNormal, b3SubPos( waterPosition, transform.p ) ),
+		.offset = (float)( waterNormal.x * ( waterPosition.x - transform.p.x ) +
+						   waterNormal.y * ( waterPosition.y - transform.p.y ) +
+						   waterNormal.z * ( waterPosition.z - transform.p.z ) ),
 	};
 
 	b3SubmergedVolume submerged;
-	float shapeVolume;
-	b3Matrix3 unitInertia;
-
 	switch ( shapeType )
 	{
 		case b3_sphereShape:
-		{
 			submerged = b3ComputeSubmergedSphere( &shape->sphere, localPlane );
-			b3MassData massData = b3ComputeSphereMass( &shape->sphere, 1.0f );
-			shapeVolume = massData.mass;
-			unitInertia = massData.inertia;
-		}
-		break;
+			break;
 
 		case b3_capsuleShape:
-		{
 			submerged = b3ComputeSubmergedCapsule( &shape->capsule, localPlane );
-			b3MassData massData = b3ComputeCapsuleMass( &shape->capsule, 1.0f );
-			shapeVolume = massData.mass;
-			unitInertia = massData.inertia;
-		}
-		break;
+			break;
 
 		default:
 			submerged = b3ComputeSubmergedHull( shape->hull, localPlane );
-			shapeVolume = shape->hull->volume;
-			unitInertia = shape->hull->centralInertia;
 			break;
 	}
 
-	if ( submerged.volume <= 0.0f || shapeVolume <= 0.0f )
+	if ( submerged.volume <= 0.0f )
 	{
 		return;
 	}
@@ -2648,35 +2637,65 @@ void b3Shape_ApplyBuoyancy( b3ShapeId shapeId, b3Vec3 waterNormal, b3Pos waterPo
 	b3Vec3 pointVelocity = b3Add( state->linearVelocity, b3Cross( angularVelocity, lever ) );
 	float linearDragCoefficient = linearDrag * displacedMass;
 
-	// Heuristic rotational damping using the inertia of the displaced fluid.
-	b3Matrix3 submergedInertia =
-		b3MulSM( density * submerged.volume / shapeVolume, b3RotateInertia( transform.q, unitInertia ) );
-	float angularDragCoefficient = angularDrag;
-
 	// Clamp the drag for stability. It should not bring velocity to zero in one step.
+	float leverSquared = b3LengthSquared( lever );
+	float invInertiaBound = b3MaxAbsRowSum( sim->invInertiaWorld );
+	float k = sim->invMass + invInertiaBound * leverSquared;
+	if ( k > 0.0f )
 	{
-		float leverSquared = b3LengthSquared( lever );
-		float invInertiaBound = b3MaxAbsRowSum( sim->invInertiaWorld );
-		float k = sim->invMass + invInertiaBound * leverSquared;
-		if ( k > 0.0f )
-		{
-			linearDragCoefficient = b3MinFloat( linearDragCoefficient, world->inv_dt / k );
-		}
-
-		float inertiaBound = b3MaxAbsRowSum( submergedInertia );
-		if ( invInertiaBound > 0.0f && inertiaBound > 0.0f )
-		{
-			float maxAngular = world->inv_dt / invInertiaBound - linearDragCoefficient * leverSquared;
-			float maxCoefficient = b3MaxFloat( 0.0f, maxAngular ) / inertiaBound;
-			angularDragCoefficient = b3MinFloat( angularDragCoefficient, maxCoefficient );
-		}
+		linearDragCoefficient = b3MinFloat( linearDragCoefficient, world->inv_dt / k );
 	}
 
 	b3Vec3 dragForce = b3MulSV( linearDragCoefficient, b3Sub( waterVelocity, pointVelocity ) );
 
 	b3Vec3 force = b3Add( buoyancyForce, dragForce );
 	b3Vec3 torque = b3Cross( lever, force );
-	torque = b3MulSub( torque, angularDragCoefficient, b3MulMV( submergedInertia, angularVelocity ) );
+
+	if ( angularDrag > 0.0f )
+	{
+		float shapeVolume;
+		b3Matrix3 unitInertia;
+		switch ( shapeType )
+		{
+			case b3_sphereShape:
+			{
+				b3MassData massData = b3ComputeSphereMass( &shape->sphere, 1.0f );
+				shapeVolume = massData.mass;
+				unitInertia = massData.inertia;
+			}
+			break;
+
+			case b3_capsuleShape:
+			{
+				b3MassData massData = b3ComputeCapsuleMass( &shape->capsule, 1.0f );
+				shapeVolume = massData.mass;
+				unitInertia = massData.inertia;
+			}
+			break;
+
+			default:
+				shapeVolume = shape->hull->volume;
+				unitInertia = shape->hull->centralInertia;
+				break;
+		}
+
+		if ( shapeVolume > 0.0f )
+		{
+			// Heuristic rotational damping using the inertia of the displaced fluid.
+			b3Matrix3 submergedInertia =
+				b3MulSM( displacedMass / shapeVolume, b3RotateInertia( transform.q, unitInertia ) );
+			float angularDragCoefficient = angularDrag;
+			float inertiaBound = b3MaxAbsRowSum( submergedInertia );
+			if ( invInertiaBound > 0.0f && inertiaBound > 0.0f )
+			{
+				float maxAngular = world->inv_dt / invInertiaBound - linearDragCoefficient * leverSquared;
+				float maxCoefficient = b3MaxFloat( 0.0f, maxAngular ) / inertiaBound;
+				angularDragCoefficient = b3MinFloat( angularDragCoefficient, maxCoefficient );
+			}
+
+			torque = b3MulSub( torque, angularDragCoefficient, b3MulMV( submergedInertia, angularVelocity ) );
+		}
+	}
 
 	sim->force = b3Add( sim->force, force );
 	sim->torque = b3Add( sim->torque, torque );

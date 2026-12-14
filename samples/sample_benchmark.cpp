@@ -1695,7 +1695,7 @@ public:
 	{
 		if ( m_context->restart == false )
 		{
-			m_camera->SetView( 20.0f, 30.0f, 40.0f, { 0.0f, 3.0f, 0.0f } );
+			m_camera->SetView( 20.0f, 30.0f, 70.0f, { 0.0f, 3.0f, 0.0f } );
 		}
 
 		b3Capacity capacity = {};

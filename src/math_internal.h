@@ -456,7 +456,7 @@ static inline b3Matrix3 b3RotateInertia( b3Quat q, b3Matrix3 centralInertia )
 	return inertia;
 }
 
-// todo comment
+// Useful for bounding the inertia tensor eigenvalues.
 // https://en.wikipedia.org/wiki/Gershgorin_circle_theorem
 static inline float b3MaxAbsRowSum( b3Matrix3 m )
 {

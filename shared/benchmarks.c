@@ -1743,7 +1743,7 @@ void CreateBuoyancy( b3WorldId worldId )
 	g_buoyancyData.waterPlane = MakeBuoyancyWaterPlane( 0 );
 
 	float halfWidth = g_buoyancyHalfWidth;
-	float height = 15.0f;
+	float height = 8.0f;
 	float wallThickness = 0.25f;
 
 	{

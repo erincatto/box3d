@@ -1033,15 +1033,24 @@ static int ShapeWindStabilityTest( void )
 	b3BoxHull thinBox = b3MakeBoxHull( 0.025f, 0.125f, 0.125f );
 	b3ShapeId boxShapeId = b3CreateHullShape( boxBodyId, &shapeDef, &thinBox.base );
 
+	bodyDef.position = (b3Pos){ 0.0f, 4.0f, 0.0f };
+	bodyDef.angularVelocity = (b3Vec3){ 100.0f, 10.0f, 50.0f };
+	b3BodyId spinBodyId = b3CreateBody( worldId, &bodyDef );
+	b3ShapeDef lightShapeDef = shapeDef;
+	lightShapeDef.density = 0.05f;
+	b3ShapeId spinShapeId = b3CreateHullShape( spinBodyId, &lightShapeDef, &thinBox.base );
+
 	// Wind needs a prior step
 	b3World_Step( worldId, 1.0f / 60.0f, 1 );
 
+	float initialSpinSpeed = b3Length( b3Body_GetAngularVelocity( spinBodyId ) );
 	b3Vec3 wind = { 20.0f, 0.0f, 0.0f };
 	b3BodyId bodyIds[] = { sphereBodyId, boxBodyId };
 	for ( int i = 0; i < 120; ++i )
 	{
 		b3Shape_ApplyWind( sphereShapeId, wind, 1.0f, 0.0f, true );
 		b3Shape_ApplyWind( boxShapeId, wind, 1.0f, 0.0f, true );
+		b3Shape_ApplyWind( spinShapeId, b3Vec3_zero, 1.0f, 0.0f, true );
 		b3World_Step( worldId, 1.0f / 60.0f, 1 );
 
 		for ( int j = 0; j < 2; ++j )
@@ -1051,10 +1060,15 @@ static int ShapeWindStabilityTest( void )
 			ENSURE_SMALL( v.y, 0.001f );
 			ENSURE_SMALL( v.z, 0.001f );
 		}
+
+		b3Vec3 w = b3Body_GetAngularVelocity( spinBodyId );
+		ENSURE( b3IsValidVec3( w ) );
+		ENSURE( b3Length( w ) <= 1.001f * initialSpinSpeed );
 	}
 
 	ENSURE( b3Body_GetLinearVelocity( sphereBodyId ).x > 19.0f );
 	ENSURE( b3Body_GetLinearVelocity( boxBodyId ).x > 19.0f );
+	ENSURE( b3Length( b3Body_GetAngularVelocity( spinBodyId ) ) < 0.9f * initialSpinSpeed );
 
 	b3DestroyWorld( worldId );
 	return 0;
@@ -1181,6 +1195,12 @@ static int SubmergedCapsuleTest( void )
 		b3Capsule negativeRadius = { { 0.0f, -halfLength, 0.0f }, { 0.0f, halfLength, 0.0f }, -0.25f };
 		ENSURE( b3ComputeSubmergedCapsule( &zeroRadius, high ).volume == 0.0f );
 		ENSURE( b3ComputeSubmergedCapsule( &negativeRadius, high ).volume == 0.0f );
+
+		b3Capsule tinyCapsule = { { 0.0f, -1.0e-12f, 0.0f }, { 0.0f, 1.0e-12f, 0.0f }, 1.0e-15f };
+		b3Plane tinyCut = { { 1.0f, 0.0f, 0.0f }, 0.0f };
+		b3SubmergedVolume tinyResult = b3ComputeSubmergedCapsule( &tinyCapsule, tinyCut );
+		ENSURE( tinyResult.volume == 0.0f );
+		ENSURE( b3IsValidVec3( tinyResult.center ) );
 	}
 
 	// Rigid transform invariance on an offset, arbitrarily rotated capsule
