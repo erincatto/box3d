@@ -1325,7 +1325,7 @@ public:
 
 		for ( int i = 0; i < m_gridCount * m_gridCount; ++i )
 		{
-			b3Shape_ApplyWind( m_shapeIds[i], wind, 1.0f, 1.0f, 20.0f, false );
+			b3Shape_ApplyWind( m_shapeIds[i], wind, 1.0f, 1.0f, false );
 		}
 
 		b3Vec3 rand = RandomVec3( { -0.3f, -0.3f, -0.3f }, { 0.3f, 0.3f, 0.3f } );
@@ -1686,6 +1686,52 @@ public:
 };
 
 static int benchmarkSleep = RegisterSample( "Benchmark", "Sleep", BenchmarkSleep::Create );
+
+class BenchmarkBuoyancy : public Sample
+{
+public:
+	explicit BenchmarkBuoyancy( SampleContext* context )
+		: Sample( context )
+	{
+		if ( m_context->restart == false )
+		{
+			m_camera->SetView( 20.0f, 30.0f, 70.0f, { 0.0f, 3.0f, 0.0f } );
+		}
+
+		b3Capacity capacity = {};
+		GetBuoyancyCapacity( &capacity );
+		CreateWorld( &capacity );
+
+		CreateBuoyancy( m_worldId );
+		SetGroundShape( GetGroundShapeId() );
+	}
+
+	void Step() override
+	{
+		if ( m_context->pause == false || m_context->singleStep > 0 )
+		{
+			StepBuoyancy( m_worldId, m_stepCount );
+		}
+
+		Sample::Step();
+	}
+
+	void Render() override
+	{
+		Sample::Render();
+
+		b3Plane plane = GetBuoyancyWaterPlane();
+		b3Pos center = { 0.0f, plane.offset / plane.normal.y, 0.0f };
+		DrawGrid( center, plane.normal, GetBuoyancyHalfWidth(), 20, MakeColorAlpha( b3_colorDodgerBlue, 0.6f ) );
+	}
+
+	static Sample* Create( SampleContext* context )
+	{
+		return new BenchmarkBuoyancy( context );
+	}
+};
+
+static int benchmarkBuoyancy = RegisterSample( "Benchmark", "Buoyancy", BenchmarkBuoyancy::Create );
 
 #ifdef BOX3D_INTERNAL_BENCHMARKS
 
