@@ -7,6 +7,7 @@
 
 #include "physics_world.h"
 #include "recording.h"
+#include "scheduler.h"
 #include "simd.h"
 #include "test_macros.h"
 #include "wagon.h"
@@ -1331,7 +1332,7 @@ static int AllOps( void )
 
 	// Shape mutators: SetFriction, SetRestitution, SetDensity, SetSurfaceMaterial, SetMeshMaterial,
 	// SetFilter, EnableSensorEvents, EnableContactEvents, EnableHitEvents, EnablePreSolveEvents,
-	// ApplyWind, SetSphere, SetCapsule, SetHull, SetMesh, SetName
+	// SetSphere, SetCapsule, SetHull, SetMesh, SetName
 	b3Shape_SetFriction( boxShapeId, 0.3f );
 	b3Shape_SetRestitution( capsuleShapeId, 0.5f );
 	b3Shape_SetDensity( boxShapeId, 3.0f, true );
@@ -1346,7 +1347,6 @@ static int AllOps( void )
 	b3Shape_EnableContactEvents( capsuleShapeId, true );
 	b3Shape_EnableHitEvents( boxShapeId, true );
 	b3Shape_EnablePreSolveEvents( boxShapeId, true );
-	b3Shape_ApplyWind( capsuleShapeId, (b3Vec3){ 1.0f, 0.0f, 0.0f }, 0.1f, 0.0f, 10.0f, true );
 	b3Sphere newSphere = { { 0.0f, 0.0f, 0.0f }, 0.45f };
 	b3Shape_SetSphere( sphereShapeId, &newSphere );
 	b3Capsule newCapsule = { { 0.0f, -0.3f, 0.0f }, { 0.0f, 0.3f, 0.0f }, 0.3f };
@@ -1711,6 +1711,9 @@ static int AllOps( void )
 			b3Body_SetGravityScale( bodyId, 1.0f );
 			b3Body_SetSafetyFactor( fastId, 0.4f );
 			b3MoverJoint_SetMaxVelocityForce( moverJointId, 60.0f );
+			b3Shape_ApplyWind( capsuleShapeId, (b3Vec3){ 1.0f, 0.0f, 0.0f }, 0.1f, 0.0f, true );
+			b3Shape_ApplyBuoyancy( capsuleShapeId, (b3Vec3){ 0.0f, 1.0f, 0.0f }, (b3Pos){ 0.0f, 100.0f, 0.0f }, 2.0f,
+								   (b3Vec3){ 0.5f, 0.0f, 0.0f }, 1.0f, 0.5f, true );
 		}
 
 		// The dynamic mover rebuilds its pogo every step, warm started from the old one
@@ -2621,6 +2624,163 @@ static int TireJointReplay( void )
 	return 0;
 }
 
+// Buoyancy is the expensive per shape call users want to spread across threads. Each task owns a
+// disjoint set of bodies, so the force sums stay in program order per body and the run matches a
+// serial one bit for bit. The recording then holds the calls in whatever order the threads won the
+// lock, and replay must still reproduce every state hash.
+#define THREADED_BUOYANCY_BODY_COUNT 96
+#define THREADED_BUOYANCY_TASK_COUNT 4
+#define THREADED_BUOYANCY_STEP_COUNT 90
+
+typedef struct ThreadedBuoyancyTask
+{
+	const b3BodyId* bodyIds;
+	int taskIndex;
+} ThreadedBuoyancyTask;
+
+static void ApplyBuoyancyToBody( b3BodyId bodyId )
+{
+	b3ShapeId shapeIds[2];
+	int shapeCount = b3Body_GetShapes( bodyId, shapeIds, 2 );
+	for ( int i = 0; i < shapeCount; ++i )
+	{
+		b3Shape_ApplyBuoyancy( shapeIds[i], (b3Vec3){ 0.0f, 1.0f, 0.0f }, (b3Pos){ 0.0f, 2.0f, 0.0f }, 2.0f,
+							   (b3Vec3){ 0.5f, 0.0f, 0.0f }, 2.0f, 2.0f, false );
+	}
+}
+
+static void ThreadedBuoyancyTaskFcn( void* context )
+{
+	ThreadedBuoyancyTask* task = context;
+	for ( int i = task->taskIndex; i < THREADED_BUOYANCY_BODY_COUNT; i += THREADED_BUOYANCY_TASK_COUNT )
+	{
+		ApplyBuoyancyToBody( task->bodyIds[i] );
+	}
+}
+
+static int RunThreadedBuoyancy( b3Scheduler* scheduler, b3Recording* rec, b3WorldTransform* transforms )
+{
+	b3WorldDef worldDef = b3DefaultWorldDef();
+	b3WorldId worldId = b3CreateWorld( &worldDef );
+	b3World_StartRecording( worldId, rec );
+
+	b3BodyDef groundDef = b3DefaultBodyDef();
+	groundDef.position = (b3Pos){ 0.0f, -4.0f, 0.0f };
+	b3BodyId groundId = b3CreateBody( worldId, &groundDef );
+	b3BoxHull groundBox = b3MakeBoxHull( 20.0f, 1.0f, 20.0f );
+	b3ShapeDef groundShapeDef = b3DefaultShapeDef();
+	b3CreateHullShape( groundId, &groundShapeDef, &groundBox.base );
+
+	b3Sphere sphere = { b3Vec3_zero, 0.4f };
+	b3Capsule capsule = { { -0.4f, 0.0f, 0.0f }, { 0.4f, 0.0f, 0.0f }, 0.25f };
+	b3BoxHull box = b3MakeBoxHull( 0.4f, 0.3f, 0.5f );
+	b3BoxHull cabin = b3MakeOffsetBoxHull( 0.2f, 0.2f, 0.2f, (b3Vec3){ 0.0f, 0.5f, 0.0f } );
+	float densities[] = { 0.5f, 1.0f, 1.5f, 3.0f };
+
+	b3BodyId bodyIds[THREADED_BUOYANCY_BODY_COUNT];
+	for ( int i = 0; i < THREADED_BUOYANCY_BODY_COUNT; ++i )
+	{
+		b3BodyDef bodyDef = b3DefaultBodyDef();
+		bodyDef.type = b3_dynamicBody;
+		bodyDef.position = (b3Pos){ -7.5f + 1.5f * ( i % 11 ), 1.0f + 1.2f * ( i / 11 ), -0.3f * ( i % 5 ) };
+		bodyDef.rotation = b3MakeQuatFromAxisAngle( b3Normalize( (b3Vec3){ 1.0f, 2.0f, 3.0f } ), 0.37f * i );
+		bodyIds[i] = b3CreateBody( worldId, &bodyDef );
+
+		b3ShapeDef shapeDef = b3DefaultShapeDef();
+		shapeDef.density = densities[i % 4];
+
+		switch ( i % 3 )
+		{
+			case 0:
+				b3CreateSphereShape( bodyIds[i], &shapeDef, &sphere );
+				break;
+			case 1:
+				b3CreateCapsuleShape( bodyIds[i], &shapeDef, &capsule );
+				break;
+			default:
+				b3CreateHullShape( bodyIds[i], &shapeDef, &box.base );
+				break;
+		}
+
+		if ( i % 7 == 0 )
+		{
+			b3CreateHullShape( bodyIds[i], &shapeDef, &cabin.base );
+		}
+	}
+
+	ThreadedBuoyancyTask tasks[THREADED_BUOYANCY_TASK_COUNT];
+	for ( int i = 0; i < THREADED_BUOYANCY_TASK_COUNT; ++i )
+	{
+		tasks[i] = (ThreadedBuoyancyTask){ bodyIds, i };
+	}
+
+	for ( int step = 0; step < THREADED_BUOYANCY_STEP_COUNT; ++step )
+	{
+		if ( scheduler != NULL )
+		{
+			b3ResetScheduler( scheduler );
+			void* userTasks[THREADED_BUOYANCY_TASK_COUNT];
+			for ( int i = 0; i < THREADED_BUOYANCY_TASK_COUNT; ++i )
+			{
+				userTasks[i] = b3SchedulerEnqueueTask( ThreadedBuoyancyTaskFcn, tasks + i, scheduler, b3_taskSolver );
+			}
+			for ( int i = 0; i < THREADED_BUOYANCY_TASK_COUNT; ++i )
+			{
+				b3SchedulerFinishTask( userTasks[i], scheduler );
+			}
+		}
+		else
+		{
+			for ( int i = 0; i < THREADED_BUOYANCY_TASK_COUNT; ++i )
+			{
+				ThreadedBuoyancyTaskFcn( tasks + i );
+			}
+		}
+
+		b3World_Step( worldId, 1.0f / 60.0f, 4 );
+	}
+
+	for ( int i = 0; i < THREADED_BUOYANCY_BODY_COUNT; ++i )
+	{
+		transforms[i] = b3Body_GetTransform( bodyIds[i] );
+	}
+
+	b3World_StopRecording( worldId );
+	b3DestroyWorld( worldId );
+	return 0;
+}
+
+static int ThreadedBuoyancy( void )
+{
+	b3WorldTransform serial[THREADED_BUOYANCY_BODY_COUNT];
+	b3Recording* serialRec = b3CreateRecording( 0 );
+	ENSURE( RunThreadedBuoyancy( NULL, serialRec, serial ) == 0 );
+	ENSURE( b3ValidateReplay( b3Recording_GetData( serialRec ), b3Recording_GetSize( serialRec ), 1 ) );
+	b3DestroyRecording( serialRec );
+
+	b3Scheduler* scheduler = b3CreateScheduler( THREADED_BUOYANCY_TASK_COUNT );
+
+	for ( int repeat = 0; repeat < 4; ++repeat )
+	{
+		b3WorldTransform threaded[THREADED_BUOYANCY_BODY_COUNT];
+		b3Recording* rec = b3CreateRecording( 0 );
+		ENSURE( RunThreadedBuoyancy( scheduler, rec, threaded ) == 0 );
+
+		for ( int i = 0; i < THREADED_BUOYANCY_BODY_COUNT; ++i )
+		{
+			ENSURE( memcmp( &threaded[i].p, &serial[i].p, sizeof( b3Pos ) ) == 0 );
+			ENSURE( memcmp( &threaded[i].q, &serial[i].q, sizeof( b3Quat ) ) == 0 );
+		}
+
+		ENSURE( b3ValidateReplay( b3Recording_GetData( rec ), b3Recording_GetSize( rec ), 1 ) );
+		ENSURE( b3ValidateReplay( b3Recording_GetData( rec ), b3Recording_GetSize( rec ), 4 ) );
+		b3DestroyRecording( rec );
+	}
+
+	b3DestroyScheduler( scheduler );
+	return 0;
+}
+
 int RecordingTest( void )
 {
 	RUN_SUBTEST( SleepAfterRestore );
@@ -2646,5 +2806,6 @@ int RecordingTest( void )
 	RUN_SUBTEST( TireJointReplay );
 	RUN_SUBTEST( ReservedHeaderBytes );
 	RUN_SUBTEST( CorruptCompound );
+	RUN_SUBTEST( ThreadedBuoyancy );
 	return 0;
 }

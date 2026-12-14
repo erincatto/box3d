@@ -989,18 +989,529 @@ static int ShapeApplyWindWakeTest( void )
 	b3ShapeDef shapeDef = b3DefaultShapeDef();
 	b3ShapeId shapeId = b3CreateHullShape( bodyId, &shapeDef, &boxHull.base );
 
+	// Wind needs a prior step
+	b3World_Step( worldId, 1.0f / 60.0f, 4 );
 	ENSURE( b3Body_IsAwake( bodyId ) == false );
 
-	b3Shape_ApplyWind( shapeId, (b3Vec3){ 20.0f, 0.0f, 0.0f }, 1.0f, 0.0f, 100.0f, false );
+	b3Shape_ApplyWind( shapeId, (b3Vec3){ 20.0f, 0.0f, 0.0f }, 1.0f, 0.0f, false );
 	ENSURE( b3Body_IsAwake( bodyId ) == false );
 
-	b3Shape_ApplyWind( shapeId, (b3Vec3){ 20.0f, 0.0f, 0.0f }, 1.0f, 0.0f, 100.0f, true );
+	b3Shape_ApplyWind( shapeId, (b3Vec3){ 20.0f, 0.0f, 0.0f }, 1.0f, 0.0f, true );
 	ENSURE( b3Body_IsAwake( bodyId ) );
 
 	b3World_Step( worldId, 1.0f / 60.0f, 4 );
 
 	b3Vec3 v = b3Body_GetLinearVelocity( bodyId );
 	ENSURE( v.x > 0.0f );
+
+	b3DestroyWorld( worldId );
+	return 0;
+}
+
+// Wind on a light body must not push it past the wind speed
+static int ShapeWindStabilityTest( void )
+{
+	b3WorldDef worldDef = b3DefaultWorldDef();
+	worldDef.gravity = b3Vec3_zero;
+	b3WorldId worldId = b3CreateWorld( &worldDef );
+
+	b3BodyDef bodyDef = b3DefaultBodyDef();
+	bodyDef.type = b3_dynamicBody;
+	bodyDef.linearDamping = 0.0f;
+	bodyDef.angularDamping = 0.0f;
+
+	b3ShapeDef shapeDef = b3DefaultShapeDef();
+	shapeDef.density = 1.0f;
+
+	bodyDef.position = (b3Pos){ 0.0f, 0.0f, 0.0f };
+	b3BodyId sphereBodyId = b3CreateBody( worldId, &bodyDef );
+	b3Sphere lightSphere = { { 0.0f, 0.0f, 0.0f }, 0.1f };
+	b3ShapeId sphereShapeId = b3CreateSphereShape( sphereBodyId, &shapeDef, &lightSphere );
+
+	bodyDef.position = (b3Pos){ 0.0f, 2.0f, 0.0f };
+	b3BodyId boxBodyId = b3CreateBody( worldId, &bodyDef );
+	b3BoxHull thinBox = b3MakeBoxHull( 0.025f, 0.125f, 0.125f );
+	b3ShapeId boxShapeId = b3CreateHullShape( boxBodyId, &shapeDef, &thinBox.base );
+
+	// Wind needs a prior step
+	b3World_Step( worldId, 1.0f / 60.0f, 1 );
+
+	b3Vec3 wind = { 20.0f, 0.0f, 0.0f };
+	b3BodyId bodyIds[] = { sphereBodyId, boxBodyId };
+	for ( int i = 0; i < 120; ++i )
+	{
+		b3Shape_ApplyWind( sphereShapeId, wind, 1.0f, 0.0f, true );
+		b3Shape_ApplyWind( boxShapeId, wind, 1.0f, 0.0f, true );
+		b3World_Step( worldId, 1.0f / 60.0f, 1 );
+
+		for ( int j = 0; j < 2; ++j )
+		{
+			b3Vec3 v = b3Body_GetLinearVelocity( bodyIds[j] );
+			ENSURE( v.x <= 1.0001f * wind.x );
+			ENSURE_SMALL( v.y, 0.001f );
+			ENSURE_SMALL( v.z, 0.001f );
+		}
+	}
+
+	ENSURE( b3Body_GetLinearVelocity( sphereBodyId ).x > 19.0f );
+	ENSURE( b3Body_GetLinearVelocity( boxBodyId ).x > 19.0f );
+
+	b3DestroyWorld( worldId );
+	return 0;
+}
+
+// Slicing quadrature against a 120 point per interval reference from .claude/buoyancy_capsule_proto.py
+static int SubmergedCapsuleTest( void )
+{
+	float halfLength = 0.5f;
+	float radius = 0.25f;
+	b3Capsule shape = { { 0.0f, -halfLength, 0.0f }, { 0.0f, halfLength, 0.0f }, radius };
+	float fullVolume = B3_PI * radius * radius * ( 2.0f * halfLength + ( 4.0f / 3.0f ) * radius );
+
+	// tilt, offset, volume, lateral centroid, axial centroid
+	float cases[][5] = {
+		{ 0.000000000f, 0.300000000f, 1.898045562e-01f, 0.000000000e+00f, -1.851293103e-01f },
+		{ 0.000000000f, -0.600000000f, 1.413716694e-02f, 0.000000000e+00f, -6.531250000e-01f },
+		{ 1.570796327f, 0.100000000f, 1.981201318e-01f, -5.140447395e-02f, 0.0f },
+		{ 1.570796327f, -0.200000000f, 1.205141501e-02f, -2.196926931e-01f, 0.0f },
+		{ 0.300000000f, 0.200000000f, 1.720055332e-01f, -5.517448830e-03f, -2.297866233e-01f },
+		{ 1.000000000f, -0.100000000f, 9.458951532e-02f, -5.043551771e-02f, -3.901813099e-01f },
+		{ 2.200000000f, 0.350000000f, 2.381893628e-01f, -1.087323115e-02f, 5.545628075e-02f },
+		{ 0.001000000f, 0.500000000f, 2.290745134e-01f, -1.339285538e-05f, -8.482129656e-02f },
+		{ 1.569796327f, 0.000000000f, 1.308996939e-01f, -1.030145336e-01f, -8.759009424e-04f },
+		{ 0.700000000f, 0.000000000f, 1.308996939e-01f, -1.974113392e-02f, -3.276236361e-01f },
+	};
+
+	int caseCount = sizeof( cases ) / sizeof( cases[0] );
+	for ( int i = 0; i < caseCount; ++i )
+	{
+		float tilt = cases[i][0];
+		b3Plane plane = { { sinf( tilt ), cosf( tilt ), 0.0f }, cases[i][1] };
+		b3SubmergedVolume result = b3ComputeSubmergedCapsule( &shape, plane );
+
+		ENSURE_SMALL( result.volume - cases[i][2], 0.0005f * fullVolume );
+		ENSURE_SMALL( result.center.x - cases[i][3], 0.01f * radius );
+		ENSURE_SMALL( result.center.y - cases[i][4], 0.01f * radius );
+		ENSURE_SMALL( result.center.z, 0.01f * radius );
+	}
+
+	// Dry and fully wet
+	b3Plane low = { { 0.0f, 1.0f, 0.0f }, -1.0f };
+	ENSURE( b3ComputeSubmergedCapsule( &shape, low ).volume == 0.0f );
+
+	b3Plane high = { { 0.0f, 1.0f, 0.0f }, 1.0f };
+	b3SubmergedVolume full = b3ComputeSubmergedCapsule( &shape, high );
+	ENSURE_SMALL( full.volume - fullVolume, FLT_EPSILON * fullVolume );
+	ENSURE_SMALL( full.center.x, 1.0e-6f );
+	ENSURE_SMALL( full.center.y, 1.0e-6f );
+	ENSURE_SMALL( full.center.z, 1.0e-6f );
+
+	// Shallow submersion across angles with a non-power-of-two radius
+	{
+		float testRadius = 0.3f;
+		b3Capsule capsule = { { 0.0f, -halfLength, 0.0f }, { 0.0f, halfLength, 0.0f }, testRadius };
+		float tilts[] = { 0.0f, 1.0e-4f, 0.5f, 1.0f, 0.5f * B3_PI - 1.0e-4f, 0.5f * B3_PI };
+		float depths[] = { 1.0e-7f, 1.0e-6f, 1.0e-5f, 1.0e-4f, 5.0e-4f, 1.0e-3f };
+
+		int tiltCount = sizeof( tilts ) / sizeof( tilts[0] );
+		int depthCount = sizeof( depths ) / sizeof( depths[0] );
+		for ( int i = 0; i < tiltCount; ++i )
+		{
+			float tilt = tilts[i];
+			float s = sinf( tilt );
+			float c = cosf( tilt );
+			float reach = b3AbsFloat( c ) * halfLength + testRadius;
+
+			for ( int j = 0; j < depthCount; ++j )
+			{
+				float depth = depths[j] * testRadius;
+				b3Plane plane = { { s, c, 0.0f }, -reach + depth };
+				b3SubmergedVolume result = b3ComputeSubmergedCapsule( &capsule, plane );
+
+				ENSURE( result.volume >= 0.0f );
+				if ( result.volume > 0.0f )
+				{
+					float clampedY = b3ClampFloat( result.center.y, -halfLength, halfLength );
+					float dx = result.center.x;
+					float dy = result.center.y - clampedY;
+					float dz = result.center.z;
+					float dist = sqrtf( dx * dx + dy * dy + dz * dz );
+					ENSURE( dist <= 1.001f * testRadius );
+
+					float phi = b3Dot( plane.normal, result.center ) - plane.offset;
+					ENSURE( phi <= 1.0e-4f * testRadius );
+				}
+			}
+		}
+
+		// Vertical cap tip against exact spherical cap closed form
+		float capDepths[] = { 1.0e-4f, 5.0e-4f, 1.0e-3f, 1.0e-2f };
+		int capDepthCount = sizeof( capDepths ) / sizeof( capDepths[0] );
+		for ( int i = 0; i < capDepthCount; ++i )
+		{
+			float d = capDepths[i] * testRadius;
+			b3Plane plane = { { 0.0f, 1.0f, 0.0f }, -halfLength - testRadius + d };
+			b3SubmergedVolume result = b3ComputeSubmergedCapsule( &capsule, plane );
+
+			float a = 2.0f * testRadius - d;
+			float b = 3.0f * testRadius - d;
+			float expectedVolume = ( B3_PI / 3.0f ) * d * d * b;
+			float expectedY = -halfLength - 0.75f * a * a / b;
+
+			ENSURE_SMALL( result.volume - expectedVolume, 0.01f * expectedVolume );
+			ENSURE_SMALL( result.center.x, 1.0e-6f );
+			ENSURE_SMALL( result.center.y - expectedY, 1.0e-4f * testRadius );
+			ENSURE_SMALL( result.center.z, 1.0e-6f );
+		}
+	}
+
+	// Degenerate capsule matches sphere; non-positive radius returns zero
+	{
+		b3Capsule degenerate = { { 1.0f, 2.0f, 3.0f }, { 1.0f, 2.0f, 3.0f }, 0.4f };
+		b3Sphere sphere = { { 1.0f, 2.0f, 3.0f }, 0.4f };
+		b3Vec3 normal = b3Normalize( (b3Vec3){ 0.3f, 0.9f, -0.2f } );
+		b3Plane plane = { normal, b3Dot( normal, sphere.center ) - 0.1f };
+
+		b3SubmergedVolume capResult = b3ComputeSubmergedCapsule( &degenerate, plane );
+		b3SubmergedVolume sphereResult = b3ComputeSubmergedSphere( &sphere, plane );
+		ENSURE_SMALL( capResult.volume - sphereResult.volume, 1.0e-6f );
+		ENSURE_SMALL( b3Length( b3Sub( capResult.center, sphereResult.center ) ), 1.0e-6f );
+
+		b3Capsule zeroRadius = { { 0.0f, -halfLength, 0.0f }, { 0.0f, halfLength, 0.0f }, 0.0f };
+		b3Capsule negativeRadius = { { 0.0f, -halfLength, 0.0f }, { 0.0f, halfLength, 0.0f }, -0.25f };
+		ENSURE( b3ComputeSubmergedCapsule( &zeroRadius, high ).volume == 0.0f );
+		ENSURE( b3ComputeSubmergedCapsule( &negativeRadius, high ).volume == 0.0f );
+	}
+
+	// Rigid transform invariance on an offset, arbitrarily rotated capsule
+	{
+		b3Quat rotation = b3MakeQuatFromAxisAngle( b3Normalize( (b3Vec3){ 1.0f, -2.0f, 3.0f } ), 1.1f );
+		b3Transform xf = { { 3.5f, -2.2f, 1.7f }, rotation };
+		b3Capsule moved = {
+			b3TransformPoint( xf, shape.center1 ),
+			b3TransformPoint( xf, shape.center2 ),
+			shape.radius,
+		};
+
+		b3Plane localPlane = { { sinf( 1.0f ), cosf( 1.0f ), 0.0f }, -0.1f };
+		b3Vec3 movedNormal = b3RotateVector( xf.q, localPlane.normal );
+		b3Plane movedPlane = { movedNormal, localPlane.offset + b3Dot( movedNormal, xf.p ) };
+
+		b3SubmergedVolume expected = b3ComputeSubmergedCapsule( &shape, localPlane );
+		b3SubmergedVolume actual = b3ComputeSubmergedCapsule( &moved, movedPlane );
+		b3Vec3 expectedCenter = b3TransformPoint( xf, expected.center );
+
+		ENSURE_SMALL( actual.volume - expected.volume, 1.0e-5f * fullVolume );
+		ENSURE_SMALL( b3Length( b3Sub( actual.center, expectedCenter ) ), 1.0e-4f * radius );
+
+		b3Plane movedHigh = { movedNormal, 10.0f + b3Dot( movedNormal, xf.p ) };
+		b3SubmergedVolume movedFull = b3ComputeSubmergedCapsule( &moved, movedHigh );
+		ENSURE_SMALL( movedFull.volume - fullVolume, 1.0e-5f * fullVolume );
+		ENSURE_SMALL( b3Length( b3Sub( movedFull.center, xf.p ) ), 1.0e-5f );
+	}
+
+	return 0;
+}
+
+static int SubmergedHullTest( void )
+{
+	b3BoxHull cube = b3MakeBoxHull( 1.0f, 1.0f, 1.0f );
+
+	// Axis aligned cut
+	{
+		b3Plane plane = { { 0.0f, 1.0f, 0.0f }, 0.3f };
+		b3SubmergedVolume result = b3ComputeSubmergedHull( &cube.base, plane );
+		ENSURE_SMALL( result.volume - 5.2f, 1.0e-5f );
+		ENSURE_SMALL( result.center.x, 1.0e-5f );
+		ENSURE_SMALL( result.center.y + 0.35f, 1.0e-5f );
+		ENSURE_SMALL( result.center.z, 1.0e-5f );
+	}
+
+	// Through two opposite edges, a triangular prism
+	{
+		float k = sqrtf( 0.5f );
+		b3Plane plane = { { k, k, 0.0f }, 0.0f };
+		b3SubmergedVolume result = b3ComputeSubmergedHull( &cube.base, plane );
+		ENSURE_SMALL( result.volume - 4.0f, 1.0e-5f );
+		ENSURE_SMALL( result.center.x + 1.0f / 3.0f, 1.0e-5f );
+		ENSURE_SMALL( result.center.y + 1.0f / 3.0f, 1.0e-5f );
+		ENSURE_SMALL( result.center.z, 1.0e-5f );
+	}
+
+	// Corner tetrahedron
+	{
+		float k = sqrtf( 1.0f / 3.0f );
+		b3Plane plane = { { k, k, k }, -2.0f * k };
+		b3SubmergedVolume result = b3ComputeSubmergedHull( &cube.base, plane );
+		ENSURE_SMALL( result.volume - 1.0f / 6.0f, 1.0e-5f );
+		ENSURE_SMALL( result.center.x + 0.75f, 1.0e-5f );
+		ENSURE_SMALL( result.center.y + 0.75f, 1.0e-5f );
+		ENSURE_SMALL( result.center.z + 0.75f, 1.0e-5f );
+	}
+
+	// Sphere cap against the closed form for a half
+	{
+		b3Sphere ball = { { 1.0f, 2.0f, 3.0f }, 0.5f };
+		b3Plane plane = { { 0.0f, 1.0f, 0.0f }, 2.0f };
+		b3SubmergedVolume result = b3ComputeSubmergedSphere( &ball, plane );
+		ENSURE_SMALL( result.volume - ( 2.0f / 3.0f ) * B3_PI * 0.125f, 1.0e-6f );
+		ENSURE_SMALL( result.center.y - ( 2.0f - 0.375f * 0.5f ), 1.0e-6f );
+	}
+
+	return 0;
+}
+
+// Half density bodies settle half submerged
+static int ShapeApplyBuoyancyTest( void )
+{
+	b3WorldDef worldDef = b3DefaultWorldDef();
+	b3WorldId worldId = b3CreateWorld( &worldDef );
+
+	b3BodyDef bodyDef = b3DefaultBodyDef();
+	bodyDef.type = b3_dynamicBody;
+	b3ShapeDef shapeDef = b3DefaultShapeDef();
+	shapeDef.density = 1.0f;
+
+	bodyDef.position = (b3Pos){ -4.0f, 2.0f, 0.0f };
+	b3BodyId sphereBodyId = b3CreateBody( worldId, &bodyDef );
+	b3Sphere ball = { { 0.0f, 0.0f, 0.0f }, 0.5f };
+	b3ShapeId sphereShapeId = b3CreateSphereShape( sphereBodyId, &shapeDef, &ball );
+
+	bodyDef.position = (b3Pos){ 0.0f, 2.0f, 0.0f };
+	b3BodyId boxBodyId = b3CreateBody( worldId, &bodyDef );
+	b3BoxHull plate = b3MakeBoxHull( 1.0f, 0.25f, 1.0f );
+	b3ShapeId boxShapeId = b3CreateHullShape( boxBodyId, &shapeDef, &plate.base );
+
+	bodyDef.position = (b3Pos){ 4.0f, 2.0f, 0.0f };
+	b3BodyId capsuleBodyId = b3CreateBody( worldId, &bodyDef );
+	b3Capsule log = { { -0.5f, 0.0f, 0.0f }, { 0.5f, 0.0f, 0.0f }, 0.25f };
+	b3ShapeId capsuleShapeId = b3CreateCapsuleShape( capsuleBodyId, &shapeDef, &log );
+
+	bodyDef.position = (b3Pos){ 8.0f, 2.0f, 0.0f };
+	b3BodyId cylinderBodyId = b3CreateBody( worldId, &bodyDef );
+	b3HullData* cylinder = b3CreateCylinder( 0.5f, 1.0f, -0.25f, 32 );
+	b3ShapeId cylinderShapeId = b3CreateHullShape( cylinderBodyId, &shapeDef, cylinder );
+	b3DestroyHull( cylinder );
+
+	b3Vec3 up = { 0.0f, 1.0f, 0.0f };
+	b3Pos waterPosition = { 0.0f, 0.0f, 0.0f };
+	b3ShapeId shapeIds[] = { sphereShapeId, boxShapeId, capsuleShapeId, cylinderShapeId };
+	b3BodyId bodyIds[] = { sphereBodyId, boxBodyId, capsuleBodyId, cylinderBodyId };
+
+	for ( int i = 0; i < 600; ++i )
+	{
+		for ( int j = 0; j < 4; ++j )
+		{
+			b3Shape_ApplyBuoyancy( shapeIds[j], up, waterPosition, 2.0f, b3Vec3_zero, 2.0f, 1.0f, true );
+		}
+
+		b3World_Step( worldId, 1.0f / 60.0f, 4 );
+	}
+
+	for ( int j = 0; j < 4; ++j )
+	{
+		b3Pos p = b3Body_GetPosition( bodyIds[j] );
+		ENSURE_SMALL( (float)p.y, 0.002f );
+		ENSURE_SMALL( b3Length( b3Body_GetLinearVelocity( bodyIds[j] ) ), 0.01f );
+	}
+
+	// Out of the water, a sleeping body stays asleep
+	b3Body_SetAwake( boxBodyId, false );
+	b3Pos lowPosition = { 0.0f, -10.0f, 0.0f };
+	b3Shape_ApplyBuoyancy( boxShapeId, up, lowPosition, 2.0f, b3Vec3_zero, 2.0f, 1.0f, true );
+	ENSURE( b3Body_IsAwake( boxBodyId ) == false );
+
+	b3Shape_ApplyBuoyancy( boxShapeId, up, waterPosition, 2.0f, b3Vec3_zero, 2.0f, 1.0f, false );
+	ENSURE( b3Body_IsAwake( boxBodyId ) == false );
+
+	b3Shape_ApplyBuoyancy( boxShapeId, up, waterPosition, 2.0f, b3Vec3_zero, 2.0f, 1.0f, true );
+	ENSURE( b3Body_IsAwake( boxBodyId ) );
+
+	// A disabled body is ignored rather than woken
+	b3Body_Disable( boxBodyId );
+	b3Shape_ApplyBuoyancy( boxShapeId, up, waterPosition, 2.0f, b3Vec3_zero, 2.0f, 1.0f, true );
+	b3Shape_ApplyWind( boxShapeId, (b3Vec3){ 10.0f, 0.0f, 0.0f }, 1.0f, 1.0f, true );
+	ENSURE( b3Body_IsEnabled( boxBodyId ) == false );
+
+	b3DestroyWorld( worldId );
+	return 0;
+}
+
+// Drag on a body much lighter than the water it displaces must not overshoot
+static int ShapeBuoyancyDragStabilityTest( void )
+{
+	b3WorldDef worldDef = b3DefaultWorldDef();
+	worldDef.gravity = b3Vec3_zero;
+	b3WorldId worldId = b3CreateWorld( &worldDef );
+
+	b3BodyDef bodyDef = b3DefaultBodyDef();
+	bodyDef.type = b3_dynamicBody;
+	bodyDef.linearVelocity = (b3Vec3){ 5.0f, 0.0f, 0.0f };
+	bodyDef.angularVelocity = (b3Vec3){ 0.0f, 6.0f, 8.0f };
+	bodyDef.linearDamping = 0.0f;
+	bodyDef.angularDamping = 0.0f;
+	b3BodyId bodyId = b3CreateBody( worldId, &bodyDef );
+
+	b3ShapeDef shapeDef = b3DefaultShapeDef();
+	shapeDef.density = 0.01f;
+	b3BoxHull cube = b3MakeBoxHull( 0.5f, 0.5f, 0.5f );
+	b3ShapeId shapeId = b3CreateHullShape( bodyId, &shapeDef, &cube.base );
+
+	// Buoyancy needs a prior step
+	b3World_Step( worldId, 1.0f / 60.0f, 1 );
+
+	b3Vec3 up = { 0.0f, 1.0f, 0.0f };
+	b3Pos waterPosition = { 0.0f, 10.0f, 0.0f };
+
+	for ( int i = 0; i < 120; ++i )
+	{
+		b3Shape_ApplyBuoyancy( shapeId, up, waterPosition, 2.0f, b3Vec3_zero, 5.0f, 5.0f, true );
+		b3World_Step( worldId, 1.0f / 60.0f, 1 );
+
+		ENSURE( b3Length( b3Body_GetLinearVelocity( bodyId ) ) <= 5.0f );
+		ENSURE( b3Length( b3Body_GetAngularVelocity( bodyId ) ) <= 10.0f );
+	}
+
+	ENSURE_SMALL( b3Length( b3Body_GetLinearVelocity( bodyId ) ), 0.001f );
+	ENSURE_SMALL( b3Length( b3Body_GetAngularVelocity( bodyId ) ), 0.001f );
+
+	b3DestroyWorld( worldId );
+	return 0;
+}
+
+// Buoyancy just past full submersion must match the clipped result just short of it
+static int ShapeBuoyancyContinuityTest( void )
+{
+	b3WorldDef worldDef = b3DefaultWorldDef();
+	b3WorldId worldId = b3CreateWorld( &worldDef );
+
+	// Buoyancy needs a prior step
+	b3World_Step( worldId, 1.0f / 60.0f, 1 );
+
+	b3Capsule tiltedCapsule = { { -0.5f, 0.1f, 0.2f }, { 0.4f, -0.2f, -0.1f }, 0.3f };
+	b3Quat boxRotation = b3MakeQuatFromAxisAngle( b3Normalize( (b3Vec3){ 1.0f, 2.0f, 3.0f } ), 0.4f );
+	b3Transform boxTransform = { { 0.1f, 0.2f, -0.1f }, boxRotation };
+	b3BoxHull offsetBox = b3MakeTransformedBoxHull( 0.6f, 0.2f, 0.3f, boxTransform );
+	b3Quat rotation = b3MakeQuatFromAxisAngle( b3Normalize( (b3Vec3){ 0.3f, -1.0f, 0.5f } ), 0.7f );
+	b3Vec3 angularVelocity = { 2.0f, -1.0f, 0.5f };
+
+	for ( int type = 0; type < 2; ++type )
+	{
+		float velocities[2];
+		b3Vec3 angularDeltas[2];
+		for ( int pass = 0; pass < 2; ++pass )
+		{
+			b3BodyDef bodyDef = b3DefaultBodyDef();
+			bodyDef.type = b3_dynamicBody;
+			bodyDef.gravityScale = 0.0f;
+			bodyDef.position = (b3Pos){ 3.0f * type, 0.0f, 0.0f };
+			bodyDef.rotation = rotation;
+			bodyDef.angularVelocity = angularVelocity;
+			b3BodyId bodyId = b3CreateBody( worldId, &bodyDef );
+
+			b3ShapeDef shapeDef = b3DefaultShapeDef();
+			shapeDef.density = 1.0f;
+			b3ShapeId shapeId;
+			b3Transform xf = { { 3.0f * type, 0.0f, 0.0f }, rotation };
+			float top = -FLT_MAX;
+			if ( type == 0 )
+			{
+				shapeId = b3CreateCapsuleShape( bodyId, &shapeDef, &tiltedCapsule );
+				top = b3MaxFloat( b3TransformPoint( xf, tiltedCapsule.center1 ).y,
+								  b3TransformPoint( xf, tiltedCapsule.center2 ).y ) +
+					  tiltedCapsule.radius;
+			}
+			else
+			{
+				shapeId = b3CreateHullShape( bodyId, &shapeDef, &offsetBox.base );
+				const b3Vec3* points = b3GetHullPoints( &offsetBox.base );
+				for ( int i = 0; i < offsetBox.base.vertexCount; ++i )
+				{
+					top = b3MaxFloat( top, b3TransformPoint( xf, points[i] ).y );
+				}
+			}
+
+			float offset = pass == 0 ? top + 0.01f : top - 0.0001f;
+			b3Pos waterPosition = { 0.0f, offset, 0.0f };
+			b3Shape_ApplyBuoyancy( shapeId, (b3Vec3){ 0.0f, 1.0f, 0.0f }, waterPosition, 2.0f, b3Vec3_zero, 0.0f, 1.0f,
+								   true );
+
+			b3World_Step( worldId, 1.0f / 60.0f, 1 );
+			velocities[pass] = b3Body_GetLinearVelocity( bodyId ).y;
+			angularDeltas[pass] = b3Sub( b3Body_GetAngularVelocity( bodyId ), angularVelocity );
+			b3DestroyBody( bodyId );
+		}
+
+		ENSURE( velocities[0] > 0.0f );
+		ENSURE_SMALL( velocities[1] / velocities[0] - 1.0f, 0.0001f );
+
+		float angularScale = b3Length( angularDeltas[0] );
+		ENSURE( angularScale > 0.0f );
+		ENSURE_SMALL( b3Length( b3Sub( angularDeltas[1], angularDeltas[0] ) ) / angularScale, 0.0001f );
+	}
+
+	b3DestroyWorld( worldId );
+	return 0;
+}
+
+// Floating bodies roll onto their broad side, which checks the lever of the center of buoyancy
+static int ShapeBuoyancyRightingTest( void )
+{
+	b3WorldDef worldDef = b3DefaultWorldDef();
+	b3WorldId worldId = b3CreateWorld( &worldDef );
+
+	b3Capsule log = { { -1.0f, 0.0f, 0.0f }, { 1.0f, 0.0f, 0.0f }, 0.25f };
+	b3BoxHull plate = b3MakeBoxHull( 1.0f, 0.1f, 0.6f );
+
+	b3Vec3 axes[] = { { 1.0f, 2.0f, 0.5f }, { -0.3f, 0.2f, 1.0f }, { 0.0f, 1.0f, 0.0f }, { 1.0f, -1.0f, 1.0f } };
+	float angles[] = { 1.2f, 0.9f, 2.0f, 2.5f };
+	int count = sizeof( angles ) / sizeof( angles[0] );
+
+	b3BodyId bodyIds[2 * 4];
+	b3ShapeId shapeIds[2 * 4];
+	for ( int i = 0; i < count; ++i )
+	{
+		for ( int type = 0; type < 2; ++type )
+		{
+			b3BodyDef bodyDef = b3DefaultBodyDef();
+			bodyDef.type = b3_dynamicBody;
+			bodyDef.position = (b3Pos){ 4.0f * i, 1.0f, 4.0f * type };
+			bodyDef.rotation = b3MakeQuatFromAxisAngle( b3Normalize( axes[i] ), angles[i] );
+			bodyDef.enableSleep = false;
+			b3BodyId bodyId = b3CreateBody( worldId, &bodyDef );
+
+			b3ShapeDef shapeDef = b3DefaultShapeDef();
+			shapeDef.density = type == 0 ? 1.0f : 0.6f;
+			b3ShapeId shapeId = type == 0 ? b3CreateCapsuleShape( bodyId, &shapeDef, &log )
+										  : b3CreateHullShape( bodyId, &shapeDef, &plate.base );
+			bodyIds[2 * i + type] = bodyId;
+			shapeIds[2 * i + type] = shapeId;
+		}
+	}
+
+	b3Vec3 up = { 0.0f, 1.0f, 0.0f };
+	b3Pos waterPosition = { 0.0f, 0.0f, 0.0f };
+
+	for ( int step = 0; step < 1200; ++step )
+	{
+		for ( int i = 0; i < 2 * count; ++i )
+		{
+			b3Shape_ApplyBuoyancy( shapeIds[i], up, waterPosition, 2.0f, b3Vec3_zero, 1.0f, 1.0f, true );
+		}
+
+		b3World_Step( worldId, 1.0f / 60.0f, 4 );
+	}
+
+	for ( int i = 0; i < count; ++i )
+	{
+		b3Quat q = b3Body_GetRotation( bodyIds[2 * i] );
+		b3Vec3 axis = b3RotateVector( q, b3Vec3_axisX );
+		ENSURE_SMALL( b3Dot( axis, up ), 0.02f );
+
+		q = b3Body_GetRotation( bodyIds[2 * i + 1] );
+		b3Vec3 thin = b3RotateVector( q, b3Vec3_axisY );
+		ENSURE( b3AbsFloat( b3Dot( thin, up ) ) > 0.999f );
+	}
 
 	b3DestroyWorld( worldId );
 	return 0;
@@ -1101,6 +1612,13 @@ int ShapeTest( void )
 	RUN_SUBTEST( ShapeNameTest );
 	RUN_SUBTEST( ShapeFlagsTest );
 	RUN_SUBTEST( ShapeApplyWindWakeTest );
+	RUN_SUBTEST( ShapeWindStabilityTest );
+	RUN_SUBTEST( SubmergedCapsuleTest );
+	RUN_SUBTEST( SubmergedHullTest );
+	RUN_SUBTEST( ShapeApplyBuoyancyTest );
+	RUN_SUBTEST( ShapeBuoyancyDragStabilityTest );
+	RUN_SUBTEST( ShapeBuoyancyContinuityTest );
+	RUN_SUBTEST( ShapeBuoyancyRightingTest );
 	RUN_SUBTEST( ShapeSetGeometryCentroidTest );
 	RUN_SUBTEST( ShapeMaterialRecycleTest );
 	// RUN_SUBTEST( PointInShapeTest );

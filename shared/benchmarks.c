@@ -1683,3 +1683,190 @@ void DestroyVillage( void )
 	b3DestroyCompound( g_villageData.compound );
 	memset( &g_villageData, 0, sizeof( g_villageData ) );
 }
+
+#define BUOYANCY_GRID_COUNT 20
+#define BUOYANCY_LAYER_COUNT ( BENCHMARK_DEBUG ? 1 : 10 )
+#define BUOYANCY_MAX_COUNT ( BUOYANCY_GRID_COUNT * BUOYANCY_GRID_COUNT * 10 )
+#define BUOYANCY_ROCK_COUNT 4
+
+typedef struct BuoyancyData
+{
+	b3ShapeId shapeIds[BUOYANCY_MAX_COUNT];
+	int shapeCount;
+	b3Plane waterPlane;
+} BuoyancyData;
+
+static BuoyancyData g_buoyancyData;
+
+static const float g_buoyancyHalfWidth = 30.0f;
+static const float g_buoyancyWaterLevel = 5.0f;
+
+// Same tuning as the Buoyancy sample
+static const float g_buoyancyWaterDensity = 2.0f;
+static const float g_buoyancyLinearDrag = 4.0f;
+static const float g_buoyancyAngularDrag = 4.0f;
+
+static float BuoyancyRandom( uint32_t* state, float lower, float upper )
+{
+	*state = 1664525u * *state + 1013904223u;
+	float unit = (float)( *state >> 8 ) * ( 1.0f / 16777216.0f );
+	return lower + ( upper - lower ) * unit;
+}
+
+static b3Plane MakeBuoyancyWaterPlane( int stepCount )
+{
+	// Slow sloshing on two axes keeps the floaters moving so the clip cases vary
+	float time = stepCount / 60.0f;
+	float tiltX = 0.04f * b3Sin( 0.5f * time );
+	float tiltZ = 0.03f * b3Sin( 0.37f * time + 1.0f );
+	b3Vec3 normal = b3Normalize( (b3Vec3){ -tiltX, 1.0f, -tiltZ } );
+	return (b3Plane){ normal, normal.y * g_buoyancyWaterLevel };
+}
+
+void GetBuoyancyCapacity( b3Capacity* capacity )
+{
+	int count = BUOYANCY_GRID_COUNT * BUOYANCY_GRID_COUNT * BUOYANCY_LAYER_COUNT;
+	capacity->staticShapeCount = 8;
+	capacity->staticBodyCount = 1;
+	capacity->dynamicShapeCount = count;
+	capacity->dynamicBodyCount = count;
+	capacity->contactCount = 12 * count;
+}
+
+// A tank of mixed shapes and densities in water. Floaters and sinkers both pile up, and every shape gets
+// buoyancy every step.
+void CreateBuoyancy( b3WorldId worldId )
+{
+	b3World_EnableSleeping( worldId, false );
+
+	g_buoyancyData.shapeCount = 0;
+	g_buoyancyData.waterPlane = MakeBuoyancyWaterPlane( 0 );
+
+	float halfWidth = g_buoyancyHalfWidth;
+	float height = 15.0f;
+	float wallThickness = 0.25f;
+
+	{
+		b3BodyDef bodyDef = b3DefaultBodyDef();
+		b3BodyId groundId = b3CreateBody( worldId, &bodyDef );
+		b3ShapeDef shapeDef = b3DefaultShapeDef();
+
+		float outer = halfWidth + wallThickness;
+		b3BoxHull floor = b3MakeOffsetBoxHull( outer, wallThickness, outer, (b3Vec3){ 0.0f, -wallThickness, 0.0f } );
+		g_groundShapeId = b3CreateHullShape( groundId, &shapeDef, &floor.base );
+
+		float wallHalfHeight = 0.5f * height;
+		b3BoxHull wall = b3MakeOffsetBoxHull( wallThickness, wallHalfHeight, outer,
+											  (b3Vec3){ halfWidth + wallThickness, wallHalfHeight, 0.0f } );
+		b3CreateHullShape( groundId, &shapeDef, &wall.base );
+		wall = b3MakeOffsetBoxHull( wallThickness, wallHalfHeight, outer,
+									(b3Vec3){ -halfWidth - wallThickness, wallHalfHeight, 0.0f } );
+		b3CreateHullShape( groundId, &shapeDef, &wall.base );
+		wall = b3MakeOffsetBoxHull( outer, wallHalfHeight, wallThickness,
+									(b3Vec3){ 0.0f, wallHalfHeight, halfWidth + wallThickness } );
+		b3CreateHullShape( groundId, &shapeDef, &wall.base );
+		wall = b3MakeOffsetBoxHull( outer, wallHalfHeight, wallThickness,
+									(b3Vec3){ 0.0f, wallHalfHeight, -halfWidth - wallThickness } );
+		b3CreateHullShape( groundId, &shapeDef, &wall.base );
+	}
+
+	uint32_t state = 12345u;
+
+	b3HullData* cylinder = b3CreateCylinder( 0.5f, 0.25f, -0.25f, 16 );
+	b3HullData* rocks[BUOYANCY_ROCK_COUNT];
+	for ( int i = 0; i < BUOYANCY_ROCK_COUNT; ++i )
+	{
+		rocks[i] = b3CreateRock( 0.25f + 0.05f * i );
+	}
+
+	// Relative to the water density, so some float high, some float low, and some sink
+	const float densities[] = { 0.5f, 1.0f, 1.5f, 3.0f };
+
+	b3BodyDef bodyDef = b3DefaultBodyDef();
+	bodyDef.type = b3_dynamicBody;
+	b3ShapeDef shapeDef = b3DefaultShapeDef();
+
+	float spacing = 0.95f * 2.0f * halfWidth / BUOYANCY_GRID_COUNT;
+	float start = -0.5f * spacing * ( BUOYANCY_GRID_COUNT - 1 );
+	float yStart = 8.0f;
+
+	for ( int layer = 0; layer < BUOYANCY_LAYER_COUNT; ++layer )
+	{
+		for ( int i = 0; i < BUOYANCY_GRID_COUNT; ++i )
+		{
+			for ( int j = 0; j < BUOYANCY_GRID_COUNT; ++j )
+			{
+				bodyDef.position = (b3Pos){ start + i * spacing, yStart + layer * spacing, start + j * spacing };
+				b3Vec3 axis = { BuoyancyRandom( &state, -1.0f, 1.0f ), BuoyancyRandom( &state, -1.0f, 1.0f ),
+								BuoyancyRandom( &state, -1.0f, 1.0f ) };
+				axis = b3Normalize( b3Add( axis, (b3Vec3){ 0.0f, 0.01f, 0.0f } ) );
+				bodyDef.rotation = b3MakeQuatFromAxisAngle( axis, BuoyancyRandom( &state, -B3_PI, B3_PI ) );
+				b3BodyId bodyId = b3CreateBody( worldId, &bodyDef );
+
+				shapeDef.density = densities[(int)BuoyancyRandom( &state, 0.0f, 3.999f )];
+
+				float scale = BuoyancyRandom( &state, 0.2f, 0.35f );
+				int type = (int)BuoyancyRandom( &state, 0.0f, 4.999f );
+
+				b3ShapeId shapeId;
+				if ( type == 0 )
+				{
+					b3Sphere sphere = { { 0.0f, 0.0f, 0.0f }, scale };
+					shapeId = b3CreateSphereShape( bodyId, &shapeDef, &sphere );
+				}
+				else if ( type == 1 )
+				{
+					b3Capsule capsule = { { -scale, 0.0f, 0.0f }, { scale, 0.0f, 0.0f }, 0.5f * scale };
+					shapeId = b3CreateCapsuleShape( bodyId, &shapeDef, &capsule );
+				}
+				else if ( type == 2 )
+				{
+					b3BoxHull box = b3MakeBoxHull( 1.5f * scale, 0.5f * scale, scale );
+					shapeId = b3CreateHullShape( bodyId, &shapeDef, &box.base );
+				}
+				else if ( type == 3 )
+				{
+					shapeId = b3CreateHullShape( bodyId, &shapeDef, cylinder );
+				}
+				else
+				{
+					int rockIndex = (int)BuoyancyRandom( &state, 0.0f, BUOYANCY_ROCK_COUNT - 0.001f );
+					shapeId = b3CreateHullShape( bodyId, &shapeDef, rocks[rockIndex] );
+				}
+
+				g_buoyancyData.shapeIds[g_buoyancyData.shapeCount++] = shapeId;
+			}
+		}
+	}
+
+	b3DestroyHull( cylinder );
+	for ( int i = 0; i < BUOYANCY_ROCK_COUNT; ++i )
+	{
+		b3DestroyHull( rocks[i] );
+	}
+}
+
+void StepBuoyancy( b3WorldId worldId, int stepCount )
+{
+	(void)worldId;
+
+	b3Plane plane = MakeBuoyancyWaterPlane( stepCount );
+	g_buoyancyData.waterPlane = plane;
+	b3Pos waterPosition = { 0.0f, g_buoyancyWaterLevel, 0.0f };
+
+	for ( int i = 0; i < g_buoyancyData.shapeCount; ++i )
+	{
+		b3Shape_ApplyBuoyancy( g_buoyancyData.shapeIds[i], plane.normal, waterPosition, g_buoyancyWaterDensity,
+							   b3Vec3_zero, g_buoyancyLinearDrag, g_buoyancyAngularDrag, true );
+	}
+}
+
+b3Plane GetBuoyancyWaterPlane( void )
+{
+	return g_buoyancyData.waterPlane;
+}
+
+float GetBuoyancyHalfWidth( void )
+{
+	return g_buoyancyHalfWidth;
+}
