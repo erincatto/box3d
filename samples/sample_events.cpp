@@ -1310,7 +1310,10 @@ public:
 		m_pieceCount = 0;
 		m_speed = 30.0f;
 		m_spin = 2.0f;
+
+		// 50% of the pre-hit velocity so the impact is not totally ignored.
 		m_velocityFraction = 0.5f;
+
 		m_shattered = false;
 		m_hitPoint = b3Pos_zero;
 		m_approachSpeed = 0.0f;
@@ -1425,9 +1428,9 @@ public:
 	bool DrawControls() override
 	{
 		ImGui::PushItemWidth( 150.0f );
-		ImGui::SliderFloat( "Velocity Fraction", &m_velocityFraction, 0.0f, 1.0f, "%.2f" );
 		ImGui::SliderFloat( "Speed", &m_speed, 10.0f, 60.0f, "%.0f m/s" );
 		ImGui::SliderFloat( "Spin", &m_spin, -8.0f, 8.0f, "%.1f rad/s" );
+		ImGui::SliderFloat( "Fraction", &m_velocityFraction, 0.0f, 1.0f, "%.2f" );
 		ImGui::PopItemWidth();
 
 		if ( ImGui::Button( "Launch" ) )
