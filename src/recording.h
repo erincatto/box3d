@@ -47,7 +47,7 @@ typedef struct b3World b3World;
 #define B3_REC_MAGIC 0x43523342u
 
 // Major recording version is bumped when writers change.
-#define B3_REC_VERSION_MAJOR 8 // maxSpringTorque
+#define B3_REC_VERSION_MAJOR 9 // buoyancy
 
 // Minor tracks op-stream additions that keep the 48 byte header shape.
 #define B3_REC_VERSION_MINOR 11 // maxSpringTorque

@@ -1227,7 +1227,13 @@ static void b3RecDispatch_ShapeSetMesh( const b3RecArgs_ShapeSetMesh* a, b3RecRe
 
 static void b3RecDispatch_ShapeApplyWind( const b3RecArgs_ShapeApplyWind* a, b3RecReader* rdr )
 {
-	b3Shape_ApplyWind( b3RecMakeShapeId( rdr, a->shape ), a->wind, a->drag, a->lift, a->maxSpeed, a->wake );
+	b3Shape_ApplyWind( b3RecMakeShapeId( rdr, a->shape ), a->wind, a->drag, a->lift, a->wake );
+}
+
+static void b3RecDispatch_ShapeApplyBuoyancy( const b3RecArgs_ShapeApplyBuoyancy* a, b3RecReader* rdr )
+{
+	b3Shape_ApplyBuoyancy( b3RecMakeShapeId( rdr, a->shape ), a->waterNormal, a->waterPosition, a->density,
+						   a->waterVelocity, a->linearDrag, a->angularDrag, a->wake );
 }
 
 // Joint creates: remap body ids in the def before calling the API.

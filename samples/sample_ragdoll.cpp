@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2025 Erin Catto
 // SPDX-License-Identifier: MIT
 
+#include "gfx/debug_adapter.h"
 #include "gfx/draw.h"
 #include "human.h"
 #include "imgui.h"
@@ -258,6 +259,181 @@ public:
 };
 
 static int sampleRagdollPile = RegisterSample( "Ragdoll", "Pile", RagdollPile::Create );
+
+class RagdollBuoyancy : public Sample
+{
+public:
+	explicit RagdollBuoyancy( SampleContext* context )
+		: Sample( context )
+	{
+		if ( context->restart == false )
+		{
+			m_camera->SetView( 20.0f, 30.0f, 26.0f, { 0.0f, 2.0f, 0.0f } );
+		}
+
+		{
+			b3BodyDef bodyDef = b3DefaultBodyDef();
+			b3BodyId groundId = b3CreateBody( m_worldId, &bodyDef );
+			b3ShapeDef shapeDef = b3DefaultShapeDef();
+
+			float thickness = 0.25f;
+			float outer = m_halfWidth + thickness;
+			float halfHeight = 0.5f * m_height;
+
+			b3BoxHull floor = b3MakeOffsetBoxHull( outer, thickness, outer, { 0.0f, -thickness, 0.0f } );
+			b3ShapeId floorId = b3CreateHullShape( groundId, &shapeDef, &floor.base );
+			SetGroundShape( floorId );
+
+			b3BoxHull wall = b3MakeOffsetBoxHull( thickness, halfHeight, outer, { outer, halfHeight, 0.0f } );
+			b3CreateHullShape( groundId, &shapeDef, &wall.base );
+			wall = b3MakeOffsetBoxHull( thickness, halfHeight, outer, { -outer, halfHeight, 0.0f } );
+			b3CreateHullShape( groundId, &shapeDef, &wall.base );
+			wall = b3MakeOffsetBoxHull( outer, halfHeight, thickness, { 0.0f, halfHeight, outer } );
+			b3CreateHullShape( groundId, &shapeDef, &wall.base );
+			wall = b3MakeOffsetBoxHull( outer, halfHeight, thickness, { 0.0f, halfHeight, -outer } );
+			b3CreateHullShape( groundId, &shapeDef, &wall.base );
+		}
+
+		// Human tissue is close to the density of water
+		m_waterLevel = 3.0f;
+		m_waterDensity = 1200.0f;
+		m_current = 0.0f;
+		m_linearDrag = 4.0f;
+		m_angularDrag = 4.0f;
+		m_spin = 10.0f;
+		m_wake = true;
+
+		Spawn();
+	}
+
+	void Spawn()
+	{
+		float spacing = 2.0f * m_halfWidth / m_gridSize;
+		float start = -m_halfWidth + 0.5f * spacing;
+		float jitter = 0.25f * spacing;
+
+		for ( int i = 0; i < m_gridSize; ++i )
+		{
+			for ( int j = 0; j < m_gridSize; ++j )
+			{
+				int index = m_gridSize * i + j;
+				b3Pos position = {
+					start + spacing * i + RandomFloatRange( -jitter, jitter ),
+					m_waterLevel + RandomFloatRange( 1.0f, 4.0f ),
+					start + spacing * j + RandomFloatRange( -jitter, jitter ),
+				};
+
+				float frictionTorque = 5.0f;
+				float hertz = 1.0f;
+				float dampingRatio = 0.7f;
+				int groupIndex = index + 1;
+				CreateHuman( m_humans + index, m_worldId, position, frictionTorque, hertz, dampingRatio, groupIndex, nullptr,
+							 false );
+				Human_ApplyRandomAngularImpulse( m_humans + index, m_spin );
+			}
+		}
+
+		m_wake = true;
+	}
+
+	void Despawn()
+	{
+		for ( int i = 0; i < m_count; ++i )
+		{
+			DestroyHuman( m_humans + i );
+		}
+	}
+
+	bool DrawControls() override
+	{
+		ImGui::PushItemWidth( 8.0f * ImGui::GetFontSize() );
+
+		// Calm water lets ragdolls sleep, so changing the water wakes them
+		if ( ImGui::SliderFloat( "Level", &m_waterLevel, 0.0f, 0.75f * m_height, "%.1f" ) )
+		{
+			m_wake = true;
+		}
+
+		if ( ImGui::SliderFloat( "Density", &m_waterDensity, 0.0f, 2000.0f, "%.0f" ) )
+		{
+			m_wake = true;
+		}
+
+		if ( ImGui::SliderFloat( "Current", &m_current, -5.0f, 5.0f, "%.1f" ) )
+		{
+			m_wake = true;
+		}
+
+		ImGui::SliderFloat( "Linear Drag", &m_linearDrag, 0.0f, 5.0f, "%.2f" );
+		ImGui::SliderFloat( "Angular Drag", &m_angularDrag, 0.0f, 5.0f, "%.2f" );
+		ImGui::SliderFloat( "Spin", &m_spin, 0.0f, 50.0f, "%.0f" );
+
+		if ( ImGui::Button( "Respawn" ) )
+		{
+			Despawn();
+			Spawn();
+		}
+
+		ImGui::PopItemWidth();
+		return true;
+	}
+
+	void Step() override
+	{
+		if ( m_context->pause == false || m_context->singleStep > 0 )
+		{
+			b3Pos waterPosition = { 0.0f, m_waterLevel, 0.0f };
+			b3Vec3 current = { m_current, 0.0f, 0.0f };
+
+			for ( int i = 0; i < m_count; ++i )
+			{
+				for ( int j = 0; j < bone_count; ++j )
+				{
+					b3ShapeId shapeIds[4];
+					int count = b3Body_GetShapes( m_humans[i].bones[j].bodyId, shapeIds, 4 );
+					for ( int k = 0; k < count; ++k )
+					{
+						b3Shape_ApplyBuoyancy( shapeIds[k], b3Vec3_axisY, waterPosition, m_waterDensity, current,
+											   m_linearDrag, m_angularDrag, m_wake );
+					}
+				}
+			}
+
+			m_wake = false;
+		}
+
+		Sample::Step();
+	}
+
+	void Render() override
+	{
+		Sample::Render();
+
+		b3Pos center = { 0.0f, m_waterLevel, 0.0f };
+		DrawGrid( center, b3Vec3_axisY, m_halfWidth, 20, MakeColorAlpha( b3_colorDodgerBlue, 0.6f ) );
+	}
+
+	static Sample* Create( SampleContext* context )
+	{
+		return new RagdollBuoyancy( context );
+	}
+
+	static constexpr int m_gridSize = m_isDebug ? 3 : 6;
+	static constexpr int m_count = m_gridSize * m_gridSize;
+	static constexpr float m_halfWidth = 12.0f;
+	static constexpr float m_height = 4.0f;
+
+	Human m_humans[m_count] = {};
+	float m_waterLevel;
+	float m_waterDensity;
+	float m_current;
+	float m_linearDrag;
+	float m_angularDrag;
+	float m_spin;
+	bool m_wake;
+};
+
+static int sampleRagdollBuoyancy = RegisterSample( "Ragdoll", "Buoyancy", RagdollBuoyancy::Create );
 
 class RagdollIncline : public Sample
 {

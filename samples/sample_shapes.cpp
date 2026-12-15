@@ -718,7 +718,7 @@ public:
 				int count = b3Body_GetShapes( m_bodyIds[i], shapeIds, 1 );
 				for ( int j = 0; j < count; ++j )
 				{
-					b3Shape_ApplyWind( shapeIds[j], wind, m_drag, m_lift, 10.0f, true );
+					b3Shape_ApplyWind( shapeIds[j], wind, m_drag, m_lift, true );
 				}
 			}
 
@@ -795,7 +795,7 @@ public:
 
 		if ( shouldStep == true )
 		{
-			b3Shape_ApplyWind( m_shapeId, b3Vec3_zero, m_drag, m_lift, 10.0f, true );
+			b3Shape_ApplyWind( m_shapeId, b3Vec3_zero, m_drag, m_lift, true );
 		}
 	}
 
@@ -896,11 +896,9 @@ public:
 
 		if ( shouldStep == true )
 		{
-			float maxSpeed = 10.0f;
 			bool wake = false;
-			b3Shape_ApplyWind( m_shapeId1, b3Vec3_zero, m_drag, m_lift, maxSpeed, wake );
-			b3Shape_ApplyWind( m_shapeId2, b3Vec3_zero, m_drag, m_lift, maxSpeed, wake );
-			// b3Shape_ApplyWind( m_torsoShapeId, b3Vec3_zero, m_drag, m_lift, maxSpeed, wake );
+			b3Shape_ApplyWind( m_shapeId1, b3Vec3_zero, m_drag, m_lift, wake );
+			b3Shape_ApplyWind( m_shapeId2, b3Vec3_zero, m_drag, m_lift, wake );
 
 			float angle = b3Sin( 10.0f * m_time );
 			b3RevoluteJoint_SetTargetAngle( m_jointId1, angle );
@@ -926,3 +924,330 @@ public:
 };
 
 static int sampleWindFlap = RegisterSample( "Shapes", "Wind Flap", WindFlap::Create );
+
+// Shapes of mixed density dropped into a tank. Each step applies buoyancy and drag from a water plane that can be
+// raised and given a current. Bodies denser than the water sink. The boat is two hulls on one body, so its buoyancy is
+// the sum over its shapes.
+class Buoyancy : public Sample
+{
+public:
+	explicit Buoyancy( SampleContext* context )
+		: Sample( context )
+	{
+		if ( m_context->restart == false )
+		{
+			m_camera->SetView( 20.0f, 25.0f, 22.0f, { 0.0f, 2.0f, 0.0f } );
+		}
+
+		{
+			b3BodyDef bodyDef = b3DefaultBodyDef();
+			b3BodyId groundId = b3CreateBody( m_worldId, &bodyDef );
+			b3ShapeDef shapeDef = b3DefaultShapeDef();
+
+			float thickness = 0.25f;
+			float outer = m_halfWidth + thickness;
+			float halfHeight = 0.5f * m_height;
+
+			b3BoxHull floor = b3MakeOffsetBoxHull( outer, thickness, outer, { 0.0f, -thickness, 0.0f } );
+			b3ShapeId floorId = b3CreateHullShape( groundId, &shapeDef, &floor.base );
+			SetGroundShape( floorId );
+
+			b3BoxHull wall = b3MakeOffsetBoxHull( thickness, halfHeight, outer, { outer, halfHeight, 0.0f } );
+			b3CreateHullShape( groundId, &shapeDef, &wall.base );
+			wall = b3MakeOffsetBoxHull( thickness, halfHeight, outer, { -outer, halfHeight, 0.0f } );
+			b3CreateHullShape( groundId, &shapeDef, &wall.base );
+			wall = b3MakeOffsetBoxHull( outer, halfHeight, thickness, { 0.0f, halfHeight, outer } );
+			b3CreateHullShape( groundId, &shapeDef, &wall.base );
+			wall = b3MakeOffsetBoxHull( outer, halfHeight, thickness, { 0.0f, halfHeight, -outer } );
+			b3CreateHullShape( groundId, &shapeDef, &wall.base );
+		}
+
+		m_cylinderHull = b3CreateCylinder( 1.0f, 0.5f, -0.5f, 16 );
+		for ( int i = 0; i < m_rockCount; ++i )
+		{
+			m_rockHulls[i] = b3CreateRock( 0.4f + 0.1f * i );
+		}
+
+		// A V shaped boat hull with a raked bow
+		{
+			b3Vec3 points[] = {
+				{ -1.2f, 0.3f, -0.6f }, { -1.2f, 0.3f, 0.6f },	 { 1.0f, 0.3f, -0.6f },	 { 1.0f, 0.3f, 0.6f },
+				{ 1.7f, 0.35f, 0.0f },	{ -1.1f, -0.1f, -0.4f }, { -1.1f, -0.1f, 0.4f }, { 0.8f, -0.1f, -0.35f },
+				{ 0.8f, -0.1f, 0.35f }, { -1.0f, -0.3f, 0.0f },	 { 0.7f, -0.3f, 0.0f },
+			};
+			m_boatHull = b3CreateHull( points, sizeof( points ) / sizeof( points[0] ), B3_MAX_HULL_VERTICES );
+		}
+
+		m_waterLevel = 3.0f;
+		m_waterDensity = 2.0f;
+		m_current = 0.0f;
+		m_linearDrag = 4.0f;
+		m_angularDrag = 4.0f;
+		m_wake = true;
+		m_bodyCount = 0;
+
+		Drop();
+	}
+
+	~Buoyancy() override
+	{
+		b3DestroyHull( m_cylinderHull );
+		for ( int i = 0; i < m_rockCount; ++i )
+		{
+			b3DestroyHull( m_rockHulls[i] );
+		}
+		b3DestroyHull( m_boatHull );
+	}
+
+	void Drop()
+	{
+		b3BodyDef bodyDef = b3DefaultBodyDef();
+		bodyDef.type = b3_dynamicBody;
+
+		b3ShapeDef shapeDef = b3DefaultShapeDef();
+
+		// Relative to the default water density, so some float high, some float low, and some sink
+		const float densities[] = { 0.5f, 1.0f, 1.5f, 3.0f };
+
+		for ( int i = 0; i < m_dropCount && m_bodyCount < m_maxCount; ++i )
+		{
+			float range = 0.8f * m_halfWidth;
+			bodyDef.position = { RandomFloatRange( -range, range ), RandomFloatRange( 6.0f, 9.0f ),
+								 RandomFloatRange( -range, range ) };
+			b3Vec3 axis = RandomVec3( { -1.0f, -1.0f, -1.0f }, { 1.0f, 1.0f, 1.0f } );
+			bodyDef.rotation = b3MakeQuatFromAxisAngle( b3Normalize( axis + b3Vec3{ 0.0f, 0.01f, 0.0f } ),
+														RandomFloatRange( -B3_PI, B3_PI ) );
+			b3BodyId bodyId = b3CreateBody( m_worldId, &bodyDef );
+
+			shapeDef.density = densities[(int)RandomIntRange( 0, 3 )];
+
+			int type = (int)RandomIntRange( 0, 5 );
+			float scale = RandomFloatRange( 0.25f, 0.5f );
+			if ( type == 0 )
+			{
+				b3Sphere sphere = { { 0.0f, 0.0f, 0.0f }, scale };
+				b3CreateSphereShape( bodyId, &shapeDef, &sphere );
+			}
+			else if ( type == 1 )
+			{
+				b3Capsule capsule = { { -scale, 0.0f, 0.0f }, { scale, 0.0f, 0.0f }, 0.5f * scale };
+				b3CreateCapsuleShape( bodyId, &shapeDef, &capsule );
+			}
+			else if ( type == 2 )
+			{
+				b3BoxHull box = b3MakeBoxHull( 2.0f * scale, 0.5f * scale, scale );
+				b3CreateHullShape( bodyId, &shapeDef, &box.base );
+			}
+			else if ( type == 3 )
+			{
+				b3CreateHullShape( bodyId, &shapeDef, m_cylinderHull );
+			}
+			else if ( type == 4 )
+			{
+				b3CreateHullShape( bodyId, &shapeDef, m_rockHulls[(int)RandomIntRange( 0, m_rockCount - 1 )] );
+			}
+			else
+			{
+				shapeDef.density = 0.5f;
+				b3CreateHullShape( bodyId, &shapeDef, m_boatHull );
+
+				b3BoxHull cabin = b3MakeOffsetBoxHull( 0.4f, 0.3f, 0.4f, { -0.4f, 0.6f, 0.0f } );
+				shapeDef.density = 0.1f;
+				b3CreateHullShape( bodyId, &shapeDef, &cabin.base );
+			}
+
+			m_bodyIds[m_bodyCount++] = bodyId;
+		}
+	}
+
+	bool DrawControls() override
+	{
+		// Calm water lets bodies sleep, so changing the water wakes them
+		if ( ImGui::SliderFloat( "Level", &m_waterLevel, 0.0f, 0.75f * m_height, "%.1f" ) )
+		{
+			m_wake = true;
+		}
+
+		if ( ImGui::SliderFloat( "Density", &m_waterDensity, 0.0f, 5.0f, "%.2f" ) )
+		{
+			m_wake = true;
+		}
+
+		if ( ImGui::SliderFloat( "Current", &m_current, -5.0f, 5.0f, "%.1f" ) )
+		{
+			m_wake = true;
+		}
+
+		ImGui::SliderFloat( "Linear Drag", &m_linearDrag, 0.0f, 5.0f, "%.2f" );
+		ImGui::SliderFloat( "Angular Drag", &m_angularDrag, 0.0f, 5.0f, "%.2f" );
+
+		if ( ImGui::Button( "Drop" ) )
+		{
+			Drop();
+		}
+
+		return true;
+	}
+
+	void Step() override
+	{
+		if ( m_context->pause == false || m_context->singleStep > 0 )
+		{
+			b3Pos waterPosition = { 0.0f, m_waterLevel, 0.0f };
+			b3Vec3 current = { m_current, 0.0f, 0.0f };
+
+			for ( int i = 0; i < m_bodyCount; ++i )
+			{
+				b3ShapeId shapeIds[4];
+				int count = b3Body_GetShapes( m_bodyIds[i], shapeIds, 4 );
+				for ( int j = 0; j < count; ++j )
+				{
+					b3Shape_ApplyBuoyancy( shapeIds[j], b3Vec3_axisY, waterPosition, m_waterDensity, current,
+										   m_linearDrag, m_angularDrag, m_wake );
+				}
+			}
+
+			m_wake = false;
+		}
+
+		Sample::Step();
+
+		DrawTextLine( "bodies %d / %d", m_bodyCount, m_maxCount );
+	}
+
+	void Render() override
+	{
+		Sample::Render();
+
+		b3Pos center = { 0.0f, m_waterLevel, 0.0f };
+		DrawGrid( center, b3Vec3_axisY, m_halfWidth, 20, MakeColorAlpha( b3_colorDodgerBlue, 0.6f ) );
+	}
+
+	static Sample* Create( SampleContext* context )
+	{
+		return new Buoyancy( context );
+	}
+
+	static constexpr int m_maxCount = 300;
+	static constexpr int m_dropCount = 30;
+	static constexpr int m_rockCount = 3;
+	static constexpr float m_halfWidth = 10.0f;
+	static constexpr float m_height = 4.0f;
+
+	b3BodyId m_bodyIds[m_maxCount] = {};
+	b3HullData* m_cylinderHull;
+	b3HullData* m_rockHulls[m_rockCount];
+	b3HullData* m_boatHull;
+	int m_bodyCount;
+	float m_waterLevel;
+	float m_waterDensity;
+	float m_current;
+	float m_linearDrag;
+	float m_angularDrag;
+	bool m_wake;
+};
+
+static int sampleBuoyancy = RegisterSample( "Shapes", "Buoyancy", Buoyancy::Create );
+
+// A single shape dropped into a fixed water plane
+class SingleBuoyancy : public Sample
+{
+public:
+	enum ShapeType
+	{
+		e_sphereShape = 0,
+		e_capsuleShape,
+		e_boxShape,
+	};
+
+	explicit SingleBuoyancy( SampleContext* context )
+		: Sample( context )
+	{
+		if ( m_context->restart == false )
+		{
+			m_camera->SetView( 20.0f, 15.0f, 8.0f, { 0.0f, 0.0f, 0.0f } );
+		}
+
+		m_shapeType = e_boxShape;
+		m_bodyId = b3_nullBodyId;
+
+		CreateBody();
+	}
+
+	void CreateBody()
+	{
+		if ( B3_IS_NON_NULL( m_bodyId ) )
+		{
+			b3DestroyBody( m_bodyId );
+		}
+
+		b3BodyDef bodyDef = b3DefaultBodyDef();
+		bodyDef.position = { 0.0f, -1.0f, 0.0f };
+		bodyDef.type = b3_dynamicBody;
+		m_bodyId = b3CreateBody( m_worldId, &bodyDef );
+
+		b3ShapeDef shapeDef = b3DefaultShapeDef();
+		shapeDef.density = 1.0f;
+
+		if ( m_shapeType == e_sphereShape )
+		{
+			b3Sphere sphere = { { 0.0f, 0.0f, 0.0f }, 0.5f };
+			b3CreateSphereShape( m_bodyId, &shapeDef, &sphere );
+		}
+		else if ( m_shapeType == e_capsuleShape )
+		{
+			b3Capsule capsule = { { -0.5f, 0.0f, 0.0f }, { 0.5f, 0.0f, 0.0f }, 0.3f };
+			b3CreateCapsuleShape( m_bodyId, &shapeDef, &capsule );
+		}
+		else
+		{
+			b3BoxHull box = b3MakeBoxHull( 0.8f, 0.3f, 0.5f );
+			b3CreateHullShape( m_bodyId, &shapeDef, &box.base );
+		}
+	}
+
+	bool DrawControls() override
+	{
+		const char* shapeTypes[] = { "Sphere", "Capsule", "Box" };
+		int shapeType = int( m_shapeType );
+
+		ImGui::PushItemWidth( 150.0f );
+		if ( ImGui::Combo( "Shape", &shapeType, shapeTypes, IM_ARRAYSIZE( shapeTypes ) ) )
+		{
+			m_shapeType = ShapeType( shapeType );
+			CreateBody();
+		}
+		ImGui::PopItemWidth();
+
+		return true;
+	}
+
+	void Step() override
+	{
+		if ( m_context->pause == false || m_context->singleStep > 0 )
+		{
+			b3ShapeId shapeId;
+			b3Body_GetShapes( m_bodyId, &shapeId, 1 );
+			b3Shape_ApplyBuoyancy( shapeId, b3Vec3_axisY, { 0.0f, 0.0f, 0.0f }, 2.0f, b3Vec3_zero, 1.0f, 1.0f, false );
+		}
+
+		Sample::Step();
+	}
+
+	void Render() override
+	{
+		Sample::Render();
+
+		DrawGrid( { 0.0f, 0.0f, 0.0f }, b3Vec3_axisY, 5.0f, 20, MakeColorAlpha( b3_colorDodgerBlue, 0.6f ) );
+	}
+
+	static Sample* Create( SampleContext* context )
+	{
+		return new SingleBuoyancy( context );
+	}
+
+	b3BodyId m_bodyId;
+	ShapeType m_shapeType;
+};
+
+static int sampleBuoyancyDrop = RegisterSample( "Shapes", "Single Buoyancy", SingleBuoyancy::Create );
