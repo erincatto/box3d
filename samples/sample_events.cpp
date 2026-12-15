@@ -1345,8 +1345,8 @@ public:
 		float hy = 0.3f;
 		float hz = 0.35f;
 
-		float launchX = -12.0f;
-		float launchY = 4.0f;
+		float launchX = -25.0f;
+		float launchY = 6.0f;
 		float distance = -launchX - m_poleRadius - hx;
 		float travelTime = distance / m_speed;
 		b3Vec3 gravity = b3World_GetGravity( m_worldId );
