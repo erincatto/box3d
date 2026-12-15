@@ -1310,7 +1310,7 @@ public:
 		m_pieceCount = 0;
 		m_speed = 30.0f;
 		m_spin = 2.0f;
-		m_usePreHitVelocity = true;
+		m_velocityFraction = 0.5f;
 		m_shattered = false;
 		m_hitPoint = b3Pos_zero;
 		m_approachSpeed = 0.0f;
@@ -1424,9 +1424,8 @@ public:
 
 	bool DrawControls() override
 	{
-		ImGui::Checkbox( "Use Pre-Hit Velocity", &m_usePreHitVelocity );
-
 		ImGui::PushItemWidth( 150.0f );
+		ImGui::SliderFloat( "Velocity Fraction", &m_velocityFraction, 0.0f, 1.0f, "%.2f" );
 		ImGui::SliderFloat( "Speed", &m_speed, 10.0f, 60.0f, "%.0f m/s" );
 		ImGui::SliderFloat( "Spin", &m_spin, -8.0f, 8.0f, "%.1f rad/s" );
 		ImGui::PopItemWidth();
@@ -1471,14 +1470,10 @@ public:
 			m_postLinearVelocity = b3Body_GetLinearVelocity( m_bodyId );
 			m_postAngularVelocity = b3Body_GetAngularVelocity( m_bodyId );
 
-			if ( m_usePreHitVelocity )
-			{
-				ShatterBody( m_preLinearVelocity, m_preAngularVelocity );
-			}
-			else
-			{
-				ShatterBody( m_postLinearVelocity, m_postAngularVelocity );
-			}
+			float alpha = b3ClampFloat( m_velocityFraction, 0.0f, 1.0f );
+			b3Vec3 linearVelocity = b3Lerp( m_postLinearVelocity, m_preLinearVelocity, alpha );
+			b3Vec3 angularVelocity = b3Lerp( m_postAngularVelocity, m_preAngularVelocity, alpha );
+			ShatterBody( linearVelocity, angularVelocity );
 
 			break;
 		}
@@ -1520,7 +1515,7 @@ public:
 
 	float m_speed;
 	float m_spin;
-	bool m_usePreHitVelocity;
+	float m_velocityFraction;
 	bool m_shattered;
 
 	b3Pos m_hitPoint;
