@@ -470,6 +470,7 @@ void b3DestroyWorld( b3WorldId worldId )
 	b3Array_Destroy( world->contactEndEvents[0] );
 	b3Array_Destroy( world->contactEndEvents[1] );
 	b3Array_Destroy( world->contactHitEvents );
+	b3Array_Destroy( world->contactHitVelocities );
 	b3Array_Destroy( world->jointEvents );
 
 	int sensorCount = world->sensors.count;
@@ -2824,7 +2825,7 @@ static uint64_t b3GetWorldByteCount( b3World* world, bool log )
 	int bodyArrayBytes = b3Array_ByteCount( world->bodies );
 	int solverSetArrayBytes = b3Array_ByteCount( world->sleepingSets );
 	int jointArrayBytes = b3Array_ByteCount( world->joints );
-	int contactArrayBytes = b3Array_ByteCount( world->contacts );
+	int contactArrayBytes = b3Array_ByteCount( world->contacts ) + b3Array_ByteCount( world->contactHitVelocities );
 	int islandArrayBytes = b3Array_ByteCount( world->islands );
 	int shapeArrayBytes = b3Array_ByteCount( world->shapes );
 	int sensorArrayBytes = b3Array_ByteCount( world->sensors );

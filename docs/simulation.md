@@ -1219,6 +1219,11 @@ Only enable this for shapes that need hit events because
 it creates some overhead. Box3D also only reports hit events that have an
 approach speed larger than `b3WorldDef::hitEventThreshold`.
 
+By the time you read a hit event, the solver has already resolved the collision, so the velocity
+of a body you read with `b3Body_GetLinearVelocity` has lost the impact. The hit event carries each body's
+linear and angular velocity from the beginning of the time step, before the hit. Use these to carry
+the motion on, for example to launch debris that breaks off on impact.
+
 ### Contact Filtering
 Often in a game you don't want all objects to collide. For example, you
 may want to create a door that only certain characters can pass through.

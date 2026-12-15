@@ -1856,6 +1856,9 @@ bool b3BeginSolve( b3World* world, b3StepContext* stepContext )
 			taskContext->hasHitEvents = false;
 		}
 
+		// The contact prepare stage writes the entries of contacts with hit events. Not cleared.
+		b3Array_Resize( world->contactHitVelocities, contactIdCapacity );
+
 		// Split an awake island. This modifies:
 		// - stack allocator
 		// - world island array and solver set
@@ -2093,6 +2096,12 @@ void b3BeginBullets( b3World* world, b3StepContext* stepContext )
 						// childIndex argument is irrelevant for it. shapeA carries the compound.
 						event.userMaterialIdA = b3GetShapeUserMaterialId( shapeA, contact->childIndex, triangleIndex );
 						event.userMaterialIdB = b3GetShapeUserMaterialId( shapeB, 0, triangleIndex );
+
+						const b3ContactHitVelocity* velocity = b3Array_Get( world->contactHitVelocities, contactId );
+						event.linearVelocityA = velocity->linearVelocityA;
+						event.angularVelocityA = velocity->angularVelocityA;
+						event.linearVelocityB = velocity->linearVelocityB;
+						event.angularVelocityB = velocity->angularVelocityB;
 
 						b3Array_Push( world->contactHitEvents, event );
 					}

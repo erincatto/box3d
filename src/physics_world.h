@@ -27,6 +27,15 @@ typedef struct b3SensorHit b3SensorHit;
 typedef struct b3Shape b3Shape;
 typedef struct b3SolverSet b3SolverSet;
 
+// Body velocities at the beginning of the step for a contact with hit events enabled.
+typedef struct b3ContactHitVelocity
+{
+	b3Vec3 linearVelocityA;
+	b3Vec3 angularVelocityA;
+	b3Vec3 linearVelocityB;
+	b3Vec3 angularVelocityB;
+} b3ContactHitVelocity;
+
 b3DeclareArray( b3BlockAllocator );
 b3DeclareArray( b3Body );
 b3DeclareArray( b3SolverSet );
@@ -44,6 +53,7 @@ b3DeclareArray( b3ContactBeginTouchEvent );
 b3DeclareArray( b3SensorEndTouchEvent );
 b3DeclareArray( b3ContactEndTouchEvent );
 b3DeclareArray( b3ContactHitEvent );
+b3DeclareArray( b3ContactHitVelocity );
 b3DeclareArray( b3JointEvent );
 
 enum b3SetType
@@ -211,6 +221,11 @@ typedef struct b3World
 	int endEventArrayIndex;
 
 	b3Array( b3ContactHitEvent ) contactHitEvents;
+
+	// Indexed by contact id. The contact prepare stage writes the entry of each awake contact with
+	// hit events enabled, and the hit events read it. Other entries are stale.
+	b3Array( b3ContactHitVelocity ) contactHitVelocities;
+
 	b3Array( b3JointEvent ) jointEvents;
 
 	// Used to track debug draw

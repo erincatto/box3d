@@ -150,6 +150,16 @@ void b3PrepareContacts_Overflow( b3StepContext* context )
 			}
 		}
 
+		if ( hitEvents )
+		{
+			// Keep the body velocities from before the solve for the hit event
+			b3ContactHitVelocity* velocity = b3Array_Get( world->contactHitVelocities, contactId );
+			velocity->linearVelocityA = vA;
+			velocity->angularVelocityA = wA;
+			velocity->linearVelocityB = vB;
+			velocity->angularVelocityB = wB;
+		}
+
 		b3ManifoldConstraint* manifoldConstraints = manifoldBase + specs[index].manifoldStart;
 		contactConstraint->constraints = manifoldConstraints;
 
