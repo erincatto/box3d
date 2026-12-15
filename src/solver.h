@@ -200,6 +200,12 @@ typedef struct b3JointPrepareSpan
 	b3JointSim* joints;
 } b3JointPrepareSpan;
 
+typedef struct b3BodyVelocity
+{
+	b3Vec3 linearVelocity;
+	b3Vec3 angularVelocity;
+} b3BodyVelocity;
+
 // Context for a time step. Recreated each time step.
 typedef struct b3StepContext
 {
@@ -281,6 +287,10 @@ typedef struct b3StepContext
 	// Array of bullet bodies that need continuous collision handling
 	int* bulletBodies;
 	b3AtomicInt bulletBodyCount;
+
+	// Pre-step velocities of awake bodies for hit events, allocated on world->stack
+	b3BodyVelocity* hitVelocities;
+	bool saveHitVelocities;
 
 	b3AtomicInt anyRestitution;
 

@@ -705,7 +705,10 @@ static void CreateTrees( b3WorldId worldId, int scale, bool useHeightField )
 	}
 	b3BodyId groundId = b3CreateBody( worldId, &bodyDef );
 
+	b3World_SetHitEventThreshold( worldId, 1.0f );
+
 	b3ShapeDef shapeDef = b3DefaultShapeDef();
+	shapeDef.enableHitEvents = true;
 
 	if ( useHeightField )
 	{
@@ -754,6 +757,7 @@ static void CreateTrees( b3WorldId worldId, int scale, bool useHeightField )
 
 	int bodyCount = BENCHMARK_DEBUG ? 10 : 50;
 
+	shapeDef = b3DefaultShapeDef();
 	shapeDef.baseMaterial.friction = 0.9f;
 	shapeDef.baseMaterial.rollingResistance = 0.05f;
 	shapeDef.updateBodyMass = false;
@@ -1005,7 +1009,9 @@ void CreateJunkyard( b3WorldId worldId )
 	bodyDef.position = (b3Pos){ g_junkyardData.radius, 0.0f, 0.0f };
 	g_junkyardData.pusherId = b3CreateBody( worldId, &bodyDef );
 	g_junkyardData.degrees = 0.0f;
+	b3World_SetHitEventThreshold( worldId, 1.0f );
 	b3ShapeDef shapeDef = b3DefaultShapeDef();
+	shapeDef.enableHitEvents = true;
 	b3CreateHullShape( g_junkyardData.pusherId, &shapeDef, hull );
 	b3DestroyHull( hull );
 }

@@ -673,26 +673,7 @@ B3_FORCE_INLINE bool b3PrepareConstraintW( b3ContactConstraintWide* c, b3Contact
 			contactLanes[lane] = contact;
 			simLanesA[lane] = indexA == B3_NULL_INDEX ? &b3_zeroBodySim : sims + indexA;
 			simLanesB[lane] = indexB == B3_NULL_INDEX ? &b3_zeroBodySim : sims + indexB;
-
-			if ( ( contact->flags & b3_simEnableHitEvent ) != 0 )
-			{
-				hitEventLanes |= 1 << lane;
-
-				// Keep the body velocities from before the solve for the hit event. A null index is a static body.
-				b3ContactHitVelocity* velocity = b3Array_Get( context->world->contactHitVelocities, contact->contactId );
-				*velocity = ( b3ContactHitVelocity ){ 0 };
-				if ( indexA != B3_NULL_INDEX )
-				{
-					velocity->linearVelocityA = states[indexA].linearVelocity;
-					velocity->angularVelocityA = states[indexA].angularVelocity;
-				}
-
-				if ( indexB != B3_NULL_INDEX )
-				{
-					velocity->linearVelocityB = states[indexB].linearVelocity;
-					velocity->angularVelocityB = states[indexB].angularVelocity;
-				}
-			}
+			hitEventLanes |= ( contact->flags & b3_simEnableHitEvent ) != 0 ? 1 << lane : 0;
 
 			// When a body has a TOI event, we make the contact rigid by putting it slightly into the speculative band.
 			uint32_t simFlags = simLanesA[lane]->flags | simLanesB[lane]->flags;
