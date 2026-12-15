@@ -1244,6 +1244,8 @@ static void b3SolverTask( void* taskContext )
 			syncBits = ( bodySyncIndex << 16 ) | iterationStageIndex;
 			B3_ASSERT( stages[iterationStageIndex].type == b3_stageIntegrateVelocities );
 			b3ExecuteMainStage( stages + iterationStageIndex, context, syncBits );
+
+			// Velocities have now been saved for hit events.
 			context->saveHitVelocities = false;
 			iterationStageIndex += 1;
 			bodySyncIndex += 1;
