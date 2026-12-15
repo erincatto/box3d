@@ -64,6 +64,7 @@ static void b3IntegrateVelocitiesTask( b3SolverBlock block, b3StepContext* conte
 
 	b3BodyState* states = context->states;
 	b3BodySim* sims = context->sims;
+	b3BodyVelocity* hitVelocities = context->saveHitVelocities ? context->hitVelocities : NULL;
 
 	b3Vec3 gravity = context->world->gravity;
 	float h = context->h;
@@ -75,6 +76,12 @@ static void b3IntegrateVelocitiesTask( b3SolverBlock block, b3StepContext* conte
 
 		b3Vec3 v = state->linearVelocity;
 		b3Vec3 w = state->angularVelocity;
+
+		if ( hitVelocities != NULL )
+		{
+			hitVelocities[i].linearVelocity = v;
+			hitVelocities[i].angularVelocity = w;
+		}
 
 		// Damping math
 		// Differential equation: dv/dt + c * v = 0
@@ -1237,6 +1244,9 @@ static void b3SolverTask( void* taskContext )
 			syncBits = ( bodySyncIndex << 16 ) | iterationStageIndex;
 			B3_ASSERT( stages[iterationStageIndex].type == b3_stageIntegrateVelocities );
 			b3ExecuteMainStage( stages + iterationStageIndex, context, syncBits );
+
+			// Velocities have now been saved for hit events.
+			context->saveHitVelocities = false;
 			iterationStageIndex += 1;
 			bodySyncIndex += 1;
 
@@ -1453,6 +1463,11 @@ bool b3BeginSolve( b3World* world, b3StepContext* stepContext )
 		// Prepare buffers for continuous collision (fast bodies)
 		b3AtomicStoreInt( &stepContext->bulletBodyCount, 0 );
 		stepContext->bulletBodies = b3StackAlloc( &world->stack, awakeBodyCount * sizeof( int ), "bullet bodies" );
+
+		// Pre-step velocities of awake bodies for hit events
+		stepContext->hitVelocities =
+			b3StackAlloc( &world->stack, awakeBodyCount * sizeof( b3BodyVelocity ), "hit velocities" );
+		stepContext->saveHitVelocities = true;
 
 		b3ConstraintGraph* graph = &world->constraintGraph;
 		b3GraphColor* colors = graph->colors;
@@ -2094,6 +2109,22 @@ void b3BeginBullets( b3World* world, b3StepContext* stepContext )
 						event.userMaterialIdA = b3GetShapeUserMaterialId( shapeA, contact->childIndex, triangleIndex );
 						event.userMaterialIdB = b3GetShapeUserMaterialId( shapeB, 0, triangleIndex );
 
+						if ( bodyA->setIndex == b3_awakeSet )
+						{
+							B3_ASSERT( 0 <= bodyA->localIndex && bodyA->localIndex < stepContext->awakeBodyCount );
+							b3BodyVelocity vA = stepContext->hitVelocities[bodyA->localIndex];
+							event.linearVelocityA = vA.linearVelocity;
+							event.angularVelocityA = vA.angularVelocity;
+						}
+
+						if ( bodyB->setIndex == b3_awakeSet )
+						{
+							B3_ASSERT( 0 <= bodyB->localIndex && bodyB->localIndex < stepContext->awakeBodyCount );
+							b3BodyVelocity vB = stepContext->hitVelocities[bodyB->localIndex];
+							event.linearVelocityB = vB.linearVelocity;
+							event.angularVelocityB = vB.angularVelocity;
+						}
+
 						b3Array_Push( world->contactHitEvents, event );
 					}
 
@@ -2105,6 +2136,9 @@ void b3BeginBullets( b3World* world, b3StepContext* stepContext )
 
 		world->profile.hitEvents = b3GetMilliseconds( hitTicks );
 		b3TracyCZoneEnd( hit_events );
+
+		b3StackFree( &world->stack, stepContext->hitVelocities );
+		stepContext->hitVelocities = NULL;
 	}
 
 	{

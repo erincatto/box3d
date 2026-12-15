@@ -1409,6 +1409,20 @@ typedef struct b3ContactHitEvent
 	/// The speed the shapes are approaching. Always positive. Typically in meters per second.
 	float approachSpeed;
 
+	/// Linear velocity of body A's center of mass at the beginning of the time step, before the
+	/// solver resolved the hit. Zero for a static body.
+	b3Vec3 linearVelocityA;
+
+	/// Angular velocity of body A at the beginning of the time step. Zero for a static body.
+	b3Vec3 angularVelocityA;
+
+	/// Linear velocity of body B's center of mass at the beginning of the time step, before the
+	/// solver resolved the hit. Zero for a static body.
+	b3Vec3 linearVelocityB;
+
+	/// Angular velocity of body B at the beginning of the time step. Zero for a static body.
+	b3Vec3 angularVelocityB;
+
 	/// User material on shape A
 	uint64_t userMaterialIdA;
 

@@ -1199,6 +1199,7 @@ while (accumulator >= timeStep)
 ```
 
 #### Hit Events
+
 Typically in games you are mainly concerned about getting contact events for when
 two shapes collide at a significant speed so you can play a sound and/or particle effect. Hit
 events are the answer for this.
@@ -1219,7 +1220,13 @@ Only enable this for shapes that need hit events because
 it creates some overhead. Box3D also only reports hit events that have an
 approach speed larger than `b3WorldDef::hitEventThreshold`.
 
+By the time you read a hit event, the solver has already resolved the collision, so the velocity
+of a body you read with `b3Body_GetLinearVelocity` has lost speed. The hit event carries each body's
+linear and angular velocity from the beginning of the time step, before the hit. Use these to carry
+the motion on, for example to launch debris that breaks off on impact.
+
 ### Contact Filtering
+
 Often in a game you don't want all objects to collide. For example, you
 may want to create a door that only certain characters can pass through.
 This is called contact filtering, because some interactions are filtered
@@ -1230,6 +1237,7 @@ Contact filtering is setup on shapes and is covered [here](#filtering).
 ### Advanced Contact Handling
 
 #### Custom Filtering Callback
+
 For the best performance, use the contact filtering provided by `b3Filter`.
 However, in some cases you may need custom filtering. You can do
 this by registering a custom filter callback that implements `b3CustomFilterFcn()`.

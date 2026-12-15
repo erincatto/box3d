@@ -1274,3 +1274,259 @@ public:
 };
 
 static int sampleSensorHits = RegisterSample( "Events", "Sensor Hits", SensorHits::Create );
+
+// A multi-shape body flies into a vertical pole at high speed and shatters on impact.
+// Hit events report each body's linear and angular velocity from before the solver resolved
+// the collision, so the detached pieces carry the pre-hit motion past the pole instead of
+// stopping dead with the post-hit velocity.
+class Shatter : public Sample
+{
+public:
+	explicit Shatter( SampleContext* context )
+		: Sample( context )
+	{
+		if ( m_context->restart == false )
+		{
+			m_camera->SetView( 25.0f, 22.0f, 28.0f, { 2.0f, 3.0f, 0.0f } );
+		}
+
+		AddGroundBox( 40.0f );
+
+		{
+			b3BodyDef bodyDef = b3DefaultBodyDef();
+			bodyDef.name = "pole";
+			m_poleId = b3CreateBody( m_worldId, &bodyDef );
+
+			b3HullData* poleHull = b3CreateCylinder( 8.0f, m_poleRadius, 0.0f, 16 );
+			b3ShapeDef shapeDef = b3DefaultShapeDef();
+			shapeDef.baseMaterial.customColor = b3MakeDebugColor( b3_colorSlateGray, b3_debugMaterialMetallic );
+			b3CreateHullShape( m_poleId, &shapeDef, poleHull );
+			b3DestroyHull( poleHull );
+		}
+
+		b3World_SetHitEventThreshold( m_worldId, 5.0f );
+
+		m_bodyId = b3_nullBodyId;
+		m_pieceCount = 0;
+		m_speed = 30.0f;
+		m_spin = 2.0f;
+
+		// 50% of the pre-hit velocity so the impact is not totally ignored.
+		m_velocityFraction = 0.5f;
+
+		m_shattered = false;
+		m_hitPoint = b3Pos_zero;
+		m_approachSpeed = 0.0f;
+		m_preLinearVelocity = b3Vec3_zero;
+		m_preAngularVelocity = b3Vec3_zero;
+		m_postLinearVelocity = b3Vec3_zero;
+		m_postAngularVelocity = b3Vec3_zero;
+
+		Launch();
+	}
+
+	void Launch()
+	{
+		if ( B3_IS_NON_NULL( m_bodyId ) && b3Body_IsValid( m_bodyId ) )
+		{
+			b3DestroyBody( m_bodyId );
+		}
+		m_bodyId = b3_nullBodyId;
+
+		for ( int i = 0; i < m_pieceCount; ++i )
+		{
+			if ( B3_IS_NON_NULL( m_pieceIds[i] ) && b3Body_IsValid( m_pieceIds[i] ) )
+			{
+				b3DestroyBody( m_pieceIds[i] );
+			}
+			m_pieceIds[i] = b3_nullBodyId;
+		}
+		m_pieceCount = 0;
+		m_shattered = false;
+
+		float hx = 0.25f;
+		float hy = 0.3f;
+		float hz = 0.35f;
+
+		float launchX = -25.0f;
+		float launchY = 6.0f;
+		float distance = -launchX - m_poleRadius - hx;
+		float travelTime = distance / m_speed;
+		b3Vec3 gravity = b3World_GetGravity( m_worldId );
+		float vy = -0.5f * gravity.y * travelTime;
+
+		b3BodyDef bodyDef = b3DefaultBodyDef();
+		bodyDef.type = b3_dynamicBody;
+		bodyDef.name = "panel";
+		bodyDef.position = { launchX, launchY, 0.0f };
+		// Pre-rotate so the panel arrives level at the pole while spinning
+		bodyDef.rotation = b3MakeQuatFromAxisAngle( b3Vec3_axisX, -m_spin * travelTime );
+		bodyDef.linearVelocity = { m_speed, vy, 0.0f };
+		bodyDef.angularVelocity = { m_spin, 0.0f, 0.0f };
+		m_bodyId = b3CreateBody( m_worldId, &bodyDef );
+
+		b3ShapeDef shapeDef = b3DefaultShapeDef();
+		shapeDef.enableHitEvents = true;
+		shapeDef.updateBodyMass = false;
+		shapeDef.baseMaterial.friction = 0.5f;
+
+		for ( int row = 0; row < m_rows; ++row )
+		{
+			float y = ( row - 0.5f * ( m_rows - 1 ) ) * ( 2.0f * hy );
+			for ( int col = 0; col < m_columns; ++col )
+			{
+				float z = ( col - 0.5f * ( m_columns - 1 ) ) * ( 2.0f * hz );
+				shapeDef.baseMaterial.customColor = ( ( row + col ) % 2 == 0 ) ? b3_colorPeru : b3_colorTan;
+
+				b3BoxHull box = b3MakeOffsetBoxHull( hx, hy, hz, { 0.0f, y, z } );
+				b3CreateHullShape( m_bodyId, &shapeDef, &box.base );
+			}
+		}
+
+		b3Body_ApplyMassFromShapes( m_bodyId );
+	}
+
+	void ShatterBody( b3Vec3 linearVelocity, b3Vec3 angularVelocity )
+	{
+		b3WorldTransform bodyTransform = b3Body_GetTransform( m_bodyId );
+		b3Pos bodyCenter = b3Body_GetWorldCenter( m_bodyId );
+
+		b3ShapeId shapeIds[m_pieceCapacity];
+		int shapeCount = b3Body_GetShapes( m_bodyId, shapeIds, m_pieceCapacity );
+
+		for ( int i = 0; i < shapeCount; ++i )
+		{
+			const b3HullData* hull = b3Shape_GetHull( shapeIds[i] );
+			b3Pos pieceCenter = b3TransformWorldPoint( bodyTransform, hull->center );
+			b3Vec3 r = b3SubPos( pieceCenter, bodyCenter );
+
+			b3BodyDef bodyDef = b3DefaultBodyDef();
+			bodyDef.type = b3_dynamicBody;
+			bodyDef.position = pieceCenter;
+			bodyDef.rotation = bodyTransform.q;
+			bodyDef.linearVelocity = linearVelocity + b3Cross( angularVelocity, r );
+			bodyDef.angularVelocity = angularVelocity;
+
+			b3BodyId pieceId = b3CreateBody( m_worldId, &bodyDef );
+
+			b3ShapeDef shapeDef = b3DefaultShapeDef();
+			shapeDef.density = b3Shape_GetDensity( shapeIds[i] );
+			shapeDef.baseMaterial = b3Shape_GetSurfaceMaterial( shapeIds[i] );
+
+			b3Transform localShift = { -hull->center, b3Quat_identity };
+			b3CreateTransformedHullShape( pieceId, &shapeDef, hull, localShift, b3Vec3_one );
+
+			m_pieceIds[m_pieceCount] = pieceId;
+			m_pieceCount += 1;
+		}
+
+		b3DestroyBody( m_bodyId );
+		m_bodyId = b3_nullBodyId;
+		m_shattered = true;
+	}
+
+	bool DrawControls() override
+	{
+		ImGui::PushItemWidth( 150.0f );
+		ImGui::SliderFloat( "Speed", &m_speed, 10.0f, 60.0f, "%.0f m/s" );
+		ImGui::SliderFloat( "Spin", &m_spin, -8.0f, 8.0f, "%.1f rad/s" );
+		ImGui::SliderFloat( "Fraction", &m_velocityFraction, 0.0f, 1.0f, "%.2f" );
+		ImGui::PopItemWidth();
+
+		if ( ImGui::Button( "Launch" ) )
+		{
+			Launch();
+		}
+
+		return true;
+	}
+
+	void Step() override
+	{
+		Sample::Step();
+
+		if ( B3_IS_NULL( m_bodyId ) )
+		{
+			return;
+		}
+
+		b3ContactEvents events = b3World_GetContactEvents( m_worldId );
+		for ( int i = 0; i < events.hitCount; ++i )
+		{
+			const b3ContactHitEvent& event = events.hitEvents[i];
+			b3BodyId bodyIdA = b3Shape_GetBody( event.shapeIdA );
+			b3BodyId bodyIdB = b3Shape_GetBody( event.shapeIdB );
+
+			bool isA = B3_ID_EQUALS( bodyIdA, m_bodyId );
+			bool isB = B3_ID_EQUALS( bodyIdB, m_bodyId );
+			if ( isA == false && isB == false )
+			{
+				continue;
+			}
+
+			m_hitPoint = event.point;
+			m_approachSpeed = event.approachSpeed;
+
+			m_preLinearVelocity = isA ? event.linearVelocityA : event.linearVelocityB;
+			m_preAngularVelocity = isA ? event.angularVelocityA : event.angularVelocityB;
+
+			m_postLinearVelocity = b3Body_GetLinearVelocity( m_bodyId );
+			m_postAngularVelocity = b3Body_GetAngularVelocity( m_bodyId );
+
+			float alpha = b3ClampFloat( m_velocityFraction, 0.0f, 1.0f );
+			b3Vec3 linearVelocity = b3Lerp( m_postLinearVelocity, m_preLinearVelocity, alpha );
+			b3Vec3 angularVelocity = b3Lerp( m_postAngularVelocity, m_preAngularVelocity, alpha );
+			ShatterBody( linearVelocity, angularVelocity );
+
+			break;
+		}
+	}
+
+	void Render() override
+	{
+		Sample::Render();
+
+		if ( m_shattered )
+		{
+			DrawPoint( m_hitPoint, 10.0f, MakeColor( b3_colorYellow ) );
+			DrawLine( m_hitPoint, b3OffsetPos( m_hitPoint, 0.1f * m_preLinearVelocity ), MakeColor( b3_colorYellow ) );
+
+			DrawTextLine( "approach speed = %.2f m/s", m_approachSpeed );
+			DrawTextLine( "pre-hit  v = [%.2f, %.2f, %.2f], w = [%.2f, %.2f, %.2f]", m_preLinearVelocity.x,
+						  m_preLinearVelocity.y, m_preLinearVelocity.z, m_preAngularVelocity.x, m_preAngularVelocity.y,
+						  m_preAngularVelocity.z );
+			DrawTextLine( "post-hit v = [%.2f, %.2f, %.2f], w = [%.2f, %.2f, %.2f]", m_postLinearVelocity.x,
+						  m_postLinearVelocity.y, m_postLinearVelocity.z, m_postAngularVelocity.x, m_postAngularVelocity.y,
+						  m_postAngularVelocity.z );
+		}
+	}
+
+	static Sample* Create( SampleContext* context )
+	{
+		return new Shatter( context );
+	}
+
+	static constexpr int m_columns = 7;
+	static constexpr int m_rows = 3;
+	static constexpr int m_pieceCapacity = m_columns * m_rows;
+	static constexpr float m_poleRadius = 0.35f;
+
+	b3BodyId m_poleId;
+	b3BodyId m_bodyId;
+	b3BodyId m_pieceIds[m_pieceCapacity] = {};
+	int m_pieceCount;
+
+	float m_speed;
+	float m_spin;
+	float m_velocityFraction;
+	bool m_shattered;
+
+	b3Pos m_hitPoint;
+	float m_approachSpeed;
+	b3Vec3 m_preLinearVelocity;
+	b3Vec3 m_preAngularVelocity;
+	b3Vec3 m_postLinearVelocity;
+	b3Vec3 m_postAngularVelocity;
+};
+
+static int sampleShatter = RegisterSample( "Events", "Shatter", Shatter::Create );
