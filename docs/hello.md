@@ -1,205 +1,242 @@
 # Hello Box3D {#hello}
-The Box3D distribution includes a Hello World unit test written in C. The test
-creates a large static ground box and a small dynamic box. This code does not
-contain any graphics. All you will see is text output in the console showing
-the box's position over time.
+
+Box3D comes with a unit test called `HelloWorld` in `test_world.c`. The test creates a large ground
+box and a small dynamic box. This code does not contain any graphics. All you will see is text
+output in the console of the box's position over time.
 
 This is a good example of how to get up and running with Box3D.
 
-## Creating a World
-Every Box3D program begins with the creation of a world object.
-The world is the physics hub that manages memory, objects, and simulation.
-The world is represented by an opaque handle called `b3WorldId`.
+## Creating a world
 
-It is easy to create a Box3D world. First, create the world definition:
+Every Box3D program begins with the creation of a world object. The world is the physics hub that
+manages memory, objects, and simulation. The world is represented by an opaque handle called
+`b3WorldId`.
+
+It is easy to create a Box3D world. First, I create the world definition:
 
 ```c
 b3WorldDef worldDef = b3DefaultWorldDef();
 ```
 
-The world definition is a temporary object you can create on the stack. The function
-`b3DefaultWorldDef()` populates the world definition with default values. This is necessary
-because C does not have constructors and zero-initializing `b3WorldDef` is not appropriate.
+The world definition is a temporary object that you can create on the stack. The function
+`b3DefaultWorldDef()` populates the world definition with default values. This is necessary because
+C does not have constructors and zero initialization is not appropriate for `b3WorldDef`.
 
-Box3D has no built-in concept of *up*. The gravity vector is a `b3Vec3` and can point in
-any direction. Convention in Box3D examples uses +Y as the up axis. The default gravity
-is already `{0, -10, 0}`, but it can be set explicitly:
+Now I configure the world gravity vector. Note that Box3D has no concept of *up* and you may point
+gravity in any direction you like. Box3D example code uses the positive y-axis as the up direction.
 
 ```c
-worldDef.gravity = (b3Vec3){ 0.0f, -10.0f, 0.0f };
+worldDef.gravity = (b3Vec3){0.0f, -10.0f, 0.0f};
 ```
 
-Now create the world:
+Now I create the world object.
 
 ```c
 b3WorldId worldId = b3CreateWorld(&worldDef);
 ```
 
-World creation copies all the data it needs from the definition, so the definition can
-go out of scope immediately afterward.
+The world creation copies all the data it needs out of the world definition, so the world definition
+is no longer needed.
 
-## Creating a Ground Box
+So now we have our physics world, let's start adding some stuff to it.
+
+## Creating a ground box
+
 Bodies are built using the following steps:
-1. Define a body with position, type, etc.
-2. Use the world id to create the body.
-3. Build a hull shape with the desired extents.
-4. Create the shape on the body.
 
-For step 1, create the ground body definition and set its initial position:
+1. Define a body with position, damping, etc.
+2. Use the world id to create the body.
+3. Define shapes with friction, density, etc.
+4. Create shapes on the body.
+
+For step 1 I create the ground body. For this I need a body definition. With the body definition I
+specify the initial position of the ground body. `b3Pos` holds doubles when double precision is
+enabled, otherwise it aliases to `b3Vec3`.
 
 ```c
 b3BodyDef groundBodyDef = b3DefaultBodyDef();
-groundBodyDef.position = (b3Vec3){ 0.0f, -10.0f, 0.0f };
+groundBodyDef.position = (b3Pos){0.0f, -10.0f, 0.0f};
 ```
 
-For step 2, use the world id to create the ground body. Bodies are static by default,
-meaning they have zero mass, never move, and do not collide with other static bodies.
+For step 2 the body definition and the world id are used to create the ground body. Again, the
+definition is fully copied and may leave scope after the body is created. Bodies are static by
+default. Static bodies don't collide with other static bodies and are immovable by the simulation.
 
 ```c
 b3BodyId groundId = b3CreateBody(worldId, &groundBodyDef);
 ```
 
-Notice that `worldId` is passed by value. Ids are small structures and are always passed
-by value.
+Notice that `worldId` is passed by value. Ids are small structures that should be passed by value.
 
-For steps 3 and 4, build a box hull and attach it. Box3D uses convex hulls for box
-shapes. The `b3MakeBoxHull` helper takes three **half-extents** (hx, hy, hz), so the
-ground slab below is 100 units wide in X, 20 units tall in Y, and 100 units deep in Z:
+For step 3 I create a ground box hull. I use the `b3MakeBoxHull()` helper function to form a box
+hull centered on the origin of the parent body.
 
 ```c
 b3BoxHull groundBox = b3MakeBoxHull(50.0f, 10.0f, 50.0f);
+```
 
+The `b3MakeBoxHull()` function takes the **half-widths** (extents) along the x, y, and z axes. So in
+this case the ground box is 100 units wide (x-axis), 20 units tall (y-axis), and 100 units deep
+(z-axis). Box3D is tuned for meters, kilograms, and seconds. So you can consider the extents to be
+in meters. Box3D generally works best when objects are the size of typical real world objects. For
+example, a barrel is about 1 meter tall. Due to the limitations of floating point arithmetic, using
+Box3D to model the movement of glaciers or dust particles might not work well.
+
+I'll finish the ground body in step 4 by creating the shape. For this step I need to create a shape
+definition which works fine with the default values.
+
+```c
 b3ShapeDef groundShapeDef = b3DefaultShapeDef();
 b3CreateHullShape(groundId, &groundShapeDef, &groundBox.base);
 ```
 
-The `.base` field holds the `b3HullData` that `b3CreateHullShape` expects. Box3D copies
-the hull data into a shared internal database, so `groundBox` does not need to outlive
-the call. Do not call `b3DestroyHull` on a `b3BoxHull`; it is stack-allocated.
+The `.base` field holds the `b3HullData` that `b3CreateHullShape()` expects. Box3D copies the hull
+data into an internal shared database, so `groundBox` does not need to outlive the call. Do not
+call `b3DestroyHull()` on a `b3BoxHull` because it is stack-allocated.
 
-Box3D is tuned for meters, kilograms, and seconds, so the extents above are in meters.
-The engine works best when objects are sized like real-world objects (a barrel is roughly
-1 m tall). Simulating glaciers or dust particles would push the limits of single-precision
-floating point.
+Note that every shape must have a parent body, even shapes that are static. You may attach multiple
+shapes to a single parent body. This is often called a *compound body*.
 
-Every shape must have a parent body, even static shapes. You can attach multiple shapes
-to one body. A shape's world transform is inherited from its parent body; there is no
-independent shape transform.
+When you attach a shape, the shape's coordinates become local to the body. So when the body moves,
+so does the shape. A shape's world transform is inherited from the parent body. A shape does not
+have a transform independent of the body. So we don't move a shape around on the body. Moving or
+modifying a shape that is on a body is possible with certain functions, but it should not be part of
+normal simulation. The reason is simple: a body with morphing shapes is not a rigid body, but Box3D
+is a rigid body engine. Many of the algorithms in Box3D are based on the rigid body model and
+optimized with that in mind. If this is violated you may get unexpected behavior.
 
-## Creating a Dynamic Body
-Creating a dynamic body follows the same steps. The key difference is setting the body
-type to `b3_dynamicBody` and giving the shape a non-zero density.
+## Creating a dynamic body
+
+I can use the same technique to create a dynamic body. The main difference, besides dimensions, is
+that I must establish the dynamic body's mass properties.
+
+First I create the body using `b3CreateBody()`. By default bodies are static, so I should set the
+`b3BodyType` at creation time to make the body dynamic. I should also use the body definition to put
+the body at the intended position for simulation. Creating a body then moving it afterwards is very
+inefficient and may cause lag spikes, especially if many bodies are created at the origin.
 
 ```c
 b3BodyDef bodyDef = b3DefaultBodyDef();
 bodyDef.type = b3_dynamicBody;
-bodyDef.position = (b3Vec3){ 0.0f, 4.0f, 0.0f };
+bodyDef.position = (b3Pos){0.0f, 4.0f, 0.0f};
 b3BodyId bodyId = b3CreateBody(worldId, &bodyDef);
 ```
 
-> **Caution**:
-> You must set the body type to `b3_dynamicBody` if you want the body to
-> move in response to forces such as gravity.
+> [!caution]
+> You must set the body type to `b3_dynamicBody` if you want the body to move in
+> response to forces (such as gravity).
 
-Create a unit cube hull and a shape definition with density and friction:
+Next I create a cube hull using `b3MakeCubeHull()`, which is a convenience for a box with equal
+half-widths on all three axes:
 
 ```c
 b3BoxHull dynamicBox = b3MakeCubeHull(1.0f);
+```
 
+Next I create a shape definition for the box. The default density in Box3D is 1000 kg/m^3 (the
+density of water), and here I override it to 1.0 and set the friction on the base surface material
+to 0.3.
+
+```c
 b3ShapeDef shapeDef = b3DefaultShapeDef();
 shapeDef.density = 1.0f;
 shapeDef.baseMaterial.friction = 0.3f;
+```
 
+> [!caution]
+> A dynamic body should have at least one shape with a non-zero density. Otherwise you
+> will get strange behavior.
+
+Using the shape definition I can now create the shape. This automatically updates the mass of the
+body. You can add as many shapes as you like to a body. Each one contributes to the total mass.
+
+```c
 b3CreateHullShape(bodyId, &shapeDef, &dynamicBox.base);
 ```
 
-`b3MakeCubeHull(r)` is a convenience that produces a cube with half-extent `r` on all
-three axes, equivalent to `b3MakeBoxHull(r, r, r)`.
+That's it for initialization. We are now ready to begin simulating.
 
-> **Caution**:
-> A dynamic body should have at least one shape with a non-zero density.
-> Otherwise you will get unexpected behavior.
+## Simulating the world
 
-That completes initialization. We are now ready to simulate.
+I have initialized the ground box and a dynamic box. Now we are ready to set Newton loose to do his
+thing. I just have a couple more issues to consider.
 
-## Simulating the World
-Box3D uses a numerical integrator that advances the simulation by discrete time steps.
-A fixed time step of 1/60 seconds (60 Hz) is recommended for most games. Avoid tying
-the time step to your frame rate; a variable time step produces variable results that
-are hard to debug.
+Box3D uses a computational algorithm called an integrator. Integrators simulate the physics
+equations at discrete points of time. This goes along with the traditional game loop where we
+essentially have a flip book of movement on the screen. So we need to pick a time step for Box3D.
+Generally physics engines for games like a time step at least as fast as 60Hz or 1/60 seconds. You
+can get away with larger time steps, but you will have to be more careful about setting up your
+simulation. It is also not good for the time step to vary from frame to frame. A variable time step
+produces variable results, which makes it difficult to debug. So don't tie the time step to your
+frame rate. Without further ado, here is the time step.
 
 ```c
 float timeStep = 1.0f / 60.0f;
 ```
 
-In addition to integration, Box3D uses a constraint solver. Box3D advances through the
-time step in several *sub-steps*, giving each constraint multiple chances to react. Four
-sub-steps is the suggested value:
+In addition to the integrator, Box3D also uses a larger bit of code called a constraint solver. The
+constraint solver solves all the constraints in the simulation, one at a time. A single constraint
+can be solved perfectly. However, when Box3D solves one constraint, it slightly disrupts other
+constraints. To get a good solution, Box3D needs to iterate over all constraints a number of times.
+
+Box3D uses sub-stepping as a means of constraint iteration. It lets the simulation move forward in
+time by small amounts and each constraint gets a chance to react to the changes.
+
+The suggested sub-step count for Box3D is 4. You can tune this number to your liking, just keep in
+mind that this has a trade-off between performance and accuracy. Using fewer sub-steps increases
+performance but accuracy suffers. Likewise, using more sub-steps decreases performance but improves
+the quality of your simulation. For this example, I will use 4 sub-steps.
 
 ```c
 int subStepCount = 4;
 ```
 
-At 60 Hz with 4 sub-steps the constraints run at 240 Hz internally. More sub-steps
-improve accuracy at the cost of performance.
+Note that the time step and the sub-step count are related. As the time step decreases, the size of
+the sub-steps also decreases. For example, at 60Hz time step and 4 sub-steps, the sub-steps operate
+at 240Hz. With 8 sub-steps the sub-step is 480Hz.
 
-The simulation loop calls `b3World_Step` once per game tick:
+We are now ready to begin the simulation loop. In your game the simulation loop can be merged with
+your game loop. In each pass through your game loop you call `b3World_Step()`. Just one call is
+usually enough, depending on your frame rate and your physics time step. I recommend this article
+[Fix Your Timestep!](https://gafferongames.com/post/fix_your_timestep/) to run your game simulation
+at a fixed rate.
+
+The Hello World test was designed to be simple, so it has no graphical output. The code prints out
+the position and rotation of the dynamic body. Here is the simulation loop that simulates 90 time
+steps for a total of 1.5 seconds of simulated time.
 
 ```c
 for (int i = 0; i < 90; ++i)
 {
     b3World_Step(worldId, timeStep, subStepCount);
-
-    b3Vec3 position = b3Body_GetPosition(bodyId);
+    b3Pos position = b3Body_GetPosition(bodyId);
     b3Quat rotation = b3Body_GetRotation(bodyId);
-
     printf("%4.2f %4.2f %4.2f %4.2f %4.2f %4.2f %4.2f\n",
            position.x, position.y, position.z,
            rotation.v.x, rotation.v.y, rotation.v.z, rotation.s);
 }
 ```
 
-`b3Body_GetPosition` returns a `b3Vec3` with the body origin in world space.
-`b3Body_GetRotation` returns a `b3Quat` — a unit quaternion stored as a vector part
-`q.v` (x, y, z) and a scalar part `q.s`. There is no single angle to extract as there
-was in 2D; orientation in 3D requires the full quaternion. To convert to an axis-angle
-representation use `b3GetAxisAngle`:
-
-```c
-float angle;
-b3Vec3 axis = b3GetAxisAngle(&angle, rotation);
-```
-
-`angle` is in radians and `axis` is the unit rotation axis. Use
-`b3MakeMatrixFromQuat` when you need a 3×3 rotation matrix, for example to feed a
+Notice that the rotation of the body is returned in a `b3Quat` struct (a unit quaternion stored as a
+vector part `q.v` and scalar part `q.s`). You can convert it to an axis and angle in radians with
+`b3GetAxisAngle()`, or to a 3x3 rotation matrix with `b3MakeMatrixFromQuat()` when feeding a
 renderer.
 
-The output should show the box falling from y = 4 and coming to rest on the ground at
-approximately y = 1 (the box half-height sits at y = 0 + 1 after the ground surface
-at y = 0):
+The output shows the box falling and landing on the ground box. Your output should look like this:
 
-```
-0.00 4.00 0.00 ...
-0.00 3.99 0.00 ...
-0.00 3.98 0.00 ...
+```text
+0.00 4.00 0.00 0.00 0.00 0.00 1.00
+0.00 3.99 0.00 0.00 0.00 0.00 1.00
+0.00 3.98 0.00 0.00 0.00 0.00 1.00
 ...
-0.00 1.25 0.00 ...
-0.00 1.13 0.00 ...
-0.00 1.01 0.00 ...
+0.00 1.25 0.00 0.00 0.00 0.00 1.00
+0.00 1.13 0.00 0.00 0.00 0.00 1.00
+0.00 1.01 0.00 0.00 0.00 0.00 1.00
 ```
-
-For advice on managing a fixed simulation rate alongside a variable render rate, see
-[Fix Your Timestep!](https://gafferongames.com/post/fix_your_timestep/).
-
-## Multithreading (optional)
-By default Box3D runs single-threaded. The `b3DefaultWorldDef` leaves `workerCount`
-at 1 and the task callbacks null, which is fine for getting started. When performance
-matters, Box3D can drive a task system. Supply `workerCount` plus `enqueueTask`,
-`finishTask`, and `userTaskContext` on the world definition before calling
-`b3CreateWorld`. See the Foundations page for details.
 
 ## Cleanup
-When you are done with the simulation, destroy the world:
+
+When you are done with the simulation, you should destroy the world.
 
 ```c
 b3DestroyWorld(worldId);

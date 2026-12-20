@@ -14,7 +14,7 @@ set(DOXYGEN_FILE_PATTERNS *.h)
 set(DOXYGEN_ENABLE_PREPROCESSING YES)
 set(DOXYGEN_MACRO_EXPANSION YES)
 set(DOXYGEN_EXPAND_ONLY_PREDEF YES)
-set(DOXYGEN_PREDEFINED B3_API= B3_INLINE= B3_BREAKPOINT= B3_ASSERT= B3_VALIDATE=)
+set(DOXYGEN_PREDEFINED B3_API= "B3_INLINE=static inline" "B3_FORCE_INLINE=static inline" "B3_ID_INLINE=static inline" B3_BREAKPOINT= B3_ASSERT= B3_VALIDATE=)
 set(DOXYGEN_WARN_IF_UNDOCUMENTED YES)
 
 # In multiline comments, this takes the first line/sentence as a brief description to use in the table of functions.
@@ -53,6 +53,7 @@ set(DOXYGEN_ENUM_VALUES_PER_LINE 0)
 # No Graphviz diagrams, the struct collaboration graphs only repeat the field types
 set(DOXYGEN_HAVE_DOT NO)
 
+# todo_doc: decide whether compound.md stays top-level here or moves under shape.md, and whether to add snapshot.md / release_notes once those ship
 doxygen_add_docs(doc
                 "${CMAKE_SOURCE_DIR}/include/box3d"
                 "overview.md"
@@ -62,12 +63,19 @@ doxygen_add_docs(doc
                 "collision.md"
                 "compound.md"
                 "simulation.md"
-                "loose_ends.md"
-                "known_limitations.md"
-                "recording.md"
-                "large_worlds.md"
+                "world.md"
+                "body.md"
+                "shape.md"
+                "contact.md"
+                "joint.md"
+                "events.md"
+                "query.md"
                 "character.md"
-                "reading.md"
+                "large_worlds.md"
+                "recording.md"
+                "best_practices.md"
+                "known_limitations.md"
+                "questions.md"
                 ALL
                 COMMENT "Generate HTML documentation")
                 
@@ -76,4 +84,6 @@ doxygen_add_docs(doc
 add_custom_command(TARGET doc POST_BUILD
                 COMMAND ${CMAKE_COMMAND} -DNAVTREE=${CMAKE_CURRENT_BINARY_DIR}/html/navtree.js
                         -P ${CMAKE_CURRENT_SOURCE_DIR}/instant_scroll.cmake
+                COMMAND ${CMAKE_COMMAND} -DSEARCHJS=${CMAKE_CURRENT_BINARY_DIR}/html/search/search.js
+                        -P ${CMAKE_CURRENT_SOURCE_DIR}/search_init.cmake
                 VERBATIM)

@@ -1,214 +1,205 @@
-# Character Mover
+# Character Mover {#character}
 
-> **Caution**: The character mover API is experimental.
-
-Box3D provides a geometric character mover: a capsule that exists outside the
-rigid body simulation and is driven entirely by application code. Because it is
-not a simulated body, you have full control over movement without fighting the
-solver, at the cost of having to resolve collisions yourself. This is the style
-of mover common in first-person shooters and games with precise platforming.
+Character movers are ubiquitous in 3D action, platformer, and first-person games. The player moves a
+character directly with a gamepad or keyboard.
 
 ![Character Mover](images/mover.png)
 
-## The Mover Capsule
+Box3D provides a toolkit for creating movers and not a full implementation. This is intentional
+because games often have unique needs for a mover, special movement modes, attachment rules, etc.
+There is not a one size fits all solution.
 
-The mover is represented by a `b3Capsule` in world space. A capsule is a good
-shape for movement because its round profile slides smoothly along edges and
-corners without snagging. Give the capsule a meaningful radius — a very thin
-capsule behaves poorly with the encroachment handling described below.
+Box3D supports two mover types: geometric and dynamic. Both are experimental because I haven't
+gotten much feedback on them.
 
-```c
-b3Capsule mover;
-mover.center1 = (b3Vec3){ 0.0f, 0.35f, 0.0f };  // bottom sphere center
-mover.center2 = (b3Vec3){ 0.0f, 1.45f, 0.0f };  // top sphere center
-mover.radius  = 0.35f;
-```
+## Geometric mover
 
-The mover has no explicit rotation handling. Slow rotation can be made to work
-by updating the capsule each frame, but rapid spinning is not supported.
+A `geometric` character mover is like a `kinematic` mover except the character mover is not a rigid
+body and does not exist in the simulation world. This is done to achieve features that would be
+difficult with a kinematic body.
 
-## Workflow
+This type of mover may not be suitable for your game. It is less physical than a rigid body, but it
+gives you more control over the movement. It is the type of mover you might find in a first-person
+shooter or a game with platforming elements.
 
-Each frame:
+The mover is assumed to be a capsule (`b3Capsule`). Using a capsule helps keep movement smooth. The
+capsule should have a significant radius. It does not have to be a vertical capsule, but that is
+likely to be the easiest setup. There is no explicit handling of rotation, though slow rotation can
+work with this system.
 
-1. Compute a desired translation from input and physics (gravity, velocity).
-2. Call `b3World_CastMover` to find how far the mover can actually travel.
-3. Move the capsule by the returned fraction of the desired translation.
-4. Call `b3World_CollideMover` to gather all contact planes at the new position.
-5. Filter and assemble the planes into a `b3CollisionPlane` array.
-6. Call `b3SolvePlanes` to compute a corrected position delta.
-7. Apply the delta and call `b3ClipVector` to remove velocity components that
-   push into surfaces.
+Let's review the features. First there are a couple of world query functions.
 
-## Swept Motion: b3World_CastMover
+### Cast mover
 
-```c
-float b3World_CastMover(
-    b3WorldId           worldId,
-    b3Pos               origin,   // world position the mover is relative to
-    const b3Capsule*    mover,
-    b3Vec3              translation,
-    b3QueryFilter       filter,
-    b3MoverFilterFcn*   fcn,      // optional, may be NULL
-    void*               context
-);
-```
+`b3World_CastMover()` is a custom shape cast that tries to avoid getting stuck when shapes start out
+touching. The feature is called _encroachment_. Since the capsule has a significant radius it can
+move closer to a surface it is touching without the inner line segment generating an overlap, which
+would cause the shape cast to fail. Due to the internal use of GJK, encroachment has little cost.
+The idea with encroachment is that the mover is trying to slide along a surface and we don't want to
+stop that even if there is some small movement into the surface.
 
-This casts the capsule through the world and returns the fraction `[0, 1]` of
-`translation` that can be traveled before hitting something. Multiply the
-translation by this fraction to get the safe displacement.
+`b3World_CastMover()` accepts an optional `b3MoverFilterFcn` callback so you can skip specific
+shapes (such as triggers or teammates).
 
-The cast handles *encroachment*: when the mover starts out touching a surface,
-the inner line segment of the capsule may move slightly into that surface without
-the full capsule generating an overlap. This lets the mover slide along walls
-and floors it is already resting against without stopping dead at the first
-frame.
+### Collide mover
 
-The optional `b3MoverFilterFcn` callback lets you exclude specific shapes from
-the cast (e.g., ignore triggers, teammates, or one-way platforms):
+`b3World_CollideMover()` complements the cast function. This function generates collision planes for
+touching and/or overlapped surfaces and delivers them in batches via `b3PlaneResultFcn`. The
+character mover is assumed to have a fixed rotation, so it doesn't need contact manifolds or contact
+points. It just needs collision planes. Each plane is returned with the shape the mover is touching.
+This allows for further special case filtering.
 
-```c
-typedef bool b3MoverFilterFcn(b3ShapeId shapeId, void* context);
-// Return true to accept the shape, false to skip it.
-```
+Both mover functions take a `b3Pos` origin and the mover capsule is relative to it. I recommend
+assigning the mover position to a point on the capsule axis, such as the bottom of the segment.
+Another option is to use your game entity position. This is usually on the ground below the capsule.
+The returned planes are relative to the mover position.
 
-`b3World_CastMover` is intended for movement, not for gathering contact
-information. Use `b3World_CollideMover` for that.
+For testing the mover against a single specific body (such as a moving platform or elevator), Box3D
+also provides `b3Body_CollideMover()` and `b3Body_TimeOfImpactMover()`.
 
-## Contact Planes: b3World_CollideMover
+### Solve planes
 
-```c
-void b3World_CollideMover(
-    b3WorldId           worldId,
-    b3Pos               origin,   // mover and returned planes are relative to this
-    const b3Capsule*    mover,
-    b3QueryFilter       filter,
-    b3PlaneResultFcn*   fcn,
-    void*               context
-);
-```
+Once you have collision planes from `b3World_CollideMover()`, you can process and filter them to
+generate an array of `b3CollisionPlane`. These collision planes can then be sent to
+`b3SolvePlanes()` to generate a position delta for the mover. The goal is to find the position
+closest to the target that satisfies the given set of planes. The plane solver uses an iterative
+algorithm to solve the constrained optimization problem. This is different than traditional
+character movers that use an iterative clip and slide scheme. The benefit of the optimizer is that
+it includes de-penetration and movement in one loop.
 
-This gathers all surfaces the mover is touching or overlapping and delivers them
-via the callback:
+These collision planes support *soft collision* using a `pushLimit`. This push limit is a distance
+value. A rigid surface will have a push limit of `FLT_MAX`. However, you may want some surfaces to
+have a limited effect on the character. For example, you may want the mover to push through other
+players or enemies yet still resolve the collision so they are not overlapped. Another example is a
+door or elevator that could otherwise push the mover through the floor.
 
-```c
-typedef bool b3PlaneResultFcn(
-    b3ShapeId           shapeId,
-    const b3PlaneResult* plane,
-    int                 planeCount,
-    void*               context
-);
-// Return true to continue gathering planes.
-```
+Finally after calling `b3SolvePlanes()` you can call `b3ClipVector()` to clip your velocity vector
+so the mover will not keep trying to push into a wall, which could lead to a huge velocity
+accumulation otherwise.
 
-`b3PlaneResult` carries the contact plane and a world-space contact point:
+### Geometric mover sample
 
-```c
-typedef struct b3PlaneResult {
-    b3Plane plane;   // normal + offset: separation = dot(normal, p) - offset
-    b3Vec3  point;
-} b3PlaneResult;
-```
+The **Character : Geometric Mover** sample shows all these functions being used together, including
+acceleration and friction, jumping, and a pogo stick.
 
-The mover is treated as having fixed rotation, so only planes are needed — no
-full contact manifolds.
+## Dynamic mover
 
-### Per-Body Query: b3Body_CollideMover
+The dynamic mover uses a regular rigid body and moves it around using specialized joint constraints.
 
-When you need to test the mover against a single specific body (useful for
-moving platforms or elevators):
+By using a rigid body, collisions with other dynamic bodies in the world become more natural and
+interactive than the geometric mover.
+
+The dynamic mover can use any shape you like, but I recommend sticking with a capsule. However, feel
+free to experiment and let me know the results you get.
+
+Since it is a regular rigid body, it automatically gets contact handling and continuous collision
+detection. So there is no need for functions to cast or collide like the geometric mover. On the
+other hand it is important to have some fine control over the rigid body so it is responsive to
+player input. For this I have developed two new joint types that work together: a mover joint and a
+pogo joint.
+
+@anchor mover-joint
+
+### Mover joint
+
+The mover joint is connected between some static ground body and the mover. It is similar to the
+motor joint except it only accepts velocity commands. The joint drives the linear velocity of the
+mover relative to the ground body toward a target velocity in the x-z plane of frame B, leaving the
+y-axis free for gravity and the pogo joint. It does not affect rotation.
+
+The planar force is clamped to a circle of radius `maxForce`.
 
 ```c
-int b3Body_CollideMover(
-    b3BodyId            bodyId,
-    b3BodyPlaneResult*  bodyPlanes,
-    int                 planeCapacity,
-    b3Pos               origin,
-    const b3Capsule*    mover,
-    b3QueryFilter       filter,
-    b3WorldTransform    bodyTransform
-);
+b3MoverJointDef jointDef = b3DefaultMoverJointDef();
+jointDef.base.bodyIdA = myGroundId;
+jointDef.base.bodyIdB = myMoverId;
+jointDef.base.collideConnected = true;
+jointDef.maxForce = 2000.0f;
+
+b3JointId myMoverJointId = b3CreateMoverJoint(myWorldId, &jointDef);
 ```
 
-Returns the number of planes written into `bodyPlanes`. Each entry pairs the
-originating `b3ShapeId` with a `b3PlaneResult`.
+Set `collideConnected` so the mover still collides with the ground it is attached to.
 
-## Resolving Overlap: b3SolvePlanes
-
-Convert the raw `b3PlaneResult` values from `b3World_CollideMover` into
-`b3CollisionPlane` entries and call:
+Update the target velocity every time step from player input. You can also change the maximum force,
+such as using a smaller force for air control.
 
 ```c
-typedef struct b3CollisionPlane {
-    b3Plane plane;
-    float   pushLimit;    // FLT_MAX for rigid; smaller values allow soft penetration
-    float   push;         // output: how much the solver pushed along this plane
-    bool    clipVelocity; // set true to clip velocity against this plane
-} b3CollisionPlane;
-
-b3PlaneSolverResult b3SolvePlanes(
-    b3Vec3              targetDelta,
-    b3CollisionPlane*   planes,
-    int                 count
-);
+b3MoverJoint_SetLinearVelocity(myMoverJointId, desiredVelocity);
+b3MoverJoint_SetMaxVelocityForce(myMoverJointId, airForce);
 ```
 
-`b3SolvePlanes` finds the position delta closest to `targetDelta` that satisfies
-all planes. The result contains the corrected `delta` and an `iterationCount`.
+The target velocity is relative to body A. To have the mover ride a moving platform, recreate the
+joint with the platform as body A.
 
-`pushLimit` controls softness. `FLT_MAX` gives a rigid surface. A smaller value
-allows the mover to push through — useful for other players, enemies, or doors
-that should yield but not fully block.
+@anchor pogo-joint
 
-## Velocity Clipping: b3ClipVector
+### Pogo joint
 
-After resolving position, clip the mover's velocity so it does not keep
-accelerating into blocked directions:
+The pogo joint is a key element of the dynamic mover. It creates a damping spring between the
+capsule and the ground, smoothing traversal over bumps. This spring is designed to avoid feeding
+velocity into the rigid body capsule. Also, there are separate limits for compression and tension so
+it sticks the mover to the ground only when desired.
+
+Body A is the ground under the mover and body B is the mover. The spring length is measured along the
+y-axis of frame B and the spring force is applied along the ground normal. The compression force
+pushes the mover up from the ground. The tension force sticks the mover to the ground. Set the
+tension force to zero while jumping so the pogo doesn't pull the mover back down.
+
+<!-- todo_doc: Add a 3D pogo joint image/screenshot (Box2D uses images/pogo.png). -->
+
+The pogo is designed to be recreated every time step based on user ray casts. This allows custom
+filtering, multiple ray casts, etc. The performance impact of recreating the joint is minor since
+joints are pooled. Carry the impulse and speed from the old joint into the new one so the spring
+stays smooth.
 
 ```c
-b3Vec3 b3ClipVector(b3Vec3 vector, const b3CollisionPlane* planes, int count);
+float impulse = 0.0f;
+float speed = 0.0f;
+if (b3Joint_IsValid(myPogoId))
+{
+    impulse = b3PogoJoint_GetImpulse(myPogoId);
+    speed = b3PogoJoint_GetCurrentSpeed(myPogoId);
+    b3DestroyJoint(myPogoId, true);
+    myPogoId = b3_nullJointId;
+}
+
+// Ray cast down from the mover
+b3RayResult result = b3World_CastRayClosest(myWorldId, origin, translation, filter);
+if (result.hit)
+{
+    b3BodyId groundId = b3Shape_GetBody(result.shapeId);
+
+    b3PogoJointDef jointDef = b3DefaultPogoJointDef();
+    jointDef.base.bodyIdA = groundId;
+    jointDef.base.bodyIdB = myMoverId;
+    jointDef.base.localFrameA.p = b3Body_GetLocalPoint(groundId, result.point);
+    jointDef.base.localFrameB.p = myFootPoint;
+    jointDef.base.collideConnected = true;
+    jointDef.normal = result.normal;
+    jointDef.restLength = 0.9f;
+    jointDef.hertz = 5.0f;
+    jointDef.dampingRatio = 0.8f;
+    jointDef.maxCompressionForce = 100.0f * moverWeight;
+    jointDef.maxTensionForce = jumping ? 0.0f : 100.0f * moverWeight;
+    jointDef.impulse = impulse;
+    jointDef.velocity = speed;
+
+    myPogoId = b3CreatePogoJoint(myWorldId, &jointDef);
+}
 ```
 
-This removes the components of `vector` that push into any plane where
-`clipVelocity` is true. Without this, velocity accumulates every frame the
-mover is pressed against a surface.
+You can read the current pogo length with `b3PogoJoint_GetCurrentLength()`, for example to tell if
+the mover is on the ground.
 
-## Putting It Together
+### Dynamic mover sample
 
-```c
-// The mover capsule and the planes are relative to origin. Keep origin near the
-// character (its world position) so the query stays precise far from the world origin.
-b3Pos origin = b3Pos_zero;
+See the **Character : Dynamic Mover** sample for details.
 
-// 1. Desired translation from input + gravity integration
-b3Vec3 translation = b3MulSV(timeStep, velocity);
+## Choosing a mover
 
-// 2. Swept cast
-float fraction = b3World_CastMover(worldId, origin, &mover, translation, filter, NULL, NULL);
-b3Vec3 safeDelta = b3MulSV(fraction, translation);
+I recommend the geometric mover for networked games where rollback is needed. It is also appropriate
+for games where physics interaction is not desired.
 
-// 3. Move the capsule
-mover.center1 = b3Add(mover.center1, safeDelta);
-mover.center2 = b3Add(mover.center2, safeDelta);
-
-// 4. Gather contact planes
-#define MAX_PLANES 16
-b3CollisionPlane collisionPlanes[MAX_PLANES];
-int planeCount = 0;
-
-// (user callback stores planes into collisionPlanes / planeCount)
-b3World_CollideMover(worldId, origin, &mover, filter, MyPlaneCallback, &planeCtx);
-
-// 5. Solve planes
-b3PlaneSolverResult result = b3SolvePlanes(b3Vec3_zero, collisionPlanes, planeCount);
-
-// 6. Apply correction
-mover.center1 = b3Add(mover.center1, result.delta);
-mover.center2 = b3Add(mover.center2, result.delta);
-
-// 7. Clip velocity
-velocity = b3ClipVector(velocity, collisionPlanes, planeCount);
-```
-
-The `Mover` sample in the samples application shows a complete implementation
-including acceleration, friction, jumping, and a pogo stick.
+The dynamic mover is aimed at games that want high fidelity physics interactions. I recommend it for
+single player games because networking detailed physics interactions is challenging.
