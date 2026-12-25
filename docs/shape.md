@@ -25,8 +25,8 @@ creation function specific to each shape type:
 - `b3CreateHeightFieldShape()` (static bodies only)
 - `b3CreateBakedCompoundShape()` (static bodies only)
 
-See [Collision](@ref collision) for geometry creation details and [Compound Shapes](@ref compound)
-for baked static compounds.
+See [Simple Shapes](@ref simple-shapes) and [Complex Shapes](@ref complex-shapes) for geometry
+creation details.
 
 ```c
 b3ShapeDef shapeDef = b3DefaultShapeDef();

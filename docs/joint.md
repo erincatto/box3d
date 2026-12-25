@@ -172,7 +172,7 @@ place. Then you specify the two anchor points in local coordinates. The first an
 connected to body A, and the second anchor point is connected to body B. These points imply the
 length of the distance constraint.
 
-<!-- todo_doc: Add 3D distance joint diagram. -->
+![Distance Joint](images/distance_joint.svg)
 
 Here is an example of a distance joint definition. In this case I decided to allow the bodies to
 collide.
@@ -350,7 +350,7 @@ The parallel joint constrains the z-axis of frame B to remain parallel to the z-
 using a damped spring with a maximum torque limit. This is useful for keeping a body upright without
 constraining its translation or spin about the aligned axis.
 
-<!-- todo_doc: Add 3D parallel joint diagram. -->
+![Parallel Joint](images/parallel_joint.svg)
 
 ```c
 b3ParallelJointDef jointDef = b3DefaultParallelJointDef();
@@ -384,7 +384,7 @@ A prismatic joint (also called a *slider* joint) allows for relative translation
 the x-axis of local frame A. A prismatic joint prevents relative rotation. Therefore, a prismatic
 joint has a single degree of freedom.
 
-<!-- todo_doc: Add 3D prismatic joint diagram. -->
+![Prismatic Joint](images/prismatic_joint.svg)
 
 The prismatic joint definition is similar to the [revolute joint](@ref revolute-joint) description;
 just substitute translation for angle and force for torque. Using this analogy provides an example
@@ -432,7 +432,7 @@ A revolute joint (also called a *hinge* or *pin* joint) forces two bodies to sha
 point and allows relative rotation about a single axis — the z-axis of the local frames. The
 revolute joint has a single rotational degree of freedom, called the joint angle.
 
-<!-- todo_doc: Add 3D revolute joint diagram. -->
+![Revolute Joint](images/revolute_joint.svg)
 
 Like all joints, the anchor points and frame orientations are specified in local coordinates.
 However, you can use the body utility functions to simplify this.
@@ -538,7 +538,7 @@ A spherical joint (also called a *ball-in-socket* or *point-to-point* joint) fix
 to a point on body A and allows free rotation about all three axes. This gives 3 rotational degrees
 of freedom with no relative translation.
 
-<!-- todo_doc: Add 3D spherical joint diagram. -->
+![Spherical Joint](images/spherical_joint.svg)
 
 The cone limit restricts how far the z-axis of frame B can swing away from the z-axis of frame A.
 The twist limit restricts rotation about the z-axis of frame B.
@@ -584,7 +584,7 @@ the ground under the wheel, which may be static, kinematic, or dynamic. Body B i
 joint does no collision. The caller casts the wheel against the world each step and gives the joint
 the contact point and normal, much like the [pogo joint](@ref pogo-joint).
 
-<!-- todo_doc: Add 3D tire joint diagram. -->
+![Tire Joint](images/tire_joint.svg)
 
 - The origin of frame A is the contact point on the ground body. The contact normal is given in
   world space.
@@ -652,7 +652,7 @@ The weld joint attempts to constrain all relative motion between two bodies. Bot
 rotation can have spring-damper softness. See `b3WeldJointDef` and the **Joints : Weld** sample for
 details.
 
-<!-- todo_doc: Add 3D weld joint diagram. -->
+![Weld Joint](images/weld_joint.svg)
 
 It is tempting to use the weld joint to define breakable structures. However, the Box3D solver is
 approximate so the joints can be soft in some cases regardless of the joint settings. So chains of
@@ -670,7 +670,7 @@ and body B is the wheel. The wheel:
 - spins about the z-axis of frame B,
 - optionally steers about the suspension axis.
 
-<!-- todo_doc: Add 3D wheel joint diagram. -->
+![Wheel Joint](images/wheel_joint.svg)
 
 The translation has a spring and damper to simulate the vehicle suspension. The spin allows the
 wheel to rotate, with a rotational motor to drive the wheel and apply braking. Steering adds a

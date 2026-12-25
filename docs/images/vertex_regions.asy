@@ -3,19 +3,19 @@ settings.render = 0;
 settings.prc = false;
 
 import three;
+import svg_colors;
 
 real px = 0.75bp;
 
-pen ink = rgb("231f20");
+pen ink = Black;
 pen meshPen = ink + 0.6px;
-// Half opacity over white matches the opaque f2d4d0 of the other figures
-pen regionFill = rgb("e5a9a1") + opacity(0.5);
-pen regionShade = rgb("7a1f18");
-pen regionPen = rgb("a8322a") + 0.9px;
-pen rayPen = rgb("a8322a") + 0.6px;
-pen spokePen = rgb("1f5c99") + 1.0px;
-pen cliffFill = gray(0.88) + opacity(0.6);
-pen guidePen = gray(0.45) + 0.6px + linetype(new real[] {4, 3});
+pen regionFill = LightCoral + opacity(0.45);
+pen regionShade = Maroon;
+pen regionPen = FireBrick + 0.9px;
+pen rayPen = FireBrick + 0.6px;
+pen spokePen = RoyalBlue + 1.0px;
+pen cliffFill = Gainsboro + opacity(0.6);
+pen guidePen = DimGray + 0.6px + linetype(new real[] {4, 3});
 
 real panelSize = 170px;
 real capRadius = 0.55;
@@ -185,8 +185,8 @@ void DrawRegion(picture pic, triple v, triple[] rays, real radius)
 pen Shade(path3 face)
 {
   triple n = unit(cross(point(face, 1) - point(face, 0), point(face, 2) - point(face, 0)));
-  real k = 0.74 + 0.26 * abs(dot(n, lightDirection));
-  return rgb(k * 0.843, k * 0.890, k * 0.957);
+  real k = 0.78 + 0.22 * abs(dot(n, lightDirection));
+  return k * LightSteelBlue;
 }
 
 void DrawFan(picture pic, triple v, triple[] rim, bool closed)
@@ -304,7 +304,7 @@ string[] titles;
   directions.push((0, -1, 0));
   DrawRegion(pic, v, RegionRays(directions), capRadius);
   dot(pic, v, ink + 3px);
-  label(pic, "cliff", (0, -depth, -0.5), S, gray(0.35));
+  label(pic, "cliff", (0, -depth, -0.5), S, DimGray);
 
   panels.push(pic.fit());
   titles.push("open corner");

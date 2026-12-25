@@ -201,14 +201,14 @@ are supported on static bodies only. One-sided collision is what lets Box3D reje
 at shared internal edges: smooth collision needs to know which side to push a shape toward. Shapes
 coming from the back side pass through, and ray casts and shape casts from the back side miss.
 
-<!-- todo_doc: Add a 3D one-sided triangle mesh diagram if desired (Box2D uses images/one_sided_chain.svg). -->
+![One-Sided Triangle Mesh](images/one_sided_mesh.svg)
 
 For solid thin walls that must collide from both sides, use convex hulls (such as boxes) instead of
 single-layer triangles. For dynamic concave shapes, attach multiple convex shapes to one dynamic
 body. Note that [baked compound shapes](@ref compound) are also static-body only and immutable after
 creation.
 
-See also: [Collision](@ref collision), [Terrain and level geometry](@ref terrain).
+See also: [Complex Shapes](@ref complex-shapes), [Terrain and level geometry](@ref terrain).
 
 ## Minimum shape size {#minimum-shape-size}
 
@@ -223,7 +223,7 @@ A capsule whose centers are closer than `B3_LINEAR_SLOP` is automatically create
 In meters, keep moving shapes larger than a centimeter. If you changed the length units with
 `b3SetLengthUnitsPerMeter()`, these limits scale with them.
 
-See also: [Collision](@ref collision).
+See also: [Simple Shapes](@ref simple-shapes).
 
 ## Kinematic bodies don't collide with static bodies {#kinematic-static}
 

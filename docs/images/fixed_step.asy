@@ -1,14 +1,16 @@
 settings.outformat = "svg";
 
+import svg_colors;
+
 real px = 0.75bp;
 unitsize(80px);
 
-pen ink = rgb("231f20");
+pen ink = Black;
 pen linePen = ink + 0.8px;
-pen guidePen = gray(0.45) + 0.6px + linetype(new real[] {4, 3});
-pen fillA = rgb("d7e3f4");
-pen fillB = palegreen;
-pen remainderFill = gray(0.85);
+pen guidePen = DimGray + 0.6px + linetype(new real[] {4, 3});
+pen fillA = LightSteelBlue;
+pen fillB = PaleGreen;
+pen remainderFill = LightGray;
 
 // Frame end times in units of the fixed step
 real[] frameEnd = {0, 1.4, 2.3, 4.1, 5.3};

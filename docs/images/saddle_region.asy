@@ -3,17 +3,18 @@ settings.render = 0;
 settings.prc = false;
 
 import three;
+import svg_colors;
 
 real px = 0.75bp;
 
-pen ink = rgb("231f20");
+pen ink = Black;
 pen meshPen = ink + 0.6px;
-pen regionFill = rgb("f2d4d0");
-pen regionPen = rgb("a8322a") + 1.0px;
-pen ridgeColor = rgb("c26a17");
-pen gullyColor = rgb("1f5c99");
-pen sliceFill = gray(0.93) + opacity(0.75);
-pen guidePen = gray(0.55) + 0.5px + linetype(new real[] {4, 3});
+pen regionFill = MistyRose;
+pen regionPen = FireBrick + 1.0px;
+pen ridgeColor = Chocolate;
+pen gullyColor = RoyalBlue;
+pen sliceFill = WhiteSmoke + opacity(0.75);
+pen guidePen = Gray + 0.5px + linetype(new real[] {4, 3});
 pen hullPen = ink + 0.7px + linetype(new real[] {5, 3});
 
 real arrowSize = 5px;
@@ -112,8 +113,8 @@ pair[] SpokeLine(int i, real radius)
 pen Shade(path3 face)
 {
   triple n = unit(cross(point(face, 1) - point(face, 0), point(face, 2) - point(face, 0)));
-  real k = 0.74 + 0.26 * abs(dot(n, lightDirection));
-  return rgb(k * 0.843, k * 0.890, k * 0.957);
+  real k = 0.78 + 0.22 * abs(dot(n, lightDirection));
+  return k * LightSteelBlue;
 }
 
 triple Lift(pair p)
@@ -138,7 +139,7 @@ string[] titles;
     draw(pic, t, meshPen);
   }
 
-  triple offset[] = {(0.1, 0, 0.1), (0.3, 0, 0.3), (0, 0, 0), (-0.1, 0, 0), (0, 0, -0.3), (0, 0, 0)};
+  triple offset[] = {(0.1, 0, 0.1), (0.3, 0, 0.3), (0, 0, 0), (-0.1, 0, 0), (0.16, -0.06, -0.18), (0, 0, 0)};
   for (int i = 0; i < spokeCount; ++i)
   {
     draw(pic, hub -- spokes[i], SpokePen(i) + 1.4px);
@@ -154,7 +155,7 @@ string[] titles;
 
   path3 slice = shift((0, sliceHeight, 0)) * rotate(90, X) * scale3(sliceRadius) * unitcircle3;
   draw(pic, surface(slice), sliceFill, nolight);
-  draw(pic, slice, gray(0.6) + 0.5px);
+  draw(pic, slice, DarkGray + 0.5px);
 
   for (int i = 0; i < spokeCount; ++i)
   {
@@ -173,7 +174,7 @@ string[] titles;
     draw(pic, hub -- Lift(p), regionPen);
 
   dot(pic, hub, ink + 3px);
-  label(pic, "slice", Lift((0, -Tan(40))) + (0, 0.1, 0), N, gray(0.35));
+  label(pic, "slice", Lift((0, -Tan(40))) + (0, 0.1, 0), N, DimGray);
 
   panels.push(pic.fit());
   titles.push("Saddle Vertex Voronoi");
@@ -195,7 +196,7 @@ string[] titles;
   for (int i = 1; i < spokeCount; ++i)
     hull = hull -- View(hullPoints[i]);
   hull = hull -- cycle;
-  fill(pic, hull, gray(0.92));
+  fill(pic, hull, WhiteSmoke);
 
   // Excluded side of each line, a band inside the disk
   real band = 0.035;
@@ -226,13 +227,21 @@ string[] titles;
   // Tilt from up, drawn over the fills so they read through the region
   for (real tilt : new real[] {10, 20, 30, 40})
   {
-    draw(pic, scale(Tan(tilt)) * unitcircle, tilt == 40 ? gray(0.6) + 0.5px : guidePen);
-    label(pic, string(tilt) + "$^\circ$", Tan(tilt) * dir(90), N, gray(0.45) + fontsize(7pt));
+    draw(pic, scale(Tan(tilt)) * unitcircle, tilt == 40 ? DarkGray + 0.5px : guidePen);
+    if (tilt == 10)
+      label(pic, "10$^\circ$", Tan(tilt) * dir(90), S, DimGray + fontsize(7pt));
+    else if (tilt == 30)
+      label(pic, "30$^\circ$", Tan(tilt) * dir(80), S, DimGray + fontsize(7pt));
+    else
+      label(pic, string(tilt) + "$^\circ$", Tan(tilt) * dir(90), N, DimGray + fontsize(7pt));
   }
 
   for (pair n : faceNormals)
     dot(pic, View(n), ink + 3.5px);
-  label(pic, "face normals", View(faceNormals[1]), NE, ink + fontsize(8pt));
+  pair fnDot = View(faceNormals[1]);
+  pair fnLabel = (0.58, -0.78);
+  draw(pic, (fnDot + 0.03 * unit(fnLabel - fnDot)) -- (fnLabel + (-0.02, 0.03)), DimGray + 0.55px);
+  label(pic, "face normals", fnLabel, S, ink + fontsize(8pt));
 
   dot(pic, (0, 0), ink + 2.5px);
   label(pic, "up", (0, 0), SW, ink + fontsize(8pt));

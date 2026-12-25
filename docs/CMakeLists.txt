@@ -53,7 +53,7 @@ set(DOXYGEN_ENUM_VALUES_PER_LINE 0)
 # No Graphviz diagrams, the struct collaboration graphs only repeat the field types
 set(DOXYGEN_HAVE_DOT NO)
 
-# todo_doc: decide whether compound.md stays top-level here or moves under shape.md, and whether to add snapshot.md / release_notes once those ship
+# todo_doc: decide whether to add snapshot.md / release_notes once those ship
 doxygen_add_docs(doc
                 "${CMAKE_SOURCE_DIR}/include/box3d"
                 "overview.md"
@@ -61,7 +61,10 @@ doxygen_add_docs(doc
                 "samples.md"
                 "foundation.md"
                 "collision.md"
-                "compound.md"
+                "simple_shapes.md"
+                "complex_shapes.md"
+                "collision_queries.md"
+                "dynamic_tree.md"
                 "simulation.md"
                 "world.md"
                 "body.md"

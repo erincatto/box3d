@@ -23,151 +23,132 @@
 </defs>
 <g id='page1'>
 <g transform='translate(124.259 115.358)scale(.996264)'>
-<path d='M68.1045 19.5731H152.419V.301125H68.1045V19.5731Z' fill='#d7e3f4'/>
+<path d='M68.1045 19.5731H152.419V.301125H68.1045V19.5731Z' fill='#b0c4de'/>
 </g>
 <g transform='translate(124.259 115.358)scale(.996264)'>
-<path d='M68.1045 19.5731H152.419V.301125H68.1045V19.5731Z' fill='none' stroke='#231f20' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='10.0375' stroke-width='0.60225'/>
+<path d='M68.1045 19.5731H152.419V.301125H68.1045V19.5731Z' fill='none' stroke='#000000' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='10.0375' stroke-width='0.60225'/>
 </g>
-<g fill='#231f20'>
 <use x='214.765932' y='129.349352' xlink:href='#g1-102'/>
 <use x='218.342759' y='129.349352' xlink:href='#g1-114'/>
 <use x='222.895085' y='129.349352' xlink:href='#g1-97'/>
 <use x='228.748075' y='129.349352' xlink:href='#g1-109'/>
 <use x='238.503059' y='129.349352' xlink:href='#g1-101'/>
 <use x='247.607711' y='129.349352' xlink:href='#g1-49'/>
+<g transform='translate(124.259 115.358)scale(.996264)'>
+<path d='M68.1045 61.7306H128.329V42.4586H68.1045V61.7306Z' fill='#b0c4de'/>
 </g>
 <g transform='translate(124.259 115.358)scale(.996264)'>
-<path d='M68.1045 61.7306H128.329V42.4586H68.1045V61.7306Z' fill='#d7e3f4'/>
+<path d='M68.1045 61.7306H128.329V42.4586H68.1045V61.7306Z' fill='none' stroke='#000000' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='10.0375' stroke-width='0.60225'/>
 </g>
-<g transform='translate(124.259 115.358)scale(.996264)'>
-<path d='M68.1045 61.7306H128.329V42.4586H68.1045V61.7306Z' fill='none' stroke='#231f20' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='10.0375' stroke-width='0.60225'/>
-</g>
-<g fill='#231f20'>
 <use x='215.122247' y='171.282936' xlink:href='#g1-1'/>
 <use x='224.87723' y='171.282936' xlink:href='#g0-116'/>
+<g transform='translate(124.259 115.358)scale(.996264)'>
+<path d='M128.329 85.8206H152.419V66.5486H128.329V85.8206Z' fill='#d3d3d3'/>
 </g>
 <g transform='translate(124.259 115.358)scale(.996264)'>
-<path d='M128.329 85.8206H152.419V66.5486H128.329V85.8206Z' fill='#d9d9d9'/>
+<path d='M128.329 85.8206H152.419V66.5486H128.329V85.8206Z' fill='none' stroke='#000000' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='10.0375' stroke-width='0.60225'/>
 </g>
 <g transform='translate(124.259 115.358)scale(.996264)'>
-<path d='M128.329 85.8206H152.419V66.5486H128.329V85.8206Z' fill='none' stroke='#231f20' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='10.0375' stroke-width='0.60225'/>
+<path d='M152.419 19.5731V85.8206' fill='none' stroke='#696969' stroke-dasharray='1.84021,1.38016' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='10.0375' stroke-width='0.451687'/>
 </g>
 <g transform='translate(124.259 115.358)scale(.996264)'>
-<path d='M152.419 19.5731V85.8206' fill='none' stroke='#737373' stroke-dasharray='1.84021,1.38016' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='10.0375' stroke-width='0.451687'/>
+<path d='M152.419 19.5731H206.622V.301125H152.419V19.5731Z' fill='#98fb98'/>
 </g>
 <g transform='translate(124.259 115.358)scale(.996264)'>
-<path d='M152.419 19.5731H206.622V.301125H152.419V19.5731Z' fill='#c0ffc0'/>
+<path d='M152.419 19.5731H206.622V.301125H152.419V19.5731Z' fill='none' stroke='#000000' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='10.0375' stroke-width='0.60225'/>
 </g>
-<g transform='translate(124.259 115.358)scale(.996264)'>
-<path d='M152.419 19.5731H206.622V.301125H152.419V19.5731Z' fill='none' stroke='#231f20' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='10.0375' stroke-width='0.60225'/>
-</g>
-<g fill='#231f20'>
 <use x='283.765925' y='129.349352' xlink:href='#g1-102'/>
 <use x='287.342753' y='129.349352' xlink:href='#g1-114'/>
 <use x='291.895079' y='129.349352' xlink:href='#g1-97'/>
 <use x='297.748069' y='129.349352' xlink:href='#g1-109'/>
 <use x='307.503053' y='129.349352' xlink:href='#g1-101'/>
 <use x='316.607704' y='129.349352' xlink:href='#g1-50'/>
+<g transform='translate(124.259 115.358)scale(.996264)'>
+<path d='M128.329 61.7306H188.554V42.4586H128.329V61.7306Z' fill='#98fb98'/>
 </g>
 <g transform='translate(124.259 115.358)scale(.996264)'>
-<path d='M128.329 61.7306H188.554V42.4586H128.329V61.7306Z' fill='#c0ffc0'/>
+<path d='M128.329 61.7306H188.554V42.4586H128.329V61.7306Z' fill='none' stroke='#000000' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='10.0375' stroke-width='0.60225'/>
 </g>
-<g transform='translate(124.259 115.358)scale(.996264)'>
-<path d='M128.329 61.7306H188.554V42.4586H128.329V61.7306Z' fill='none' stroke='#231f20' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='10.0375' stroke-width='0.60225'/>
-</g>
-<g fill='#231f20'>
 <use x='275.122253' y='171.282936' xlink:href='#g1-1'/>
 <use x='284.877236' y='171.282936' xlink:href='#g0-116'/>
+<g transform='translate(124.259 115.358)scale(.996264)'>
+<path d='M188.554 85.8206H206.622V66.5486H188.554V85.8206Z' fill='#d3d3d3'/>
 </g>
 <g transform='translate(124.259 115.358)scale(.996264)'>
-<path d='M188.554 85.8206H206.622V66.5486H188.554V85.8206Z' fill='#d9d9d9'/>
+<path d='M188.554 85.8206H206.622V66.5486H188.554V85.8206Z' fill='none' stroke='#000000' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='10.0375' stroke-width='0.60225'/>
 </g>
 <g transform='translate(124.259 115.358)scale(.996264)'>
-<path d='M188.554 85.8206H206.622V66.5486H188.554V85.8206Z' fill='none' stroke='#231f20' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='10.0375' stroke-width='0.60225'/>
+<path d='M206.622 19.5731V85.8206' fill='none' stroke='#696969' stroke-dasharray='1.84021,1.38016' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='10.0375' stroke-width='0.451687'/>
 </g>
 <g transform='translate(124.259 115.358)scale(.996264)'>
-<path d='M206.622 19.5731V85.8206' fill='none' stroke='#737373' stroke-dasharray='1.84021,1.38016' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='10.0375' stroke-width='0.451687'/>
+<path d='M206.622 19.5731H315.027V.301125H206.622V19.5731Z' fill='#b0c4de'/>
 </g>
 <g transform='translate(124.259 115.358)scale(.996264)'>
-<path d='M206.622 19.5731H315.027V.301125H206.622V19.5731Z' fill='#d7e3f4'/>
+<path d='M206.622 19.5731H315.027V.301125H206.622V19.5731Z' fill='none' stroke='#000000' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='10.0375' stroke-width='0.60225'/>
 </g>
-<g transform='translate(124.259 115.358)scale(.996264)'>
-<path d='M206.622 19.5731H315.027V.301125H206.622V19.5731Z' fill='none' stroke='#231f20' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='10.0375' stroke-width='0.60225'/>
-</g>
-<g fill='#231f20'>
 <use x='364.765932' y='129.349352' xlink:href='#g1-102'/>
 <use x='368.342759' y='129.349352' xlink:href='#g1-114'/>
 <use x='372.895085' y='129.349352' xlink:href='#g1-97'/>
 <use x='378.748075' y='129.349352' xlink:href='#g1-109'/>
 <use x='388.503059' y='129.349352' xlink:href='#g1-101'/>
 <use x='397.607711' y='129.349352' xlink:href='#g1-51'/>
+<g transform='translate(124.259 115.358)scale(.996264)'>
+<path d='M188.554 61.7306H248.779V42.4586H188.554V61.7306Z' fill='#b0c4de'/>
 </g>
 <g transform='translate(124.259 115.358)scale(.996264)'>
-<path d='M188.554 61.7306H248.779V42.4586H188.554V61.7306Z' fill='#d7e3f4'/>
+<path d='M188.554 61.7306H248.779V42.4586H188.554V61.7306Z' fill='none' stroke='#000000' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='10.0375' stroke-width='0.60225'/>
 </g>
-<g transform='translate(124.259 115.358)scale(.996264)'>
-<path d='M188.554 61.7306H248.779V42.4586H188.554V61.7306Z' fill='none' stroke='#231f20' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='10.0375' stroke-width='0.60225'/>
-</g>
-<g fill='#231f20'>
 <use x='335.122244' y='171.282936' xlink:href='#g1-1'/>
 <use x='344.877227' y='171.282936' xlink:href='#g0-116'/>
+<g transform='translate(124.259 115.358)scale(.996264)'>
+<path d='M248.779 61.7306H309.004V42.4586H248.779V61.7306Z' fill='#b0c4de'/>
 </g>
 <g transform='translate(124.259 115.358)scale(.996264)'>
-<path d='M248.779 61.7306H309.004V42.4586H248.779V61.7306Z' fill='#d7e3f4'/>
+<path d='M248.779 61.7306H309.004V42.4586H248.779V61.7306Z' fill='none' stroke='#000000' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='10.0375' stroke-width='0.60225'/>
 </g>
-<g transform='translate(124.259 115.358)scale(.996264)'>
-<path d='M248.779 61.7306H309.004V42.4586H248.779V61.7306Z' fill='none' stroke='#231f20' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='10.0375' stroke-width='0.60225'/>
-</g>
-<g fill='#231f20'>
 <use x='395.12225' y='171.282936' xlink:href='#g1-1'/>
 <use x='404.877233' y='171.282936' xlink:href='#g0-116'/>
+<g transform='translate(124.259 115.358)scale(.996264)'>
+<path d='M309.004 85.8206H315.027V66.5486H309.004V85.8206Z' fill='#d3d3d3'/>
 </g>
 <g transform='translate(124.259 115.358)scale(.996264)'>
-<path d='M309.004 85.8206H315.027V66.5486H309.004V85.8206Z' fill='#d9d9d9'/>
+<path d='M309.004 85.8206H315.027V66.5486H309.004V85.8206Z' fill='none' stroke='#000000' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='10.0375' stroke-width='0.60225'/>
 </g>
 <g transform='translate(124.259 115.358)scale(.996264)'>
-<path d='M309.004 85.8206H315.027V66.5486H309.004V85.8206Z' fill='none' stroke='#231f20' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='10.0375' stroke-width='0.60225'/>
+<path d='M315.027 19.5731V85.8206' fill='none' stroke='#696969' stroke-dasharray='1.84021,1.38016' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='10.0375' stroke-width='0.451687'/>
 </g>
 <g transform='translate(124.259 115.358)scale(.996264)'>
-<path d='M315.027 19.5731V85.8206' fill='none' stroke='#737373' stroke-dasharray='1.84021,1.38016' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='10.0375' stroke-width='0.451687'/>
+<path d='M315.027 19.5731H387.297V.301125H315.027V19.5731Z' fill='#98fb98'/>
 </g>
 <g transform='translate(124.259 115.358)scale(.996264)'>
-<path d='M315.027 19.5731H387.297V.301125H315.027V19.5731Z' fill='#c0ffc0'/>
+<path d='M315.027 19.5731H387.297V.301125H315.027V19.5731Z' fill='none' stroke='#000000' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='10.0375' stroke-width='0.60225'/>
 </g>
-<g transform='translate(124.259 115.358)scale(.996264)'>
-<path d='M315.027 19.5731H387.297V.301125H315.027V19.5731Z' fill='none' stroke='#231f20' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='10.0375' stroke-width='0.60225'/>
-</g>
-<g fill='#231f20'>
 <use x='454.765926' y='129.349352' xlink:href='#g1-102'/>
 <use x='458.342753' y='129.349352' xlink:href='#g1-114'/>
 <use x='462.895079' y='129.349352' xlink:href='#g1-97'/>
 <use x='468.748069' y='129.349352' xlink:href='#g1-109'/>
 <use x='478.503053' y='129.349352' xlink:href='#g1-101'/>
 <use x='487.607705' y='129.349352' xlink:href='#g1-52'/>
+<g transform='translate(124.259 115.358)scale(.996264)'>
+<path d='M309.004 61.7306H369.229V42.4586H309.004V61.7306Z' fill='#98fb98'/>
 </g>
 <g transform='translate(124.259 115.358)scale(.996264)'>
-<path d='M309.004 61.7306H369.229V42.4586H309.004V61.7306Z' fill='#c0ffc0'/>
+<path d='M309.004 61.7306H369.229V42.4586H309.004V61.7306Z' fill='none' stroke='#000000' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='10.0375' stroke-width='0.60225'/>
 </g>
-<g transform='translate(124.259 115.358)scale(.996264)'>
-<path d='M309.004 61.7306H369.229V42.4586H309.004V61.7306Z' fill='none' stroke='#231f20' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='10.0375' stroke-width='0.60225'/>
-</g>
-<g fill='#231f20'>
 <use x='455.122241' y='171.282936' xlink:href='#g1-1'/>
 <use x='464.877224' y='171.282936' xlink:href='#g0-116'/>
+<g transform='translate(124.259 115.358)scale(.996264)'>
+<path d='M369.229 85.8206H387.297V66.5486H369.229V85.8206Z' fill='#d3d3d3'/>
 </g>
 <g transform='translate(124.259 115.358)scale(.996264)'>
-<path d='M369.229 85.8206H387.297V66.5486H369.229V85.8206Z' fill='#d9d9d9'/>
+<path d='M369.229 85.8206H387.297V66.5486H369.229V85.8206Z' fill='none' stroke='#000000' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='10.0375' stroke-width='0.60225'/>
 </g>
 <g transform='translate(124.259 115.358)scale(.996264)'>
-<path d='M369.229 85.8206H387.297V66.5486H369.229V85.8206Z' fill='none' stroke='#231f20' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='10.0375' stroke-width='0.60225'/>
+<path d='M387.297 19.5731V85.8206' fill='none' stroke='#696969' stroke-dasharray='1.84021,1.38016' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='10.0375' stroke-width='0.451687'/>
 </g>
 <g transform='translate(124.259 115.358)scale(.996264)'>
-<path d='M387.297 19.5731V85.8206' fill='none' stroke='#737373' stroke-dasharray='1.84021,1.38016' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='10.0375' stroke-width='0.451687'/>
+<path d='M68.1045 19.5731V85.8206' fill='none' stroke='#696969' stroke-dasharray='1.84021,1.38016' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='10.0375' stroke-width='0.451687'/>
 </g>
-<g transform='translate(124.259 115.358)scale(.996264)'>
-<path d='M68.1045 19.5731V85.8206' fill='none' stroke='#737373' stroke-dasharray='1.84021,1.38016' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='10.0375' stroke-width='0.451687'/>
-</g>
-<g fill='#231f20'>
 <use x='154.95873' y='129.349352' xlink:href='#g1-102'/>
 <use x='158.535558' y='129.349352' xlink:href='#g1-114'/>
 <use x='163.087883' y='129.349352' xlink:href='#g1-97'/>
@@ -190,6 +171,5 @@
 <use x='173.558233' y='195.349349' xlink:href='#g1-116'/>
 <use x='178.110558' y='195.349349' xlink:href='#g1-111'/>
 <use x='183.963549' y='195.349349' xlink:href='#g1-114'/>
-</g>
 </g>
 </svg>

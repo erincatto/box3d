@@ -36,7 +36,7 @@ deep:
 b3BoxHull box = b3MakeBoxHull(0.5f, 1.0f, 0.5f);
 ```
 
-<!-- todo_doc: Add a 3D half extents diagram (Box2D uses images/half_extents.svg). -->
+![Half Extents](images/half_extents.svg)
 
 If your meshes and debug drawing disagree, check for full extents passed as half extents.
 
@@ -232,7 +232,7 @@ internal edges and suppresses ghost collisions across smooth triangle seams. Use
 for characters and rolling objects, since sharp box corners can still catch on small surface steps.
 See the **Ghost : Scenarios** sample.
 
-<!-- todo_doc: Add 3D ghost collision / mesh winding diagrams if desired (Box2D uses images/ghost_collision.svg, chain_loop_outwards.svg, self_intersect.svg). -->
+![Ghost Collision](images/ghost_collision.svg)
 
 Triangle meshes and height fields are one-sided (counter-clockwise winding defines the front face)
 and static-only. Shapes approaching from the back side pass through. See

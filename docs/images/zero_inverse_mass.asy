@@ -1,15 +1,17 @@
 settings.outformat = "svg";
 settings.render = 0;
 
+import svg_colors;
+
 real px = 0.75bp;
 
-pen ink = rgb("231f20");
-pen bodyFill = rgb("d7e3f4");
-pen groundFill = gray(0.75);
+pen ink = Black;
+pen bodyFill = LightSteelBlue;
+pen groundFill = Silver;
 pen bodyPen = ink + 1.2px;
-pen goodPen = rgb("1f5c99") + 1.6px;
-pen badPen = rgb("a8322a") + 1.6px;
-pen guidePen = gray(0.5) + 0.9px + linetype(new real[] {4, 3});
+pen goodPen = RoyalBlue + 1.6px;
+pen badPen = FireBrick + 1.6px;
+pen guidePen = Gray + 0.9px + linetype(new real[] {4, 3});
 pen text = fontsize(12pt);
 
 unitsize(150px);
@@ -53,7 +55,7 @@ label("$\mathbf{d}$", 0.5 * (a + b) + (-0.02, 0.02), unit(rotate(90) * (a - b)),
 
 filldraw(box(a - (targetHalf, targetHalf), a + (targetHalf, targetHalf)), groundFill, ink + 0.9px);
 label("$\mathbf{p}_A$", a + (targetHalf, -targetHalf), SE, ink + text);
-filldraw(circle(b, pivotRadius), white, ink + 1.2px);
+filldraw(circle(b, pivotRadius), White, ink + 1.2px);
 label("$\mathbf{p}_B$", b + pivotRadius * dir(theta), dir(theta), ink + text);
 
 // The usual center of mass symbol, a circle with two filled quadrants
