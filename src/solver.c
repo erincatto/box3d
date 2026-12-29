@@ -1136,9 +1136,12 @@ static void b3ExecuteMainStage( b3SolverStage* stage, b3StepContext* context, ui
 
 	int workerIndex = context->orchestratorIndex;
 
-	if ( blockCount == 1 )
+	if ( blockCount == 1 || context->workerCount == 1 )
 	{
-		b3ExecuteBlock( stage, context, stage->blocks[0].block, workerIndex );
+		for ( int i = 0; i < blockCount; ++i )
+		{
+			b3ExecuteBlock( stage, context, stage->blocks[i].block, workerIndex );
+		}
 	}
 	else
 	{
@@ -1442,16 +1445,15 @@ static void b3BulletBodyTask( int startIndex, int endIndex, int workerIndex, voi
 // All solver workers synchronize at every stage, so a stage costs roughly blockCount / workers of solving
 // plus an overhead that grows with the number of workers. The sum is smallest near the square root of the
 // block count. Workers beyond that gain little or lose time, and burn CPU spinning.
-static int b3ComputeSolverWorkerCount( int bodyBlockCount, int graphBlockCount, int activeColorCount,
-									   int maxWorkerCount )
+static int b3ComputeSolverWorkerCount( int bodyBlockCount, int graphBlockCount, int parallelColorCount,
+									   int prepareBlockCount, int prepareStageCount, int subStepCount, int maxWorkerCount )
 {
-	// Average blocks per stage in a sub-step: two body stages, and each color for warm start, push, and solve.
 	int graphPassCount = 1 + ITERATIONS + RELAX_ITERATIONS;
-	int stageCount = 2 + graphPassCount * activeColorCount;
-	int blockCount = 2 * bodyBlockCount + graphPassCount * graphBlockCount;
+	int stageCount = subStepCount * ( 2 + graphPassCount * parallelColorCount ) + prepareStageCount;
+	int blockCount = subStepCount * ( 2 * bodyBlockCount + graphPassCount * graphBlockCount ) + prepareBlockCount;
 
 	int workerCount = 1;
-	while ( workerCount < maxWorkerCount && workerCount * workerCount * stageCount < blockCount )
+	while ( workerCount < maxWorkerCount && (int64_t)workerCount * ( workerCount + 1 ) * stageCount < blockCount )
 	{
 		workerCount += 1;
 	}
@@ -1497,28 +1499,14 @@ bool b3BeginSolve( b3World* world, b3StepContext* stepContext )
 		stepContext->staticSims = b3GetSolverSet( world, b3_staticSet )->bodySims.data;
 		stepContext->states = awakeSet->bodyStates.data;
 
-		// count contacts, joints, and colors
-		int activeColorCount = 0;
-		for ( int i = 0; i < B3_GRAPH_COLOR_COUNT - 1; ++i )
-		{
-			int perColorContactCount = colors[i].convexContacts.count + colors[i].contacts.count;
-			int perColorJointCount = colors[i].jointSims.count;
-			int occupancyCount = perColorContactCount + perColorJointCount;
-			activeColorCount += occupancyCount > 0 ? 1 : 0;
-		}
-
 		// prepare for move events
 		b3Array_Resize( world->bodyMoveEvents, awakeBodyCount );
 
 		int workerCount = world->workerCount;
-
-		// Target 4 blocks per worker to allow work stealing
-		const int maxBlockCount = 4 * workerCount;
+		int simdScale = world->simdWidth == 8 ? 2 : 1;
 
 		// Body blocks are for parallel iteration over bodies directly (integration, update transforms)
-		int minBodiesPerBlock = 32;
-		b3BlockDim bodyDim = b3ComputeBlockCount( awakeBodyCount, minBodiesPerBlock, maxBlockCount );
-
+		const int minBodiesPerBlock = 32;
 		const int minContactsPerBlock = 4;
 		const int minJointsPerBlock = 4;
 
@@ -1532,13 +1520,14 @@ bool b3BeginSolve( b3World* world, b3StepContext* stepContext )
 		b3BlockDim graphWideContactDims[B3_GRAPH_COLOR_COUNT];
 		b3BlockDim graphMeshContactDims[B3_GRAPH_COLOR_COUNT];
 		b3BlockDim graphJointDims[B3_GRAPH_COLOR_COUNT];
-		int graphBlockCount = 0;
 
 		// c is the active color index
 		int wideContactCount = 0;
 		int meshContactCount = 0;
 		int meshGroupCount = 0;
 		int jointCount = 0;
+		int parallelColorCount = 0;
+		int parallelGraphBlockCount = 0;
 		int c = 0;
 		for ( int i = 0; i < B3_GRAPH_COLOR_COUNT - 1; ++i )
 		{
@@ -1569,15 +1558,58 @@ bool b3BeginSolve( b3World* world, b3StepContext* stepContext )
 			colorJointCounts[c] = colorJointCount;
 			jointCount += colorJointCount;
 
-			// Solver block dimensions
-			graphWideContactDims[c] = b3ComputeBlockCount( colorWideConstraintCount, minContactsPerBlock, maxBlockCount );
-			graphMeshContactDims[c] = b3ComputeBlockCount( colorMeshGroupCount, minContactsPerBlock, maxBlockCount );
-			graphJointDims[c] = b3ComputeBlockCount( colorJointCount, minJointsPerBlock, maxBlockCount );
-			graphBlockCount += graphWideContactDims[c].count + graphMeshContactDims[c].count + graphJointDims[c].count;
+			int colorWideBlocks = ( colorWideConstraintCount + minContactsPerBlock - 1 ) / minContactsPerBlock;
+			int colorMeshBlocks = ( colorMeshGroupCount + minContactsPerBlock - 1 ) / minContactsPerBlock;
+			int colorJointBlocks = ( colorJointCount + minJointsPerBlock - 1 ) / minJointsPerBlock;
+			int colorWorkBlocks = ( ( colorWideConstraintCount + colorMeshGroupCount ) * simdScale + colorJointCount ) /
+								  minContactsPerBlock;
+			if ( colorWideBlocks + colorMeshBlocks + colorJointBlocks > 1 && colorWorkBlocks > 1 )
+			{
+				parallelColorCount += 1;
+				parallelGraphBlockCount += colorWorkBlocks;
+			}
 
 			c += 1;
 		}
-		activeColorCount = c;
+		int activeColorCount = c;
+
+		int prepareStageCount = 0;
+		int prepareBlockCount = 0;
+		if ( wideContactCount > minContactsPerBlock )
+		{
+			prepareStageCount += 2;
+			prepareBlockCount += 2 * ( wideContactCount * simdScale / minContactsPerBlock );
+		}
+		if ( meshGroupCount > minContactsPerBlock )
+		{
+			prepareStageCount += 2;
+			prepareBlockCount += 2 * ( meshGroupCount * simdScale / minContactsPerBlock );
+		}
+		if ( jointCount > minJointsPerBlock )
+		{
+			prepareStageCount += 1;
+			prepareBlockCount += jointCount / minJointsPerBlock;
+		}
+
+		int solverWorkerCount = b3ComputeSolverWorkerCount( awakeBodyCount / minBodiesPerBlock, parallelGraphBlockCount,
+															parallelColorCount, prepareBlockCount, prepareStageCount,
+															stepContext->subStepCount, workerCount );
+		B3_ASSERT( 0 < solverWorkerCount && solverWorkerCount <= B3_MAX_WORKERS );
+
+		// Target 4 blocks per worker to allow work stealing
+		const int maxBlockCount = 4 * solverWorkerCount;
+
+		b3BlockDim bodyDim = b3ComputeBlockCount( awakeBodyCount, minBodiesPerBlock, maxBlockCount );
+
+		int graphBlockCount = 0;
+		for ( int i = 0; i < activeColorCount; ++i )
+		{
+			// Solver block dimensions
+			graphWideContactDims[i] = b3ComputeBlockCount( colorWideContactCounts[i], minContactsPerBlock, maxBlockCount );
+			graphMeshContactDims[i] = b3ComputeBlockCount( colorMeshGroupCounts[i], minContactsPerBlock, maxBlockCount );
+			graphJointDims[i] = b3ComputeBlockCount( colorJointCounts[i], minJointsPerBlock, maxBlockCount );
+			graphBlockCount += graphWideContactDims[i].count + graphMeshContactDims[i].count + graphJointDims[i].count;
+		}
 
 		// Prepare and store run as one flat parallel-for over the entire wide constraint range,
 		// partitioned into uniformly sized blocks. Color info is consulted inside the task via
@@ -1855,12 +1887,6 @@ bool b3BeginSolve( b3World* world, b3StepContext* stepContext )
 		stage = b3InitStage( stage, b3_stageStoreImpulses, meshBlocks, meshPrepareDim.count, UINT8_MAX );
 
 		B3_ASSERT( (int)( stage - stages ) == stageCount );
-
-		// Use the minimum block sizes here because the block counts above are limited by the world worker count.
-		int constraintCount = jointCount + wideContactCount + meshGroupCount;
-		int solverWorkerCount = b3ComputeSolverWorkerCount(
-			awakeBodyCount / minBodiesPerBlock, constraintCount / minContactsPerBlock, activeColorCount, workerCount );
-		B3_ASSERT( 0 < solverWorkerCount && solverWorkerCount <= B3_MAX_WORKERS );
 
 		stepContext->graph = graph;
 		stepContext->activeColorCount = activeColorCount;
