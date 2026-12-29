@@ -1438,6 +1438,27 @@ static void b3BulletBodyTask( int startIndex, int endIndex, int workerIndex, voi
 	b3TracyCZoneEnd( bullet_body_task );
 }
 
+
+// All solver workers synchronize at every stage, so a stage costs roughly blockCount / workers of solving
+// plus an overhead that grows with the number of workers. The sum is smallest near the square root of the
+// block count. Workers beyond that gain little or lose time, and burn CPU spinning.
+static int b3ComputeSolverWorkerCount( int bodyBlockCount, int graphBlockCount, int activeColorCount,
+									   int maxWorkerCount )
+{
+	// Average blocks per stage in a sub-step: two body stages, and each color for warm start, push, and solve.
+	int graphPassCount = 1 + ITERATIONS + RELAX_ITERATIONS;
+	int stageCount = 2 + graphPassCount * activeColorCount;
+	int blockCount = 2 * bodyBlockCount + graphPassCount * graphBlockCount;
+
+	int workerCount = 1;
+	while ( workerCount < maxWorkerCount && workerCount * workerCount * stageCount < blockCount )
+	{
+		workerCount += 1;
+	}
+
+	return workerCount;
+}
+
 // Solve with graph coloring
 bool b3BeginSolve( b3World* world, b3StepContext* stepContext )
 {
@@ -1835,11 +1856,15 @@ bool b3BeginSolve( b3World* world, b3StepContext* stepContext )
 
 		B3_ASSERT( (int)( stage - stages ) == stageCount );
 
-		B3_ASSERT( workerCount <= B3_MAX_WORKERS );
+		// Use the minimum block sizes here because the block counts above are limited by the world worker count.
+		int constraintCount = jointCount + wideContactCount + meshGroupCount;
+		int solverWorkerCount = b3ComputeSolverWorkerCount(
+			awakeBodyCount / minBodiesPerBlock, constraintCount / minContactsPerBlock, activeColorCount, workerCount );
+		B3_ASSERT( 0 < solverWorkerCount && solverWorkerCount <= B3_MAX_WORKERS );
 
 		stepContext->graph = graph;
 		stepContext->activeColorCount = activeColorCount;
-		stepContext->workerCount = workerCount;
+		stepContext->workerCount = solverWorkerCount;
 		stepContext->stageCount = stageCount;
 		stepContext->stages = stages;
 		stepContext->bodyBlocks = bodyBlocks;
@@ -1882,7 +1907,7 @@ bool b3BeginSolve( b3World* world, b3StepContext* stepContext )
 			b3AddTask( stepContext, b3_taskIslandSplit, &b3SplitIslandTask, world );
 		}
 
-		for ( int i = 0; i < workerCount; ++i )
+		for ( int i = 0; i < solverWorkerCount; ++i )
 		{
 			b3WorkerContext* workerContext = stepContext->workerContexts + i;
 			workerContext->context = stepContext;

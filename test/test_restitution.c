@@ -682,7 +682,12 @@ static uint64_t RunWorkerScene( int workerCount )
 
 	for ( int i = 0; i < 20; ++i )
 	{
-		MakeBall( worldId, -10.0f + 1.05f * i, 3.0f + 0.13f * i, 0.0f, 0.6f );
+		for ( int j = 0; j < 20; ++j )
+		{
+			b3Pos position = { -10.0f + 1.05f * i, 3.0f + 0.13f * i, -10.0f + 1.05f * j };
+			b3BodyId ballId = MakeBall( worldId, (float)position.x, (float)position.y, 0.0f, 0.6f );
+			b3Body_SetTransform( ballId, (b3WorldTransform){ .p = position, .q = b3Quat_identity } );
+		}
 	}
 
 	for ( int i = 0; i < 200; ++i )

@@ -629,7 +629,8 @@ static int SplitBatchTest( void )
 		stepCount += 1;
 	}
 
-	ENSURE( host.maxBatchSize == worldDef.workerCount + 2 );
+	int solverTaskCount = 1;
+	ENSURE( host.maxBatchSize == solverTaskCount + 2 );
 	ENSURE( b3Body_IsAwake( bodyA ) == false );
 	ENSURE( b3Body_IsAwake( ballId ) );
 
