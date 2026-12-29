@@ -36,7 +36,7 @@ static b3MassData SphereBodyMass( const b3Vec3* centers, int count, float radius
 		b3CreateSphereShape( bodyId, &shapeDef, &sphere );
 	}
 
-	b3Body_ApplyMassFromShapes( bodyId );
+	b3Body_UpdateMassFromShapes( bodyId );
 	b3MassData massData = b3Body_GetMassData( bodyId );
 
 	b3DestroyWorld( worldId );
@@ -151,7 +151,7 @@ static int DeferredMassExtents( void )
 	ENSURE( applySim->minExtent == B3_HUGE );
 
 	// ApplyMassFromShapes computes extents and clears the flag.
-	b3Body_ApplyMassFromShapes( applyId );
+	b3Body_UpdateMassFromShapes( applyId );
 	ENSURE( ( applyBody->flags & b3_dirtyMass ) == 0 );
 	ENSURE( applySim->minExtent < B3_HUGE );
 
@@ -293,7 +293,7 @@ static int SetMassDataFixedRotation( void )
 
 	b3BodyDef bodyDef = b3DefaultBodyDef();
 	bodyDef.type = b3_dynamicBody;
-	bodyDef.fixedRotation = true;
+	bodyDef.isRotationFixed = true;
 	b3BodyId bodyId = b3CreateBody( worldId, &bodyDef );
 
 	b3MassData massData = { 5.0f, { 0.0f, 0.0f, 0.0f }, kDiagInertia };
@@ -320,8 +320,8 @@ static int SetMassDataFixedRotation( void )
 	// The tensor is anisotropic but the body cannot rotate
 	ENSURE( HasGyroscopicTorque( bodyId ) == false );
 
-	b3Body_SetFixedRotation( bodyId, false );
-	ENSURE( b3Body_IsFixedRotation( bodyId ) == false );
+	b3Body_SetRotationFixed( bodyId, false );
+	ENSURE( b3Body_IsRotationFixed( bodyId ) == false );
 
 	ENSURE_SMALL( b3Body_GetMass( bodyId ) - 5.0f, 1e-6f );
 
@@ -337,8 +337,8 @@ static int SetMassDataFixedRotation( void )
 
 	ENSURE( HasGyroscopicTorque( bodyId ) );
 
-	b3Body_SetFixedRotation( bodyId, true );
-	ENSURE( b3Body_IsFixedRotation( bodyId ) );
+	b3Body_SetRotationFixed( bodyId, true );
+	ENSURE( b3Body_IsRotationFixed( bodyId ) );
 
 	invWorld = b3Body_GetWorldInverseRotationalInertia( bodyId );
 	ENSURE_SMALL( invWorld.cx.x, 1e-6f );
@@ -363,7 +363,7 @@ static int FixedRotationRejectsSpin( void )
 
 	b3BodyDef bodyDef = b3DefaultBodyDef();
 	bodyDef.type = b3_dynamicBody;
-	bodyDef.fixedRotation = true;
+	bodyDef.isRotationFixed = true;
 	bodyDef.angularVelocity = (b3Vec3){ 0.0f, 5.0f, 0.0f };
 	b3BodyId dynamicId = b3CreateBody( worldId, &bodyDef );
 	b3CreateHullShape( dynamicId, &shapeDef, &box.base );
@@ -520,7 +520,7 @@ static int ShapeExtents( void )
 	ENSURE_SMALL( maxExtent.z - 0.5f, 1e-5f );
 	ENSURE_SMALL( b3Body_GetMinExtent( cubeId ) - 0.2f, 1e-5f );
 
-	b3Vec3 originExtent = b3Body_GetMaxExtentOrigin( cubeId );
+	b3Vec3 originExtent = b3Body_GetMaxExtentFromOrigin( cubeId );
 	ENSURE_SMALL( originExtent.x - 1.2f, 1e-5f );
 	ENSURE_SMALL( originExtent.y - 0.5f, 1e-5f );
 	ENSURE_SMALL( originExtent.z - 0.5f, 1e-5f );
@@ -573,7 +573,7 @@ static int CompoundInertiaConsistency( void )
 	b3BoxHull boxB = b3MakeOffsetBoxHull( 0.3f, 0.6f, 0.2f, (b3Vec3){ -0.8f, -0.4f, 0.3f } );
 	b3CreateHullShape( bodyId, &shapeDef, &boxA.base );
 	b3CreateHullShape( bodyId, &shapeDef, &boxB.base );
-	b3Body_ApplyMassFromShapes( bodyId );
+	b3Body_UpdateMassFromShapes( bodyId );
 
 	b3Matrix3 local = b3Body_GetLocalRotationalInertia( bodyId );
 	ENSURE( b3AbsFloat( local.cy.x ) > 0.1f );
@@ -594,7 +594,7 @@ static int CompoundInertiaConsistency( void )
 	ENSURE_SMALL( product.cz.y, 1.0e-4f );
 
 	b3Quat q2 = b3MakeQuatFromAxisAngle( b3Normalize( (b3Vec3){ -1.0f, 0.2f, 0.4f } ), -2.1f );
-	b3Body_SetTransform( bodyId, b3Body_GetPosition( bodyId ), q2 );
+	b3Body_SetTransform( bodyId, (b3WorldTransform){ b3Body_GetPosition( bodyId ), q2 } );
 	r = b3MakeMatrixFromQuat( q2 );
 	world = b3MulMM( b3MulMM( r, local ), b3Transpose( r ) );
 	invWorld = b3Body_GetWorldInverseRotationalInertia( bodyId );
@@ -667,7 +667,7 @@ static int IsotropicInertiaTolerance( void )
 		w = b3Body_GetAngularVelocity( plankId );
 		ENSURE( b3Length( b3Sub( w, w0 ) ) > 0.01f );
 
-		b3Body_SetFixedRotation( plankId, true );
+		b3Body_SetRotationFixed( plankId, true );
 		ENSURE( HasGyroscopicTorque( plankId ) == false );
 
 		// Gyroscopic torque stays off until a mass update proves the body anisotropic
@@ -685,7 +685,7 @@ static int IsotropicInertiaTolerance( void )
 		b3CreateHullShape( deferredId, &shapeDef, &plank.base );
 		ENSURE( HasGyroscopicTorque( deferredId ) == false );
 
-		b3Body_ApplyMassFromShapes( deferredId );
+		b3Body_UpdateMassFromShapes( deferredId );
 		ENSURE( HasGyroscopicTorque( deferredId ) );
 
 		b3DestroyWorld( worldId );
@@ -746,9 +746,9 @@ static int StaleMoveIndexSleep( void )
 	b3World_Step( worldId, 1.0f / 60.0f, 4 );
 
 	// Disable/enable leaves an index that now belongs to another body
-	b3Body_Disable( bodyIds[0] );
+	b3Body_SetEnabled( bodyIds[0], false );
 	b3World_Step( worldId, 1.0f / 60.0f, 4 );
-	b3Body_Enable( bodyIds[0] );
+	b3Body_SetEnabled( bodyIds[0], true );
 	b3Body_SetAwake( bodyIds[0], false );
 	ENSURE( b3Body_IsAwake( bodyIds[0] ) == false );
 
@@ -760,9 +760,9 @@ static int StaleMoveIndexSleep( void )
 	}
 
 	// Disable/enable leaves an index past the end of the events
-	b3Body_Disable( bodyIds[15] );
+	b3Body_SetEnabled( bodyIds[15], false );
 	b3World_Step( worldId, 1.0f / 60.0f, 4 );
-	b3Body_Enable( bodyIds[15] );
+	b3Body_SetEnabled( bodyIds[15], true );
 	b3Body_SetAwake( bodyIds[15], false );
 	ENSURE( b3Body_IsAwake( bodyIds[15] ) == false );
 

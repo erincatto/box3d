@@ -108,6 +108,24 @@ float b3RevoluteJoint_GetAngle( b3JointId jointId )
 	return b3GetTwistAngle( relQ );
 }
 
+float b3RevoluteJoint_GetVelocity( b3JointId jointId )
+{
+	b3World* world = b3GetWorld( jointId.world0 );
+	b3JointSim* base = b3GetJointSimCheckType( jointId, b3_revoluteJoint );
+
+	b3Body* bodyA = b3Array_Get( world->bodies, base->bodyIdA );
+	b3Body* bodyB = b3Array_Get( world->bodies, base->bodyIdB );
+	b3BodySim* bodySimA = b3GetBodySim( world, bodyA );
+	b3BodyState* stateA = b3GetBodyState( world, bodyA );
+	b3BodyState* stateB = b3GetBodyState( world, bodyB );
+
+	b3Vec3 axisA = b3RotateVector( bodySimA->transform.q, b3RotateVector( base->localFrameA.q, b3Vec3_axisZ ) );
+	b3Vec3 wA = stateA ? stateA->angularVelocity : b3Vec3_zero;
+	b3Vec3 wB = stateB ? stateB->angularVelocity : b3Vec3_zero;
+
+	return b3Dot( b3Sub( wB, wA ), axisA );
+}
+
 void b3RevoluteJoint_EnableSpring( b3JointId jointId, bool enableSpring )
 {
 	b3World* world = b3GetWorld( jointId.world0 );
@@ -208,17 +226,17 @@ bool b3RevoluteJoint_IsMotorEnabled( b3JointId jointId )
 	return base->revoluteJoint.enableMotor;
 }
 
-void b3RevoluteJoint_SetMotorSpeed( b3JointId jointId, float motorSpeed )
+void b3RevoluteJoint_SetMotorVelocity( b3JointId jointId, float motorVelocity )
 {
-	B3_CHECK_INPUT( b3IsValidFloat( motorSpeed ) );
+	B3_CHECK_INPUT( b3IsValidFloat( motorVelocity ) );
 
 	b3World* world = b3GetWorld( jointId.world0 );
-	B3_REC( world, RevoluteJointSetMotorSpeed, jointId, motorSpeed );
+	B3_REC( world, RevoluteJointSetMotorVelocity, jointId, motorVelocity );
 	b3JointSim* base = b3GetJointSimCheckType( jointId, b3_revoluteJoint );
-	base->revoluteJoint.motorSpeed = motorSpeed;
+	base->revoluteJoint.motorSpeed = motorVelocity;
 }
 
-float b3RevoluteJoint_GetMotorSpeed( b3JointId jointId )
+float b3RevoluteJoint_GetMotorVelocity( b3JointId jointId )
 {
 	b3JointSim* base = b3GetJointSimCheckType( jointId, b3_revoluteJoint );
 	return base->revoluteJoint.motorSpeed;
@@ -643,13 +661,13 @@ void b3DrawRevoluteJoint( b3DebugDraw* draw, b3JointSim* base, b3WorldTransform 
 	b3WorldTransform frameA = b3MulWorldTransforms( transformA, base->localFrameA );
 
 	float length1 = 0.1f * scale;
-	draw->DrawSegmentFcn( frameA.p,
+	draw->drawSegmentFcn( frameA.p,
 						  b3OffsetPos( frameA.p, b3MulSV( length1, b3RotateVector( frameA.q, b3Vec3_axisX ) ) ),
 						  b3_colorRed, draw->context );
-	draw->DrawSegmentFcn( frameA.p,
+	draw->drawSegmentFcn( frameA.p,
 						  b3OffsetPos( frameA.p, b3MulSV( length1, b3RotateVector( frameA.q, b3Vec3_axisY ) ) ),
 						  b3_colorGreen, draw->context );
-	draw->DrawSegmentFcn( frameA.p,
+	draw->drawSegmentFcn( frameA.p,
 						  b3OffsetPos( frameA.p, b3MulSV( length1, b3RotateVector( frameA.q, b3Vec3_axisZ ) ) ),
 						  b3_colorBlue, draw->context );
 
@@ -688,19 +706,19 @@ void b3DrawRevoluteJoint( b3DebugDraw* draw, b3JointSim* base, b3WorldTransform 
 
 			if ( index == 0 )
 			{
-				draw->DrawSegmentFcn( frameA.p, b3TransformWorldPoint( frameA, vertex1 ), b3_colorCyan, draw->context );
+				draw->drawSegmentFcn( frameA.p, b3TransformWorldPoint( frameA, vertex1 ), b3_colorCyan, draw->context );
 			}
 
 			if ( index == kSliceCount - 1 )
 			{
-				draw->DrawSegmentFcn( b3TransformWorldPoint( frameA, vertex2 ), frameA.p, b3_colorCyan, draw->context );
+				draw->drawSegmentFcn( b3TransformWorldPoint( frameA, vertex2 ), frameA.p, b3_colorCyan, draw->context );
 			}
-			draw->DrawSegmentFcn( b3TransformWorldPoint( frameA, vertex1 ), b3TransformWorldPoint( frameA, vertex2 ),
+			draw->drawSegmentFcn( b3TransformWorldPoint( frameA, vertex1 ), b3TransformWorldPoint( frameA, vertex2 ),
 								  b3_colorCyan, draw->context );
 		}
 
 		float twistAngle = b3GetTwistAngle( relQ );
 		b3Vec3 p2 = { wedgeRadius * b3Cos( twistAngle ), wedgeRadius * b3Sin( twistAngle ), 0.0f };
-		draw->DrawSegmentFcn( frameA.p, b3TransformWorldPoint( frameA, p2 ), b3_colorYellow, draw->context );
+		draw->drawSegmentFcn( frameA.p, b3TransformWorldPoint( frameA, p2 ), b3_colorYellow, draw->context );
 	}
 }

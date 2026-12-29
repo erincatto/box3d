@@ -12,8 +12,8 @@ asserts are disabled, bad input may be rejected and a message may be logged.
 Box3D will also assert if an internal bug is detected. For this reason, it is advisable to build
 Box3D from source. The Box3D library compiles quickly.
 
-<!-- todo_doc: verify if b3SetAssertFcn will be renamed to b3SetAssertCallback to match Box2D -->
-You may wish to capture assertions in your application. In this case you can use `b3SetAssertFcn()`.
+<!-- todo_doc: verify if b3SetAssertCallback will be renamed to b3SetAssertCallback to match Box2D -->
+You may wish to capture assertions in your application. In this case you can use `b3SetAssertCallback()`.
 This allows you to override the debugger break and/or perform your own error handling.
 
 ## Allocation
@@ -35,8 +35,8 @@ allocated using `b3GetByteCount()`.
 
 ## Logging
 
-<!-- todo_doc: verify if b3SetLogFcn will be renamed to b3SetLogCallback to match Box2D -->
-You can get logging from Box3D using `b3SetLogFcn()`. Logging in Box3D is basic. It is just a
+<!-- todo_doc: verify if b3SetLogCallback will be renamed to b3SetLogCallback to match Box2D -->
+You can get logging from Box3D using `b3SetLogCallback()`. Logging in Box3D is basic. It is just a
 substitute for `printf`. Logging is mainly used to report invalid input data.
 
 ## Version
@@ -112,7 +112,7 @@ b3Quat qi = b3Conjugate(q);
 
 // Extract axis-angle
 float angle;
-b3Vec3 outAxis = b3GetAxisAngle(&angle, q);
+b3Vec3 outAxis = b3GetAxisAngle(q, &angle);
 
 // Convert to rotation matrix
 b3Matrix3 m = b3MakeMatrixFromQuat(q);
@@ -138,14 +138,14 @@ b3Transform inv = b3InvertTransform(t);
 ### b3Matrix3
 
 3x3 matrix stored as three column vectors `cx`, `cy`, `cz`. Primarily used for inertia tensors and
-rotation matrices. Useful operations include `b3MulMV`, `b3MulMM`, `b3Transpose`, `b3InvertMatrix`,
+rotation matrices. Useful operations include `b3MulMV`, `b3MulMM`, `b3Transpose`, `b3InvertMatrix3`,
 and `b3MakeMatrixFromQuat`.
 
 ### b3AABB
 
 Axis-aligned bounding box with `lowerBound` and `upperBound` as `b3Vec3`. Helpers include
-`b3AABB_Overlaps`, `b3AABB_Contains`, `b3AABB_ContainsPoint`, `b3AABB_Union`, `b3AABB_Center`,
-`b3AABB_Extents`, `b3AABB_Inflate`, and `b3AABB_Transform`.
+`b3AABB_Overlaps`, `b3AABB_Contains`, `b3AABB_ContainsPoint`, `b3AABB_Union`, `b3AABB_GetCenter`,
+`b3AABB_GetExtents`, `b3AABB_Inflate`, and `b3AABB_Transform`.
 
 ## Multithreading {#multi}
 
@@ -157,7 +157,7 @@ Box3D has a built-in task scheduler that creates threads. You can optionally con
 scheduler if you want more control.
 
 Multithreading is established for each Box3D world you create and must be configured in the world
-definition. See `b3TaskCallback()`, `b3EnqueueTaskCallback()`, and `b3FinishTaskCallback()` for more
+definition. See `b3TaskFcn()`, `b3EnqueueTaskFcn()`, and `b3FinishTaskFcn()` for more
 details. Also see `b3WorldDef::workerCount`, `b3WorldDef::enqueueTask`, and
 `b3WorldDef::finishTask`.
 
@@ -190,11 +190,11 @@ b3WorldDef def = b3DefaultWorldDef();
 def.workerCount = 5;
 
 // MyEnqueueTask is a function you implement that has the signature of
-// b3EnqueueTaskCallback.
+// b3EnqueueTaskFcn.
 def.enqueueTask = MyEnqueueTask;
 
 // MyFinishTask is a function you implement that has the signature of
-// b3FinishTaskCallback.
+// b3FinishTaskFcn.
 def.finishTask = MyFinishTask;
 
 // myTaskContext is a void pointer to your data that you get access to in the

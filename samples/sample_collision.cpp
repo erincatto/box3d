@@ -437,37 +437,37 @@ public:
 			switch ( shapeType )
 			{
 				case b3_sphereShape:
-					shapeDef.baseMaterial.userMaterialId = 11;
+					shapeDef.baseMaterial.userMaterial = 11;
 					b3CreateSphereShape( bodyId, &shapeDef, &m_sphere );
 					break;
 
 				case b3_capsuleShape:
-					shapeDef.baseMaterial.userMaterialId = 22;
+					shapeDef.baseMaterial.userMaterial = 22;
 					b3CreateCapsuleShape( bodyId, &shapeDef, &m_capsule );
 					break;
 
 				case b3_hullShape:
-					shapeDef.baseMaterial.userMaterialId = 33;
+					shapeDef.baseMaterial.userMaterial = 33;
 					b3CreateHullShape( bodyId, &shapeDef, &m_box.base );
 					break;
 
 				case b3_meshShape:
-					shapeDef.baseMaterial.userMaterialId = 44;
+					shapeDef.baseMaterial.userMaterial = 44;
 					b3CreateMeshShape( bodyId, &shapeDef, m_mesh, { 4.0f, 3.0f, -2.0f } );
 					break;
 
 				case b3_heightShape:
 				{
-					shapeDef.baseMaterial.userMaterialId = 55;
+					shapeDef.baseMaterial.userMaterial = 55;
 					b3SurfaceMaterial materials[3] = {
 						{
-							.userMaterialId = 111,
+							.userMaterial = 111,
 						},
 						{
-							.userMaterialId = 222,
+							.userMaterial = 222,
 						},
 						{
-							.userMaterialId = 333,
+							.userMaterial = 333,
 						},
 					};
 					shapeDef.materials = materials;
@@ -705,7 +705,7 @@ public:
 		{
 			if ( ( i & m_ignoreBase ) == m_ignoreBase && B3_IS_NULL( m_bodies[i] ) == false )
 			{
-				b3AABB bounds = b3Body_ComputeAABB( m_bodies[i] );
+				b3AABB bounds = b3Body_ComputeBounds( m_bodies[i] );
 				DrawBounds( bounds, 0.0f, MakeColor( b3_colorYellow ) );
 			}
 		}
@@ -853,7 +853,7 @@ public:
 
 			if ( context.count > 0 )
 			{
-				b3WorldTransform transform = b3MakeWorldTransform( { context.fractions[0] * rayTranslation, b3Quat_identity } );
+				b3WorldTransform transform = b3ToWorldTransform( { context.fractions[0] * rayTranslation, b3Quat_identity } );
 				DrawSolidSphere( transform, sphere, MakeColor( b3_colorYellow ) );
 
 				b3Pos point = context.points[0];
@@ -862,7 +862,7 @@ public:
 			}
 			else
 			{
-				b3WorldTransform transform = b3MakeWorldTransform( { rayTranslation, b3Quat_identity } );
+				b3WorldTransform transform = b3ToWorldTransform( { rayTranslation, b3Quat_identity } );
 				DrawSolidSphere( transform, sphere, MakeColor( b3_colorGray ) );
 			}
 		}
@@ -967,7 +967,7 @@ public:
 				float fraction = context.fractions[0];
 
 				// final position with overlap resolution
-				DrawSolidSphere( b3MakeWorldTransform( { fraction * translation, b3Quat_identity } ), sphere,
+				DrawSolidSphere( b3ToWorldTransform( { fraction * translation, b3Quat_identity } ), sphere,
 								 MakeColor( b3_colorRed ) );
 
 				DrawPoint( point, 2.0f, MakeColor( b3_colorRed ) );
@@ -975,7 +975,7 @@ public:
 			}
 			else
 			{
-				DrawSolidSphere( b3MakeWorldTransform( { translation, b3Quat_identity } ), sphere, MakeColor( b3_colorGray ) );
+				DrawSolidSphere( b3ToWorldTransform( { translation, b3Quat_identity } ), sphere, MakeColor( b3_colorGray ) );
 			}
 		}
 	}
@@ -1005,7 +1005,7 @@ public:
 				b3Vec3 normal = context.normals[0];
 				float fraction = context.fractions[0];
 
-				DrawSolidCapsule( b3MakeWorldTransform( { fraction * translation, b3Quat_identity } ), capsule,
+				DrawSolidCapsule( b3ToWorldTransform( { fraction * translation, b3Quat_identity } ), capsule,
 								  MakeColor( b3_colorRed ) );
 
 				DrawPoint( point, 2.0f, MakeColor( b3_colorRed ) );
@@ -1013,7 +1013,7 @@ public:
 			}
 			else
 			{
-				DrawSolidCapsule( b3MakeWorldTransform( { translation, b3Quat_identity } ), capsule, MakeColor( b3_colorGray ) );
+				DrawSolidCapsule( b3ToWorldTransform( { translation, b3Quat_identity } ), capsule, MakeColor( b3_colorGray ) );
 			}
 		}
 	}
@@ -1051,7 +1051,7 @@ public:
 				float fraction = context.fractions[0];
 
 				// final position with overlap resolution
-				DrawHull( b3MakeWorldTransform( { fraction * translation, b3Quat_identity } ), &box.base,
+				DrawHull( b3ToWorldTransform( { fraction * translation, b3Quat_identity } ), &box.base,
 						  MakeColor( b3_colorRed ) );
 
 				DrawPoint( point, 2.0f, MakeColor( b3_colorRed ) );
@@ -1059,7 +1059,7 @@ public:
 			}
 			else
 			{
-				DrawHull( b3MakeWorldTransform( { translation, b3Quat_identity } ), &box.base, MakeColor( b3_colorGray ) );
+				DrawHull( b3ToWorldTransform( { translation, b3Quat_identity } ), &box.base, MakeColor( b3_colorGray ) );
 			}
 		}
 	}
@@ -1656,7 +1656,7 @@ public:
 		b3World_CastShape( m_worldId, b3Pos_zero, &proxy, translation, b3DefaultQueryFilter(), RayCastClosestCallback, &context );
 
 		float fraction = context.count > 0 ? context.fractions[0] : 1.0f;
-		b3WorldTransform shapeEnd = b3MakeWorldTransform( { fraction * translation, b3Quat_identity } );
+		b3WorldTransform shapeEnd = b3ToWorldTransform( { fraction * translation, b3Quat_identity } );
 		DrawSolidCapsule( shapeEnd, capsule, MakeColor( context.count > 0 ? b3_colorRed : b3_colorGreen ) );
 
 		if ( context.count > 0 )
@@ -1756,23 +1756,23 @@ public:
 		input.maxFraction = 0.970617533;
 		input.canEncroach = false;
 
-		b3CastOutput output = b3ShapeCast( &input );
+		b3CastOutput output = b3CastShape( &input );
 
 		DrawTriangle( b3WorldTransform_identity, m_triangle[0], m_triangle[1], m_triangle[2], MakeColor( b3_colorCyan ) );
 		// DrawHull( m_scene, m_transform, m_box, b3_colorGreen, false );
-		DrawSolidCapsule( b3MakeWorldTransform( m_transform ), m_capsule, MakeColor( b3_colorGreen ) );
+		DrawSolidCapsule( b3ToWorldTransform( m_transform ), m_capsule, MakeColor( b3_colorGreen ) );
 
 		if ( output.hit )
 		{
 			// final position with overlap resolution
 			b3Vec3 shapeEnd = m_transform.p + output.fraction * m_translation;
 			// DrawHull( m_scene, { shapeEnd, m_transform.q }, m_box, b3_colorRed, false );
-			DrawSolidCapsule( b3MakeWorldTransform( { shapeEnd, m_transform.q } ), m_capsule, MakeColor( b3_colorRed ) );
+			DrawSolidCapsule( b3ToWorldTransform( { shapeEnd, m_transform.q } ), m_capsule, MakeColor( b3_colorRed ) );
 		}
 
 		b3Vec3 shapeEnd = m_transform.p + m_translation;
 		// DrawHull( m_scene, { shapeEnd, m_transform.q }, m_box, b3_colorGray, false );
-		DrawSolidCapsule( b3MakeWorldTransform( { shapeEnd, m_transform.q } ), m_capsule, MakeColor( b3_colorGray ) );
+		DrawSolidCapsule( b3ToWorldTransform( { shapeEnd, m_transform.q } ), m_capsule, MakeColor( b3_colorGray ) );
 	}
 
 	static Sample* Create( SampleContext* context )
@@ -1846,14 +1846,14 @@ public:
 		input.maxFraction = 1.0f;
 		input.canEncroach = m_canEncroach;
 
-		b3CastOutput output = b3ShapeCast( &input );
+		b3CastOutput output = b3CastShape( &input );
 
 		DrawHull( b3WorldTransform_identity, &m_ground.base, MakeColor( b3_colorSteelBlue ) );
-		DrawHull( b3MakeWorldTransform( transform ), &m_box.base, MakeColor( b3_colorGreen ) );
+		DrawHull( b3ToWorldTransform( transform ), &m_box.base, MakeColor( b3_colorGreen ) );
 
 		float fraction = output.hit ? output.fraction : 1.0f;
 		b3Transform end = { transform.p + fraction * translation, transform.q };
-		DrawHull( b3MakeWorldTransform( end ), &m_box.base, MakeColor( output.hit ? b3_colorRed : b3_colorGray ) );
+		DrawHull( b3ToWorldTransform( end ), &m_box.base, MakeColor( output.hit ? b3_colorRed : b3_colorGray ) );
 		DrawLine( b3ToPos( transform.p ), b3ToPos( transform.p + translation ), MakeColor( b3_colorWhite ) );
 
 		if ( output.hit )
@@ -1864,7 +1864,7 @@ public:
 		}
 
 		DrawTextLine( "hit = %s, fraction = %.3f, iterations = %d", output.hit ? "true" : "false", output.fraction,
-					  output.iterations );
+					  output.iterationCount );
 		DrawTextLine( "Encroach applies to gaps up to %.2f mm", 1250.0f * B3_LINEAR_SLOP );
 	}
 
@@ -2034,7 +2034,7 @@ public:
 		input.useRadii = false;
 
 		b3SimplexCache cache = {};
-		b3DistanceOutput output = b3ShapeDistance( &input, &cache, m_simplexes, 32 );
+		b3DistanceOutput output = b3ComputeShapeDistance( &input, &cache, m_simplexes, 32 );
 		m_simplexCount = output.simplexCount;
 
 		// DrawFace( m_scene, m_triangle[0], m_triangle[1], m_triangle[2], b3_colorCyan );
@@ -2451,7 +2451,7 @@ public:
 			m_cache.count = 0;
 		}
 
-		b3DistanceOutput output = b3ShapeDistance( &input, &m_cache, m_simplexes, m_simplexCapacity );
+		b3DistanceOutput output = b3ComputeShapeDistance( &input, &m_cache, m_simplexes, m_simplexCapacity );
 
 		if ( output.distance > 0.0f )
 		{
@@ -2528,7 +2528,7 @@ public:
 
 		DrawTextLine( "mouse button 1: drag" );
 		DrawTextLine( "mouse button 1 + shift: rotate" );
-		DrawTextLine( "distance = %.4f, iterations = %d", output.distance, output.iterations );
+		DrawTextLine( "distance = %.4f, iterations = %d", output.distance, output.iterationCount );
 
 		if ( m_cache.count == 1 )
 		{
@@ -2737,7 +2737,7 @@ public:
 		input.sweepB = m_sweepB;
 		input.maxFraction = 1.0f;
 
-		b3TOIOutput output = b3TimeOfImpact( &input );
+		b3TOIOutput output = b3ComputeTimeOfImpact( &input );
 
 		DrawShape( m_typeA, b3WorldTransform_identity, b3_colorCyan );
 
@@ -2747,16 +2747,16 @@ public:
 		// qr = inv(q1) * q2
 		b3Quat qr = b3InvMulQuat( transform1.q, transform2.q );
 		float angle;
-		(void)b3GetAxisAngle( &angle, qr );
+		(void)b3GetAxisAngle( qr, &angle );
 		DrawTextLine( "angle = %g", 180.0f * angle / B3_PI );
 
-		DrawShape( m_typeB, b3MakeWorldTransform( transform1 ), b3_colorLightGreen );
-		DrawShape( m_typeB, b3MakeWorldTransform( transform2 ), b3_colorLightCoral );
+		DrawShape( m_typeB, b3ToWorldTransform( transform1 ), b3_colorLightGreen );
+		DrawShape( m_typeB, b3ToWorldTransform( transform2 ), b3_colorLightCoral );
 
 		if ( output.fraction < 1.0f )
 		{
 			b3Transform transformHit = b3GetSweepTransform( &m_sweepB, output.fraction );
-			DrawShape( m_typeB, b3MakeWorldTransform( transformHit ), b3_colorLightCyan );
+			DrawShape( m_typeB, b3ToWorldTransform( transformHit ), b3_colorLightCyan );
 		}
 
 		if ( output.state == b3_toiStateHit || output.state == b3_toiStateFailed )

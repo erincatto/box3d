@@ -538,7 +538,7 @@ void Human_AlignSpring( Human* human, b3WorldId worldId, b3BodyId groundId, floa
 	jointDef.base.localFrameA.q = q;
 	jointDef.base.localFrameB.q = b3InvMulQuat( qb, q );
 	jointDef.base.drawScale = 2.0f;
-	jointDef.base.collideConnected = true;
+	jointDef.base.enableCollision = true;
 	jointDef.hertz = hertz;
 	jointDef.dampingRatio = dampingRatio;
 

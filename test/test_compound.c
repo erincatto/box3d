@@ -19,7 +19,7 @@ static b3SurfaceMaterial MakeMaterial( float friction, uint64_t userId )
 {
 	b3SurfaceMaterial m = b3DefaultSurfaceMaterial();
 	m.friction = friction;
-	m.userMaterialId = userId;
+	m.userMaterial = userId;
 	return m;
 }
 
@@ -181,7 +181,7 @@ static int CompoundMaterialDistinct( void )
 	{
 		b3CompoundCapsule cc = b3GetCompoundCapsule( c, i );
 		ENSURE( cc.materialIndex < 3 );
-		ENSURE( mats[cc.materialIndex].userMaterialId == (uint64_t)( i + 1 ) );
+		ENSURE( mats[cc.materialIndex].userMaterial == (uint64_t)( i + 1 ) );
 	}
 
 	b3DestroyCompound( c );
@@ -466,7 +466,7 @@ static int CompoundAABBContainsChildren( void )
 	b3CompoundDef def = { .spheres = spheres, .sphereCount = 2 };
 	b3CompoundData* c = b3CreateCompound( &def );
 
-	b3AABB local = b3ComputeCompoundAABB( c, b3Transform_identity );
+	b3AABB local = b3ComputeCompoundBounds( c, b3Transform_identity );
 	ENSURE( local.lowerBound.x <= -4.0f + 1e-5f );
 	ENSURE( local.upperBound.x >= 4.5f - 1e-5f );
 	ENSURE( local.lowerBound.y <= -1.0f + 1e-5f );
@@ -474,7 +474,7 @@ static int CompoundAABBContainsChildren( void )
 
 	// Translation commutes through the bounding-box transform.
 	b3Transform xf = { .p = { 10, 20, 30 }, .q = b3Quat_identity };
-	b3AABB world = b3ComputeCompoundAABB( c, xf );
+	b3AABB world = b3ComputeCompoundBounds( c, xf );
 	ENSURE_SMALL( world.lowerBound.x - ( local.lowerBound.x + 10.0f ), 1e-4f );
 	ENSURE_SMALL( world.upperBound.y - ( local.upperBound.y + 20.0f ), 1e-4f );
 	ENSURE_SMALL( world.lowerBound.z - ( local.lowerBound.z + 30.0f ), 1e-4f );
@@ -492,7 +492,7 @@ static int CompoundRayCastMiss( void )
 
 	// Ray well above the sphere on a parallel path.
 	b3RayCastInput input = { .origin = { -5, 5, 0 }, .translation = { 10, 0, 0 }, .maxFraction = 1.0f };
-	b3CastOutput out = b3RayCastCompound( c, &input );
+	b3CastOutput out = b3CastRayCompound( c, &input );
 	ENSURE( out.hit == false );
 
 	b3DestroyCompound( c );
@@ -513,7 +513,7 @@ static int CompoundRayCastClosest( void )
 	b3CompoundData* c = b3CreateCompound( &def );
 
 	b3RayCastInput input = { .origin = { 0, 0, 0 }, .translation = { 20, 0, 0 }, .maxFraction = 1.0f };
-	b3CastOutput out = b3RayCastCompound( c, &input );
+	b3CastOutput out = b3CastRayCompound( c, &input );
 	ENSURE( out.hit == true );
 
 	// Front face of the nearer sphere is at x=4 -> fraction 4/20 = 0.2.
@@ -522,7 +522,7 @@ static int CompoundRayCastClosest( void )
 	ENSURE( out.childIndex == 0 );
 
 	const b3SurfaceMaterial* mats = b3GetCompoundMaterials( c );
-	ENSURE( mats[out.materialIndex].userMaterialId == 100 );
+	ENSURE( mats[out.materialIndex].userMaterial == 100 );
 
 	b3DestroyCompound( c );
 	return 0;
@@ -546,7 +546,7 @@ static int CompoundRayCastHullNormalRotation( void )
 	b3CompoundData* c = b3CreateCompound( &def );
 
 	b3RayCastInput input = { .origin = { 0, 0, 0 }, .translation = { 20, 0, 0 }, .maxFraction = 1.0f };
-	b3CastOutput out = b3RayCastCompound( c, &input );
+	b3CastOutput out = b3CastRayCompound( c, &input );
 	ENSURE( out.hit == true );
 	// Box has |hx|=1; with the rotation a face still intersects the +X ray at x=4.
 	ENSURE_SMALL( out.fraction - 0.2f, 1e-4f );
@@ -575,7 +575,7 @@ static int CompoundShapeCastClosest( void )
 		.maxFraction = 1.0f,
 		.canEncroach = false,
 	};
-	b3CastOutput out = b3ShapeCastCompound( c, &input );
+	b3CastOutput out = b3CastShapeCompound( c, &input );
 	ENSURE( out.hit == true );
 	// Closest contact: caster radius 0.25 + sphere radius 1.0 -> first contact at x ~= 3.75.
 	ENSURE_SMALL( out.fraction - 3.75f / 20.0f, 1e-3f );
@@ -599,11 +599,11 @@ static int CompoundShapeCastMiss( void )
 		.maxFraction = 1.0f,
 		.canEncroach = false,
 	};
-	ENSURE( b3ShapeCastCompound( c, &input ).hit == false );
+	ENSURE( b3CastShapeCompound( c, &input ).hit == false );
 
 	// An empty proxy has nothing to sweep
 	input.proxy.count = 0;
-	ENSURE( b3ShapeCastCompound( c, &input ).hit == false );
+	ENSURE( b3CastShapeCompound( c, &input ).hit == false );
 
 	b3DestroyCompound( c );
 	return 0;
@@ -631,7 +631,7 @@ static int CompoundShapeCastHullNormalRotation( void )
 		.maxFraction = 1.0f,
 		.canEncroach = false,
 	};
-	b3CastOutput out = b3ShapeCastCompound( c, &input );
+	b3CastOutput out = b3CastShapeCompound( c, &input );
 	ENSURE( out.hit == true );
 
 	// Near face at x=4, caster radius 0.25 so contact at x=3.75
@@ -693,14 +693,14 @@ static int CompoundMeshMaterialRemap( void )
 
 	// Straight down onto the material 0 triangle
 	b3RayCastInput rayA = { .origin = { -2, 5, 0 }, .translation = { 0, -10, 0 }, .maxFraction = 1.0f };
-	b3CastOutput outA = b3RayCastCompound( c, &rayA );
+	b3CastOutput outA = b3CastRayCompound( c, &rayA );
 	ENSURE( outA.hit == true );
-	ENSURE( table[outA.materialIndex].userMaterialId == 100 );
+	ENSURE( table[outA.materialIndex].userMaterial == 100 );
 
 	b3RayCastInput rayB = { .origin = { 2, 5, 0 }, .translation = { 0, -10, 0 }, .maxFraction = 1.0f };
-	b3CastOutput outB = b3RayCastCompound( c, &rayB );
+	b3CastOutput outB = b3CastRayCompound( c, &rayB );
 	ENSURE( outB.hit == true );
-	ENSURE( table[outB.materialIndex].userMaterialId == 200 );
+	ENSURE( table[outB.materialIndex].userMaterial == 200 );
 
 	// The shape cast path does the same remap
 	b3Vec3 point = { 2, 5, 0 };
@@ -710,9 +710,9 @@ static int CompoundMeshMaterialRemap( void )
 		.maxFraction = 1.0f,
 		.canEncroach = false,
 	};
-	b3CastOutput outCast = b3ShapeCastCompound( c, &castInput );
+	b3CastOutput outCast = b3CastShapeCompound( c, &castInput );
 	ENSURE( outCast.hit == true );
-	ENSURE( table[outCast.materialIndex].userMaterialId == 200 );
+	ENSURE( table[outCast.materialIndex].userMaterial == 200 );
 
 	b3DestroyCompound( c );
 	b3DestroyMesh( md );
@@ -789,25 +789,25 @@ static int CompoundMeshManyMaterials( void )
 	b3ChildShape capChild = b3GetCompoundChild( c, 0 );
 	ENSURE( capChild.type == b3_capsuleShape );
 	ENSURE( capChild.materialCount == 1 );
-	ENSURE( table[capChild.materialIndices[0]].userMaterialId == 1000 );
+	ENSURE( table[capChild.materialIndices[0]].userMaterial == 1000 );
 
 	b3ChildShape meshChild = b3GetCompoundChild( c, 1 );
 	ENSURE( meshChild.type == b3_meshShape );
 	ENSURE( meshChild.materialCount == 6 );
 	for ( int k = 0; k < 6; ++k )
 	{
-		ENSURE( table[meshChild.materialIndices[k]].userMaterialId == (uint64_t)( k + 1 ) );
+		ENSURE( table[meshChild.materialIndices[k]].userMaterial == (uint64_t)( k + 1 ) );
 	}
 
 	// Sixth triangle, material index 5
 	const uint8_t* triangleMaterials = b3GetMeshMaterialIndices( md );
 	b3RayCastInput ray = { .origin = { 15.0f, 5.0f, 0.0f }, .translation = { 0.0f, -10.0f, 0.0f }, .maxFraction = 1.0f };
-	b3CastOutput out = b3RayCastCompound( c, &ray );
+	b3CastOutput out = b3CastRayCompound( c, &ray );
 	ENSURE( out.hit == true );
 	ENSURE( out.childIndex == 1 );
 	int rawIndex = triangleMaterials[out.triangleIndex];
 	ENSURE( rawIndex >= 4 );
-	ENSURE( table[out.materialIndex].userMaterialId == (uint64_t)( rawIndex + 1 ) );
+	ENSURE( table[out.materialIndex].userMaterial == (uint64_t)( rawIndex + 1 ) );
 
 	b3DestroyCompound( c );
 	b3DestroyMesh( md );
@@ -1183,7 +1183,7 @@ static int CompoundMoverRotatedChild( void )
 
 	ENSURE( planes[0].childIndex == 0 );
 	const b3SurfaceMaterial* table = b3GetCompoundMaterials( c );
-	ENSURE( table[planes[0].materialIndex].userMaterialId == 77 );
+	ENSURE( table[planes[0].materialIndex].userMaterial == 77 );
 
 	b3DestroyCompound( c );
 	return 0;
@@ -1224,9 +1224,9 @@ static int CompoundSerializeRoundtrip( void )
 	b3CompoundData* a = BuildSerializableCompound( md );
 
 	// Snapshot a few queries on the original.
-	b3AABB aabbA = b3ComputeCompoundAABB( a, b3Transform_identity );
+	b3AABB aabbA = b3ComputeCompoundBounds( a, b3Transform_identity );
 	b3RayCastInput rayInput = { .origin = { 0, 0, 0 }, .translation = { 20, 0, 0 }, .maxFraction = 1.0f };
-	b3CastOutput rayA = b3RayCastCompound( a, &rayInput );
+	b3CastOutput rayA = b3CastRayCompound( a, &rayInput );
 	ENSURE( rayA.hit );
 
 	int byteCount = a->byteCount;
@@ -1253,11 +1253,11 @@ static int CompoundSerializeRoundtrip( void )
 	ENSURE( memcmp( buffer, reference, (size_t)byteCount ) == 0 );
 
 	// Bounds and ray cast on the deserialized compound match the original.
-	b3AABB aabbB = b3ComputeCompoundAABB( b, b3Transform_identity );
+	b3AABB aabbB = b3ComputeCompoundBounds( b, b3Transform_identity );
 	ENSURE_SMALL( aabbA.lowerBound.x - aabbB.lowerBound.x, 1e-5f );
 	ENSURE_SMALL( aabbA.upperBound.z - aabbB.upperBound.z, 1e-5f );
 
-	b3CastOutput rayB = b3RayCastCompound( b, &rayInput );
+	b3CastOutput rayB = b3CastRayCompound( b, &rayInput );
 	ENSURE( rayB.hit == rayA.hit );
 	ENSURE_SMALL( rayB.fraction - rayA.fraction, 1e-5f );
 	ENSURE( rayB.childIndex == rayA.childIndex );

@@ -251,7 +251,7 @@ static QueryResult RunQueries( float baseX )
 	result.rayRelX = ray.hit ? b3SubPos( ray.point, base ).x : 0.0f;
 
 	// Direct shape ray cast against the same box
-	b3WorldCastOutput shapeRay = b3Shape_RayCast( shapeId, rayOrigin, (b3Vec3){ 10.0f, 0.0f, 0.0f } );
+	b3WorldCastOutput shapeRay = b3Shape_CastRay( shapeId, rayOrigin, (b3Vec3){ 10.0f, 0.0f, 0.0f } );
 	result.shapeRayHit = shapeRay.hit;
 	result.shapeRayRelX = shapeRay.hit ? b3SubPos( shapeRay.point, base ).x : 0.0f;
 

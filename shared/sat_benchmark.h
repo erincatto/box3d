@@ -6,7 +6,7 @@
 
 #include <stdbool.h>
 
-// Compares GJK (b3ShapeDistance) against SAT (b3ComputeSeparatingAxis) on hull pairs held
+// Compares GJK (b3ComputeShapeDistance) against SAT (b3ComputeSeparatingAxis) on hull pairs held
 // inside the speculative margin, so neither query can exit early. SAT is internal, so this
 // is only available when Box3D is linked statically, see BOX3D_INTERNAL_BENCHMARKS.
 

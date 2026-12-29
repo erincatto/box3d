@@ -198,17 +198,17 @@ bool b3PrismaticJoint_IsMotorEnabled( b3JointId jointId )
 	return base->prismaticJoint.enableMotor;
 }
 
-void b3PrismaticJoint_SetMotorSpeed( b3JointId jointId, float motorSpeed )
+void b3PrismaticJoint_SetMotorVelocity( b3JointId jointId, float motorVelocity )
 {
-	B3_CHECK_INPUT( b3IsValidFloat( motorSpeed ) );
+	B3_CHECK_INPUT( b3IsValidFloat( motorVelocity ) );
 
 	b3World* world = b3GetWorld( jointId.world0 );
-	B3_REC( world, PrismaticJointSetMotorSpeed, jointId, motorSpeed );
+	B3_REC( world, PrismaticJointSetMotorVelocity, jointId, motorVelocity );
 	b3JointSim* base = b3GetJointSimCheckType( jointId, b3_prismaticJoint );
-	base->prismaticJoint.motorSpeed = motorSpeed;
+	base->prismaticJoint.motorSpeed = motorVelocity;
 }
 
-float b3PrismaticJoint_GetMotorSpeed( b3JointId jointId )
+float b3PrismaticJoint_GetMotorVelocity( b3JointId jointId )
 {
 	b3JointSim* base = b3GetJointSimCheckType( jointId, b3_prismaticJoint );
 	return base->prismaticJoint.motorSpeed;
@@ -237,7 +237,7 @@ float b3PrismaticJoint_GetMotorForce( b3JointId jointId )
 	return world->inv_h * base->prismaticJoint.motorImpulse;
 }
 
-float b3PrismaticJoint_GetSpeed( b3JointId jointId )
+float b3PrismaticJoint_GetVelocity( b3JointId jointId )
 {
 	b3World* world = b3GetWorld( jointId.world0 );
 	b3JointSim* base = b3GetJointSimCheckType( jointId, b3_prismaticJoint );
@@ -337,7 +337,7 @@ void b3PreparePrismaticJoint( b3JointSim* base, b3StepContext* context )
 	joint->frameB.p = b3RotateVector( bodySimB->transform.q, b3Sub( base->localFrameB.p, bodySimB->localCenter ) );
 
 	joint->deltaCenter = b3SubPos( bodySimB->center, bodySimA->center );
-	joint->rotationMass = b3InvertMatrix( invInertiaSum );
+	joint->rotationMass = b3InvertMatrix3( invInertiaSum );
 
 	// Initial joint axes in world space
 	b3Matrix3 matrixA = b3MakeMatrixFromQuat( joint->frameA.q );
@@ -707,24 +707,24 @@ void b3DrawPrismaticJoint( b3DebugDraw* draw, b3JointSim* base, b3WorldTransform
 	b3Vec3 perpZ = R.cz;
 
 	float s = 0.2f * scale;
-	draw->DrawSegmentFcn( frameA.p, b3OffsetPos( frameA.p, b3MulSV( s, perpY ) ), b3_colorGreen, draw->context );
-	draw->DrawSegmentFcn( frameA.p, b3OffsetPos( frameA.p, b3MulSV( s, perpZ ) ), b3_colorBlue, draw->context );
+	draw->drawSegmentFcn( frameA.p, b3OffsetPos( frameA.p, b3MulSV( s, perpY ) ), b3_colorGreen, draw->context );
+	draw->drawSegmentFcn( frameA.p, b3OffsetPos( frameA.p, b3MulSV( s, perpZ ) ), b3_colorBlue, draw->context );
 
 	b3PrismaticJoint* joint = &base->prismaticJoint;
 	if ( joint->enableLimit )
 	{
 		b3Pos p1 = b3OffsetPos( frameA.p, b3MulSV( joint->lowerTranslation, axis ) );
 		b3Pos p2 = b3OffsetPos( frameA.p, b3MulSV( joint->upperTranslation, axis ) );
-		draw->DrawSegmentFcn( p1, p2, b3_colorOrange, draw->context );
-		draw->DrawPointFcn( p1, 10.0f, b3_colorGreen, draw->context );
-		draw->DrawPointFcn( p2, 10.0f, b3_colorRed, draw->context );
+		draw->drawSegmentFcn( p1, p2, b3_colorOrange, draw->context );
+		draw->drawPointFcn( p1, 10.0f, b3_colorGreen, draw->context );
+		draw->drawPointFcn( p2, 10.0f, b3_colorRed, draw->context );
 	}
 	else
 	{
 		b3Pos p1 = b3OffsetPos( frameA.p, b3MulSV( -0.5f * scale, axis ) );
 		b3Pos p2 = b3OffsetPos( frameA.p, b3MulSV( 0.5f * scale, axis ) );
-		draw->DrawSegmentFcn( p1, p2, b3_colorOrange, draw->context );
+		draw->drawSegmentFcn( p1, p2, b3_colorOrange, draw->context );
 	}
 
-	draw->DrawPointFcn( frameB.p, 8.0f, b3_colorViolet, draw->context );
+	draw->drawPointFcn( frameB.p, 8.0f, b3_colorViolet, draw->context );
 }

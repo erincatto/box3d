@@ -62,7 +62,7 @@ static int b3DefaultAssertFcn( const char* condition, const char* fileName, int 
 
 b3AssertFcn* b3AssertHandler = b3DefaultAssertFcn;
 
-void b3SetAssertFcn( b3AssertFcn* assertFcn )
+void b3SetAssertCallback( b3AssertFcn* assertFcn )
 {
 	B3_ASSERT( assertFcn != NULL );
 	b3AssertHandler = assertFcn;
@@ -87,7 +87,7 @@ static void b3DefaultLogFcn( const char* message )
 
 b3LogFcn* b3LogHandler = b3DefaultLogFcn;
 
-void b3SetLogFcn( b3LogFcn* logFcn )
+void b3SetLogCallback( b3LogFcn* logFcn )
 {
 	B3_ASSERT( logFcn != NULL );
 	b3LogHandler = logFcn;
@@ -223,9 +223,10 @@ void* b3GrowAllocZeroed( void* oldMem, int oldSize, int newSize )
 	return newMem;
 }
 
-int64_t b3GetByteCount( void )
+size_t b3GetByteCount( void )
 {
-	return b3AtomicLoadI64( &b3_byteCount );
+	int64_t count = b3AtomicLoadI64( &b3_byteCount );
+	return count > 0 ? (size_t)count : 0;
 }
 
 void* b3AllocZero( size_t size )

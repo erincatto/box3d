@@ -278,9 +278,9 @@ int TestWorldCoverage( void )
 	b3WorldId worldId = b3CreateWorld( &worldDef );
 	ENSURE( b3World_IsValid( worldId ) );
 
-	b3World_EnableSleeping( worldId, true );
-	b3World_EnableSleeping( worldId, false );
-	bool flag = b3World_IsSleepingEnabled( worldId );
+	b3World_EnableSleep( worldId, true );
+	b3World_EnableSleep( worldId, false );
+	bool flag = b3World_IsSleepEnabled( worldId );
 	ENSURE( flag == false );
 
 	b3World_EnableContinuous( worldId, false );
@@ -307,13 +307,24 @@ int TestWorldCoverage( void )
 	ENSURE( v.x == g.x );
 	ENSURE( v.y == g.y );
 
-	b3ExplosionDef explosionDef = b3DefaultExplosionDef();
+	b3Explosion explosionDef = b3DefaultExplosion();
 	b3World_Explode( worldId, &explosionDef );
 
 	b3World_SetContactTuning( worldId, 10.0f, 2.0f, 4.0f );
+	float contactHertz = 0.0f;
+	float contactDamping = 0.0f;
+	float contactPushSpeed = 0.0f;
+	b3World_GetContactTuning( worldId, &contactHertz, &contactDamping, &contactPushSpeed );
+	ENSURE( contactHertz == 10.0f );
+	ENSURE( contactDamping == 2.0f );
+	ENSURE( contactPushSpeed == 4.0f );
+	b3World_EnableSSE2Fallback( worldId, true );
+	ENSURE( b3World_IsSSE2FallbackEnabled( worldId ) == true );
+	b3World_EnableSSE2Fallback( worldId, false );
+	ENSURE( b3World_IsSSE2FallbackEnabled( worldId ) == false );
 
-	b3World_SetMaximumLinearSpeed( worldId, 10.0f );
-	value = b3World_GetMaximumLinearSpeed( worldId );
+	b3World_SetMaxLinearSpeed( worldId, 10.0f );
+	value = b3World_GetMaxLinearSpeed( worldId );
 	ENSURE( value == 10.0f );
 
 	b3World_SetIsotropicInertiaTolerance( worldId, 0.5f );
@@ -496,7 +507,7 @@ static int TestHitEvents( void )
 	b3ShapeDef shapeDef = b3DefaultShapeDef();
 	shapeDef.density = 1.0f;
 	shapeDef.enableHitEvents = true;
-	shapeDef.baseMaterial.userMaterialId = 7;
+	shapeDef.baseMaterial.userMaterial = 7;
 	b3Sphere sphere = { { 0.0f, 0.0f, 0.0f }, 0.5f };
 	b3CreateSphereShape( sphereBodyId, &shapeDef, &sphere );
 
@@ -519,8 +530,8 @@ static int TestHitEvents( void )
 			b3ContactHitEvent hit = events.hitEvents[0];
 			capturedSpeed = hit.approachSpeed;
 			capturedNormal = hit.normal;
-			capturedMaterialA = hit.userMaterialIdA;
-			capturedMaterialB = hit.userMaterialIdB;
+			capturedMaterialA = hit.userMaterialA;
+			capturedMaterialB = hit.userMaterialB;
 			bool sphereIsA = B3_ID_EQUALS( b3Shape_GetBody( hit.shapeIdA ), sphereBodyId );
 			sphereLinearVelocity = sphereIsA ? hit.linearVelocityA : hit.linearVelocityB;
 			sphereAngularVelocity = sphereIsA ? hit.angularVelocityA : hit.angularVelocityB;
@@ -572,10 +583,10 @@ static int TestCompoundHitEvents( void )
 		b3BoxHull boxB = b3MakeBoxHull( 1.0f, 1.0f, 1.0f );
 
 		b3SurfaceMaterial matA = b3DefaultSurfaceMaterial();
-		matA.userMaterialId = kHullMaterialA;
+		matA.userMaterial = kHullMaterialA;
 
 		b3SurfaceMaterial matB = b3DefaultSurfaceMaterial();
-		matB.userMaterialId = kHullMaterialB;
+		matB.userMaterial = kHullMaterialB;
 
 		b3CompoundHullDef hulls[2];
 		hulls[0].hull = &boxA.base;
@@ -608,7 +619,7 @@ static int TestCompoundHitEvents( void )
 		b3ShapeDef sphereShapeDef = b3DefaultShapeDef();
 		sphereShapeDef.density = 1.0f;
 		sphereShapeDef.enableHitEvents = true;
-		sphereShapeDef.baseMaterial.userMaterialId = kSphereMaterial;
+		sphereShapeDef.baseMaterial.userMaterial = kSphereMaterial;
 		b3Sphere sphere = { { 0.0f, 0.0f, 0.0f }, 0.5f };
 		b3CreateSphereShape( sphereBodyId, &sphereShapeDef, &sphere );
 
@@ -624,8 +635,8 @@ static int TestCompoundHitEvents( void )
 			if ( events.hitCount > 0 && hitCount == 0 )
 			{
 				b3ContactHitEvent hit = events.hitEvents[0];
-				capturedMaterialA = hit.userMaterialIdA;
-				capturedMaterialB = hit.userMaterialIdB;
+				capturedMaterialA = hit.userMaterialA;
+				capturedMaterialB = hit.userMaterialB;
 			}
 			hitCount += events.hitCount;
 		}
@@ -686,11 +697,11 @@ static int TestCompoundContactMaterials( void )
 {
 	b3SurfaceMaterial mat0 = b3DefaultSurfaceMaterial();
 	mat0.friction = 0.04f;
-	mat0.userMaterialId = kChild0MaterialId;
+	mat0.userMaterial = kChild0MaterialId;
 
 	b3SurfaceMaterial mat1 = b3DefaultSurfaceMaterial();
 	mat1.friction = 0.81f;
-	mat1.userMaterialId = kChild1MaterialId;
+	mat1.userMaterial = kChild1MaterialId;
 
 	b3BoxHull box = b3MakeBoxHull( 0.5f, 0.5f, 0.5f );
 
@@ -754,7 +765,7 @@ static int TestCompoundContactMaterials( void )
 		b3ShapeDef sphereShapeDef = b3DefaultShapeDef();
 		sphereShapeDef.density = 1.0f;
 		sphereShapeDef.baseMaterial.friction = 1.0f;
-		sphereShapeDef.baseMaterial.userMaterialId = kProbeMaterialId;
+		sphereShapeDef.baseMaterial.userMaterial = kProbeMaterialId;
 		b3Sphere sphere = { { 0.0f, 0.0f, 0.0f }, 0.5f };
 		b3CreateSphereShape( sphereBodyId, &sphereShapeDef, &sphere );
 
@@ -888,7 +899,7 @@ static int TestOverflowColorLarge( void )
 			b3CreateSphereShape( bedId, &shapeDef, &sphere );
 		}
 	}
-	b3Body_ApplyMassFromShapes( bedId );
+	b3Body_UpdateMassFromShapes( bedId );
 
 	for ( int i = 0; i < 2; ++i )
 	{
@@ -935,7 +946,7 @@ static int EnableSleepFlagSyncTest( void )
 
 // Exposes that b3Body_SetBullet writes only bodySim->flags without
 // touching body->flags, while b3SyncBodyFlags overwrites bodySim from
-// body->flags. Any subsequent b3Body_SetFixedRotation or b3Body_SetType
+// body->flags. Any subsequent b3Body_SetRotationFixed or b3Body_SetType
 // silently wipes (or re-asserts) the bullet bit.
 //
 // Reproducer A: create with isBullet=false, SetBullet(true), then
@@ -961,7 +972,7 @@ static int SetBulletDriftTest( void )
 		b3Body_SetBullet( bodyId, true );
 		ENSURE( b3Body_IsBullet( bodyId ) == true );
 
-		b3Body_SetFixedRotation( bodyId, true );
+		b3Body_SetRotationFixed( bodyId, true );
 
 		ENSURE( b3Body_IsBullet( bodyId ) == true );
 	}
@@ -977,7 +988,7 @@ static int SetBulletDriftTest( void )
 		b3Body_SetBullet( bodyId, false );
 		ENSURE( b3Body_IsBullet( bodyId ) == false );
 
-		b3Body_SetFixedRotation( bodyId, true );
+		b3Body_SetRotationFixed( bodyId, true );
 
 		ENSURE( b3Body_IsBullet( bodyId ) == false );
 	}
@@ -1406,7 +1417,7 @@ static ExplosionResult RunExplosion( b3Pos base )
 	b3CreateSphereShape( bodyId, &shapeDef, &sphere );
 
 	// Blast sits 3 units along +x, so the body is pushed back along -x
-	b3ExplosionDef explosionDef = b3DefaultExplosionDef();
+	b3Explosion explosionDef = b3DefaultExplosion();
 	explosionDef.position = b3OffsetPos( base, (b3Vec3){ 3.0f, 0.0f, 0.0f } );
 	explosionDef.radius = 5.0f;
 	explosionDef.falloff = 0.0f;
@@ -1663,10 +1674,10 @@ static uint64_t LocatorAwakeNeighborScene( int workerCount, int* failed )
 	StepLocatorWorld( worldId, 10 );
 
 	// Leaving the awake set swaps a body that owns contacts into the spare's slot
-	b3Body_Disable( spareId );
+	b3Body_SetEnabled( spareId, false );
 	StepLocatorWorld( worldId, 10 );
 
-	b3Body_Enable( spareId );
+	b3Body_SetEnabled( spareId, true );
 	StepLocatorWorld( worldId, 10 );
 
 	uint64_t hash = b3HashWorldState( b3GetWorldFromId( worldId ) );
@@ -1761,9 +1772,9 @@ static uint64_t LocatorTransferScene( int workerCount, int* failed )
 	b3Body_SetType( boxId, b3_dynamicBody );
 	StepLocatorWorld( worldId, 5 );
 
-	b3Body_Disable( boxId );
+	b3Body_SetEnabled( boxId, false );
 	StepLocatorWorld( worldId, 5 );
-	b3Body_Enable( boxId );
+	b3Body_SetEnabled( boxId, true );
 	StepLocatorWorld( worldId, 30 );
 
 	// Two piles far enough apart to sleep in separate sets
@@ -1818,7 +1829,7 @@ static int LocatorFastFlagTest( void )
 
 	// Any public setter that syncs flags. The flag has to actually change or the setter
 	// returns early and never syncs.
-	b3Body_SetFixedRotation( bulletId, true );
+	b3Body_SetRotationFixed( bulletId, true );
 
 	sim = b3GetBodySim( world, b3GetBodyFullId( world, bulletId ) );
 	ENSURE( ( sim->flags & b3_isFast ) != 0 );

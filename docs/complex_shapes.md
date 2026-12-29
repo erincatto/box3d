@@ -212,7 +212,7 @@ examples.
 Compute the world AABB:
 
 ```c
-b3AABB aabb = b3ComputeCompoundAABB(compound, bodyTransform);
+b3AABB aabb = b3ComputeCompoundBounds(compound, bodyTransform);
 ```
 
 Query child shapes by AABB:

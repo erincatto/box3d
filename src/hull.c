@@ -274,7 +274,7 @@ static b3QHFace* b3HullBuilder_NewFace( b3HullBuilder* b, b3QHVertex* v1, b3QHVe
 	b3Plane plane;
 	plane.normal = b3Cross( b3Sub( p2, p1 ), b3Sub( p3, p1 ) );
 	float length;
-	plane.normal = b3GetLengthAndNormalize( &length, plane.normal );
+	plane.normal = b3GetLengthAndNormalize( plane.normal, &length );
 	plane.offset = b3Dot( plane.normal, p1 );
 
 	float area = 0.5f * length;
@@ -2720,7 +2720,7 @@ b3MassData b3ComputeHullMass( const b3HullData* shape, float density )
 	return out;
 }
 
-b3AABB b3ComputeHullAABB( const b3HullData* shape, b3Transform transform )
+b3AABB b3ComputeHullBounds( const b3HullData* shape, b3Transform transform )
 {
 	return b3AABB_Transform( transform, shape->aabb );
 }
@@ -2743,13 +2743,13 @@ bool b3OverlapHull( const b3HullData* shape, b3Transform shapeTransform, const b
 	input.useRadii = true;
 
 	b3SimplexCache cache = { 0 };
-	b3DistanceOutput output = b3ShapeDistance( &input, &cache, NULL, 0 );
+	b3DistanceOutput output = b3ComputeShapeDistance( &input, &cache, NULL, 0 );
 	return output.distance < B3_OVERLAP_SLOP;
 }
 
-b3CastOutput b3RayCastHull( const b3HullData* shape, const b3RayCastInput* input )
+b3CastOutput b3CastRayHull( const b3HullData* shape, const b3RayCastInput* input )
 {
-	B3_ASSERT( b3IsValidRay( input ) );
+	B3_ASSERT( b3IsValidRayCastInput( input ) );
 	b3CastOutput output = { 0 };
 
 	float lower = 0.0f;
@@ -2815,7 +2815,7 @@ b3CastOutput b3RayCastHull( const b3HullData* shape, const b3RayCastInput* input
 	return output;
 }
 
-b3CastOutput b3ShapeCastHull( const b3HullData* shape, const b3ShapeCastInput* input )
+b3CastOutput b3CastShapeHull( const b3HullData* shape, const b3ShapeCastInput* input )
 {
 	const b3Vec3* points = b3GetHullPoints( shape );
 
@@ -2827,7 +2827,7 @@ b3CastOutput b3ShapeCastHull( const b3HullData* shape, const b3ShapeCastInput* i
 	pairInput.maxFraction = input->maxFraction;
 	pairInput.canEncroach = input->canEncroach;
 
-	b3CastOutput output = b3ShapeCast( &pairInput );
+	b3CastOutput output = b3CastShape( &pairInput );
 	return output;
 }
 
@@ -2843,7 +2843,7 @@ int b3CollideMoverAndHull( b3PlaneResult* result, const b3HullData* shape, const
 	float totalRadius = mover->radius;
 
 	b3SimplexCache cache = { 0 };
-	b3DistanceOutput distanceOutput = b3ShapeDistance( &distanceInput, &cache, NULL, 0 );
+	b3DistanceOutput distanceOutput = b3ComputeShapeDistance( &distanceInput, &cache, NULL, 0 );
 
 	if ( distanceOutput.distance == 0.0f )
 	{

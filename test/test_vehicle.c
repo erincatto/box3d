@@ -67,7 +67,7 @@ static int TireJointApi( void )
 	def.base.bodyIdA = groundId;
 	def.base.bodyIdB = bodyId;
 	def.base.localFrameB.q = b3MakeQuatFromAxisAngle( b3Vec3_axisZ, 0.5f * B3_PI );
-	def.base.collideConnected = true;
+	def.base.enableCollision = true;
 	b3JointId jointId = b3CreateTireJoint( worldId, &def );
 
 	ENSURE( b3Joint_IsValid( jointId ) );
@@ -206,7 +206,7 @@ static float HullTreeGap( b3ShapeId shapeId, float x, float z, float radius )
 	input.transform = b3InvMulWorldTransforms( transform, (b3WorldTransform){ { x, 0.0f, z }, b3Quat_identity } );
 	input.useRadii = true;
 	b3SimplexCache cache = { 0 };
-	b3DistanceOutput output = b3ShapeDistance( &input, &cache, NULL, 0 );
+	b3DistanceOutput output = b3ComputeShapeDistance( &input, &cache, NULL, 0 );
 	return output.distance - tolerance;
 }
 

@@ -143,7 +143,7 @@ for (int i = 0; i < contactEvents.hitCount; ++i)
     b3ContactHitEvent* hitEvent = contactEvents.hitEvents + i;
     if (hitEvent->approachSpeed > 10.0f)
     {
-        // play sound using hitEvent->userMaterialIdA and hitEvent->userMaterialIdB
+        // play sound using hitEvent->userMaterialA and hitEvent->userMaterialB
     }
 }
 ```
@@ -158,7 +158,7 @@ By the time you read a hit event, the solver has already resolved the collision,
 a body you read with `b3Body_GetLinearVelocity()` has already lost speed. `b3ContactHitEvent`
 carries each body's pre-solve linear and angular velocity (`linearVelocityA`, `angularVelocityA`,
 `linearVelocityB`, `angularVelocityB`) from the beginning of the time step, as well as
-`userMaterialIdA` and `userMaterialIdB` (resolved per-triangle for meshes and height fields). Use
+`userMaterialA` and `userMaterialB` (resolved per-triangle for meshes and height fields). Use
 the pre-solve velocities to carry motion forward, for example when spawning debris that shatters on
 impact.
 
@@ -230,7 +230,7 @@ joints that exceeded the threshold.
 
 ```c
 b3JointEvents events = b3World_GetJointEvents(myWorldId);
-for (int i = 0; i < events.count; ++i)
+for (int i = 0; i < events.jointCount; ++i)
 {
     const b3JointEvent* event = events.jointEvents + i;
     if (b3Joint_IsValid(event->jointId))

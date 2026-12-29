@@ -142,7 +142,7 @@ b3Vec3 b3PogoJoint_GetNormal( b3JointId jointId )
 	return joint->pogoJoint.normal;
 }
 
-float b3PogoJoint_GetCurrentLength( b3JointId jointId )
+float b3PogoJoint_GetLength( b3JointId jointId )
 {
 	b3World* world = b3GetWorld( jointId.world0 );
 	b3JointSim* base = b3GetJointSimCheckType( jointId, b3_pogoJoint );
@@ -164,7 +164,7 @@ float b3PogoJoint_GetImpulse( b3JointId jointId )
 	return joint->pogoJoint.impulse;
 }
 
-float b3PogoJoint_GetCurrentSpeed( b3JointId jointId )
+float b3PogoJoint_GetVelocity( b3JointId jointId )
 {
 	b3JointSim* joint = b3GetJointSimCheckType( jointId, b3_pogoJoint );
 	return joint->pogoJoint.velocity;
@@ -422,27 +422,27 @@ void b3DrawPogoJoint( b3DebugDraw* draw, b3World* world, b3JointSim* base,
 		float side = i == segmentCount ? 0.0f : ( i & 1 ) ? width : -width;
 		float t = (float)i / (float)segmentCount;
 		b3Pos p2 = b3OffsetPos( pB, b3MulAdd( b3MulSV( -t * length, axis ), side, perp2 ) );
-		draw->DrawSegmentFcn( p1, p2, color, draw->context );
+		draw->drawSegmentFcn( p1, p2, color, draw->context );
 		p1 = p2;
 	}
 
 	// Ground plane
 	b3Pos rest = b3OffsetPos( pB, b3MulSV( -joint->restLength, axis ) );
 	float tick = 1.5f * width;
-	draw->DrawSegmentFcn( b3OffsetPos( rest, b3MulSV( -tick, perp1 ) ),
+	draw->drawSegmentFcn( b3OffsetPos( rest, b3MulSV( -tick, perp1 ) ),
 						  b3OffsetPos( rest, b3MulSV( tick, perp1 ) ), b3_colorWhite,
 						  draw->context );
-	draw->DrawSegmentFcn( b3OffsetPos( rest, b3MulSV( -tick, perp2 ) ),
+	draw->drawSegmentFcn( b3OffsetPos( rest, b3MulSV( -tick, perp2 ) ),
 						  b3OffsetPos( rest, b3MulSV( tick, perp2 ) ), b3_colorWhite,
 						  draw->context );
 
 	if ( b3Length( b3SubPos( pA, foot ) ) > B3_LINEAR_SLOP )
 	{
-		draw->DrawSegmentFcn( foot, pA, b3_colorDimGray, draw->context );
+		draw->drawSegmentFcn( foot, pA, b3_colorDimGray, draw->context );
 	}
 
-	draw->DrawPointFcn( pA, 6.0f, color, draw->context );
-	draw->DrawSegmentFcn( pA, b3OffsetPos( pA, b3MulSV( 0.5f * scale, joint->normal ) ),
+	draw->drawPointFcn( pA, 6.0f, color, draw->context );
+	draw->drawSegmentFcn( pA, b3OffsetPos( pA, b3MulSV( 0.5f * scale, joint->normal ) ),
 						  b3_colorOrange, draw->context );
 
 	if ( draw->drawJointExtras )
@@ -450,6 +450,6 @@ void b3DrawPogoJoint( b3DebugDraw* draw, b3World* world, b3JointSim* base,
 		char buffer[96];
 		snprintf( buffer, 96, "length = %.3f, rest = %.3f, f = %.1f, v = %.3f", length,
 				  joint->restLength, force, joint->velocity );
-		draw->DrawStringFcn( pB, buffer, color, draw->context );
+		draw->drawStringFcn( pB, buffer, color, draw->context );
 	}
 }

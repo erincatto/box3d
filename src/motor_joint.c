@@ -246,7 +246,7 @@ void b3PrepareMotorJoint( b3JointSim* base, b3StepContext* context )
 	joint->linearSpring = b3MakeSoft( joint->linearHertz, joint->linearDampingRatio, context->h );
 	joint->angularSpring = b3MakeSoft( joint->angularHertz, joint->angularDampingRatio, context->h );
 
-	joint->angularMass = b3InvertMatrix( invInertiaSum );
+	joint->angularMass = b3InvertMatrix3( invInertiaSum );
 
 	if ( context->enableWarmStarting == false )
 	{

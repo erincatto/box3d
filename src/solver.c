@@ -157,7 +157,7 @@ static void b3IntegrateVelocitiesTask( b3SolverBlock block, b3StepContext* conte
 					  i22 + h * ( w1 * i12 - w2 * i02 ) },
 				};
 
-				omega2 = b3Sub( omega2, b3Solve3( J, b ) );
+				omega2 = b3Sub( omega2, b3SolveMatrix3( J, b ) );
 			}
 
 			w = b3RotateVector( q, omega2 );
@@ -324,7 +324,7 @@ typedef struct b3ContinuousContext
 	int rootIterations;
 } b3ContinuousContext;
 
-// This is called from b3DynamicTree_Query for continuous collision
+// This is called from b3DynamicTree_OverlapAABB for continuous collision
 static bool b3ContinuousQueryCallback( int proxyId, uint64_t userData, void* context )
 {
 	B3_UNUSED( proxyId );
@@ -555,12 +555,12 @@ static void b3SolveContinuous( b3World* world, int bodySimIndex, b3TaskContext* 
 		}
 
 		b3AABB sweptBox = b3AABB_Union( box1, box2 );
-		b3DynamicTree_Query( staticTree, sweptBox, B3_DEFAULT_MASK_BITS, false, b3ContinuousQueryCallback, &context );
+		b3DynamicTree_OverlapAABB( staticTree, sweptBox, B3_DEFAULT_MASK_BITS, false, b3ContinuousQueryCallback, &context );
 
 		if ( isBullet )
 		{
-			b3DynamicTree_Query( kinematicTree, sweptBox, B3_DEFAULT_MASK_BITS, false, b3ContinuousQueryCallback, &context );
-			b3DynamicTree_Query( dynamicTree, sweptBox, B3_DEFAULT_MASK_BITS, false, b3ContinuousQueryCallback, &context );
+			b3DynamicTree_OverlapAABB( kinematicTree, sweptBox, B3_DEFAULT_MASK_BITS, false, b3ContinuousQueryCallback, &context );
+			b3DynamicTree_OverlapAABB( dynamicTree, sweptBox, B3_DEFAULT_MASK_BITS, false, b3ContinuousQueryCallback, &context );
 		}
 	}
 
@@ -761,7 +761,7 @@ static void b3FinalizeBodiesTask( int startIndex, int endIndex, int workerIndex,
 		sim->force = b3Vec3_zero;
 		sim->torque = b3Vec3_zero;
 
-		// If you hit this then it means you deferred mass computation but never called b3Body_ApplyMassFromShapes
+		// If you hit this then it means you deferred mass computation but never called b3Body_UpdateMassFromShapes
 		// or b3Body_SetMassData.
 		B3_ASSERT( ( body->flags & b3_dirtyMass ) == 0 );
 
@@ -2062,7 +2062,7 @@ void b3BeginBullets( b3World* world, b3StepContext* stepContext )
 					b3Body* bodyB = b3Array_Get( world->bodies, shapeB->bodyId );
 					b3BodySim* simA = b3GetBodySim( world, bodyA );
 					b3BodySim* simB = b3GetBodySim( world, bodyB );
-					b3Pos midCenter = b3LerpPosition( simA->center, simB->center, 0.5f );
+					b3Pos midCenter = b3LerpPos( simA->center, simB->center, 0.5f );
 
 					b3ContactHitEvent event = { 0 };
 					event.approachSpeed = threshold;
@@ -2106,8 +2106,8 @@ void b3BeginBullets( b3World* world, b3StepContext* stepContext )
 
 						// shapeB is never a compound today (asserted in b3CreateContact), so the
 						// childIndex argument is irrelevant for it. shapeA carries the compound.
-						event.userMaterialIdA = b3GetShapeUserMaterialId( shapeA, contact->childIndex, triangleIndex );
-						event.userMaterialIdB = b3GetShapeUserMaterialId( shapeB, 0, triangleIndex );
+						event.userMaterialA = b3GetShapeUserMaterialId( shapeA, contact->childIndex, triangleIndex );
+						event.userMaterialB = b3GetShapeUserMaterialId( shapeB, 0, triangleIndex );
 
 						if ( bodyA->setIndex == b3_awakeSet )
 						{
@@ -2212,7 +2212,7 @@ void b3EndBullets( b3World* world, b3StepContext* stepContext )
 				int proxyId = B3_PROXY_ID( proxyKey );
 				B3_VALIDATE( B3_PROXY_TYPE( proxyKey ) == b3_dynamicBody );
 
-				b3AABB treeAABB = b3DynamicTree_GetAABB( dynamicTree, proxyId );
+				b3AABB treeAABB = b3DynamicTree_GetProxyBounds( dynamicTree, proxyId );
 				b3AABB shapeFatAABB = world->fatAABBs.data[shapeId];
 
 				if ( b3AABB_Contains( treeAABB, shapeFatAABB ) == false )

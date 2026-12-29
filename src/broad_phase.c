@@ -230,7 +230,7 @@ static void b3EmitCompoundPairs( b3PairContext* context, int compoundShapeId, in
 	int otherProxyKey = otherShape->proxyKey;
 	B3_ASSERT( otherProxyKey != B3_NULL_INDEX );
 	b3AABB otherAABB =
-		b3DynamicTree_GetAABB( world->broadPhase.trees + B3_PROXY_TYPE( otherProxyKey ), B3_PROXY_ID( otherProxyKey ) );
+		b3DynamicTree_GetProxyBounds( world->broadPhase.trees + B3_PROXY_TYPE( otherProxyKey ), B3_PROXY_ID( otherProxyKey ) );
 
 	// Query bounds are float world space, so the demoted transform is the matching float frame
 	b3Transform compoundTransform =
@@ -794,8 +794,8 @@ bool b3BroadPhase_TestOverlap( const b3BroadPhase* bp, int proxyKeyA, int proxyK
 	int typeIndexB = B3_PROXY_TYPE( proxyKeyB );
 	int proxyIdB = B3_PROXY_ID( proxyKeyB );
 
-	b3AABB aabbA = b3DynamicTree_GetAABB( bp->trees + typeIndexA, proxyIdA );
-	b3AABB aabbB = b3DynamicTree_GetAABB( bp->trees + typeIndexB, proxyIdB );
+	b3AABB aabbA = b3DynamicTree_GetProxyBounds( bp->trees + typeIndexA, proxyIdA );
+	b3AABB aabbB = b3DynamicTree_GetProxyBounds( bp->trees + typeIndexB, proxyIdB );
 	return b3AABB_Overlaps( aabbA, aabbB );
 }
 

@@ -188,7 +188,7 @@ static void BuildMeshParts( DebugShape* us )
 
 	const b3MeshData* data = geom->data;
 	const uint8_t* indices = data != NULL ? b3GetMeshMaterialIndices( data ) : NULL;
-	const int slotCount = b3Shape_GetMeshMaterialCount( us->shapeId );
+	const int slotCount = b3Shape_GetMeshSurfaceMaterialCount( us->shapeId );
 	if ( indices == NULL || slotCount <= 1 )
 	{
 		return;
@@ -1122,7 +1122,7 @@ static void DrawShape( void* userShape, b3WorldTransform shapeTransform, b3HexCo
 #define BOX3D_LINE_THICKNESS_PX 2.5f
 #define BOX3D_TRANSFORM_LENGTH ( 0.25f * b3GetLengthUnitsPerMeter() )
 
-static void DrawSegmentFcn( b3Pos p1, b3Pos p2, b3HexColor color, void* context )
+static void drawSegmentFcn( b3Pos p1, b3Pos p2, b3HexColor color, void* context )
 {
 	(void)context;
 	b3Pos o = GetDrawOrigin();
@@ -1130,7 +1130,7 @@ static void DrawSegmentFcn( b3Pos p1, b3Pos p2, b3HexColor color, void* context 
 					   OVERLAY_THICKNESS_PIXELS, OVERLAY_OCCLUSION_HIDE );
 }
 
-static void DrawTransformFcn( b3WorldTransform transform, void* context )
+static void drawTransformFcn( b3WorldTransform transform, void* context )
 {
 	(void)context;
 	b3Transform local = b3ToRelativeTransform( transform, GetDrawOrigin() );
@@ -1148,21 +1148,21 @@ static void DrawTransformFcn( b3WorldTransform transform, void* context )
 					   OVERLAY_OCCLUSION_HIDE );
 }
 
-static void DrawPointFcn( b3Pos p, float size, b3HexColor color, void* context )
+static void drawPointFcn( b3Pos p, float size, b3HexColor color, void* context )
 {
 	(void)context;
 	OverlayAppendPoint( b3SubPos( p, GetDrawOrigin() ), HexColorToVec4( color ), size, OVERLAY_THICKNESS_PIXELS,
 						OVERLAY_OCCLUSION_HIDE );
 }
 
-static void DrawSphereFcn( b3Pos p, float radius, b3HexColor color, float alpha, void* context )
+static void drawSphereFcn( b3Pos p, float radius, b3HexColor color, float alpha, void* context )
 {
 	(void)context;
 	DrawSphereEx( (b3WorldTransform){ p, b3Quat_identity }, radius, HexColorAToVec4( color, alpha ), DEFAULT_METALLIC,
 				  DEFAULT_ROUGHNESS, TRANSPARENT_SHADOW_NONE );
 }
 
-static void DrawCapsuleFcn( b3Pos p1, b3Pos p2, float radius, b3HexColor color, float alpha, void* context )
+static void drawCapsuleFcn( b3Pos p1, b3Pos p2, float radius, b3HexColor color, float alpha, void* context )
 {
 	(void)context;
 
@@ -1184,7 +1184,7 @@ static void DrawCapsuleFcn( b3Pos p1, b3Pos p2, float radius, b3HexColor color, 
 				   DEFAULT_ROUGHNESS, TRANSPARENT_SHADOW_NONE );
 }
 
-static void DrawBoundsFcn( b3AABB aabb, b3HexColor color, void* context )
+static void drawBoundsFcn( b3AABB aabb, b3HexColor color, void* context )
 {
 	(void)context;
 
@@ -1228,7 +1228,7 @@ static void DrawBoundsFcn( b3AABB aabb, b3HexColor color, void* context )
 
 // Oriented box: 8 corners are transform * (+/-ex, +/-ey, +/-ez). 12 edges
 // connect adjacent corners along each axis.
-static void DrawBoxFcn( b3Vec3 extents, b3WorldTransform transform, b3HexColor color, void* context )
+static void drawBoxFcn( b3Vec3 extents, b3WorldTransform transform, b3HexColor color, void* context )
 {
 	(void)context;
 	Vec4 c = HexColorToVec4( color );
@@ -1271,7 +1271,7 @@ static void DrawBoxFcn( b3Vec3 extents, b3WorldTransform transform, b3HexColor c
 	}
 }
 
-static void DrawStringFcn( b3Pos p, const char* s, b3HexColor color, void* context )
+static void drawStringFcn( b3Pos p, const char* s, b3HexColor color, void* context )
 {
 	(void)context;
 	if ( s == NULL )
@@ -1295,15 +1295,15 @@ void MakeDebugDraw( b3DebugDraw* out )
 
 	*out = b3DefaultDebugDraw();
 
-	out->DrawShapeFcn = DrawShape;
-	out->DrawSegmentFcn = DrawSegmentFcn;
-	out->DrawTransformFcn = DrawTransformFcn;
-	out->DrawPointFcn = DrawPointFcn;
-	out->DrawSphereFcn = DrawSphereFcn;
-	out->DrawCapsuleFcn = DrawCapsuleFcn;
-	out->DrawBoundsFcn = DrawBoundsFcn;
-	out->DrawBoxFcn = DrawBoxFcn;
-	out->DrawStringFcn = DrawStringFcn;
+	out->drawShapeFcn = DrawShape;
+	out->drawSegmentFcn = drawSegmentFcn;
+	out->drawTransformFcn = drawTransformFcn;
+	out->drawPointFcn = drawPointFcn;
+	out->drawSphereFcn = drawSphereFcn;
+	out->drawCapsuleFcn = drawCapsuleFcn;
+	out->drawBoundsFcn = drawBoundsFcn;
+	out->drawBoxFcn = drawBoxFcn;
+	out->drawStringFcn = drawStringFcn;
 
 	// No context needed because globals are used
 	out->context = NULL;

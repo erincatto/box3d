@@ -295,8 +295,8 @@ b3AxisQuery B3_WIDE( b3ComputeSeparatingAxis )( const b3HullData* hullA, const b
 	const float* vzB = vyB + vertexStrideB;
 	int wideVertexCountB = b3RoundUpToSIMDWidth( hullB->vertexCount );
 
-	b3Vec3 cB = b3AABB_Center( hullB->aabb );
-	b3Vec3 hB = b3AABB_Extents( hullB->aabb );
+	b3Vec3 cB = b3AABB_GetCenter( hullB->aabb );
+	b3Vec3 hB = b3AABB_GetExtents( hullB->aabb );
 
 	// The hulls have a precomputed inner radius and centroid.
 	// A given axis cannot achieve a separation larger than:
@@ -388,8 +388,8 @@ b3AxisQuery B3_WIDE( b3ComputeSeparatingAxis )( const b3HullData* hullA, const b
 	const float* vzA = vyA + vertexStrideA;
 	int wideVertexCountA = b3RoundUpToSIMDWidth( hullA->vertexCount );
 
-	b3Vec3 cA = b3AABB_Center( hullA->aabb );
-	b3Vec3 hA = b3AABB_Extents( hullA->aabb );
+	b3Vec3 cA = b3AABB_GetCenter( hullA->aabb );
+	b3Vec3 hA = b3AABB_GetExtents( hullA->aabb );
 
 	// Similarly, find the face of hullB that most aligns with the vector pointing from centerB to centerA.
 	_Alignas( B3_WIDE_ALIGNMENT ) float dotB[NF];

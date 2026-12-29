@@ -94,16 +94,16 @@ b3Joint_SetLocalFrameB(myJointId, localFrameB);
 Changing a local frame does not wake the attached bodies. Use `b3Joint_WakeBodies()` if they may be
 asleep.
 
-### Collide connected
+### Connected collision
 
-By default the bodies attached to a joint don't collide with each other. Set `collideConnected` to
+By default the bodies attached to a joint don't collide with each other. Set `enableCollision` to
 allow collision between two connected bodies.
 
 ```c
-jointDef.base.collideConnected = true;
+jointDef.base.enableCollision = true;
 
-b3Joint_SetCollideConnected(myJointId, false);
-bool collideConnected = b3Joint_GetCollideConnected(myJointId);
+b3Joint_EnableCollision(myJointId, false);
+bool isCollisionEnabled = b3Joint_IsCollisionEnabled(myJointId);
 ```
 
 ### User data
@@ -185,8 +185,8 @@ jointDef.base.localFrameA.p = (b3Vec3){1.0f, -3.0f, 0.0f};
 jointDef.base.localFrameB.p = (b3Vec3){0.0f, 0.5f, 0.0f};
 b3Pos anchorA = b3Body_GetWorldPoint(myBodyIdA, jointDef.base.localFrameA.p);
 b3Pos anchorB = b3Body_GetWorldPoint(myBodyIdB, jointDef.base.localFrameB.p);
-jointDef.length = b3Length(b3SubPos(anchorB, anchorA));
-jointDef.base.collideConnected = true;
+jointDef.restLength = b3Length(b3SubPos(anchorB, anchorA));
+jointDef.base.enableCollision = true;
 
 b3JointId myJointId = b3CreateDistanceJoint(myWorldId, &jointDef);
 ```
@@ -401,7 +401,7 @@ jointDef.lowerTranslation = -5.0f;
 jointDef.upperTranslation = 2.5f;
 jointDef.enableLimit = true;
 jointDef.maxMotorForce = 1.0f;
-jointDef.motorSpeed = 0.0f;
+jointDef.motorVelocity = 0.0f;
 jointDef.enableMotor = true;
 
 b3JointId myJointId = b3CreatePrismaticJoint(myWorldId, &jointDef);
@@ -418,9 +418,9 @@ Using a prismatic joint is similar to using a revolute joint. Here are the relev
 
 ```c
 float b3PrismaticJoint_GetTranslation(b3JointId jointId);
-float b3PrismaticJoint_GetSpeed(b3JointId jointId);
+float b3PrismaticJoint_GetVelocity(b3JointId jointId);
 float b3PrismaticJoint_GetMotorForce(b3JointId jointId);
-void b3PrismaticJoint_SetMotorSpeed(b3JointId jointId, float motorSpeed);
+void b3PrismaticJoint_SetMotorVelocity(b3JointId jointId, float motorVelocity);
 void b3PrismaticJoint_SetMaxMotorForce(b3JointId jointId, float force);
 ```
 
@@ -487,22 +487,23 @@ jointDef.lowerAngle = -0.5f * B3_PI; // -90 degrees
 jointDef.upperAngle = 0.25f * B3_PI; // 45 degrees
 jointDef.enableLimit = true;
 jointDef.maxMotorTorque = 10.0f;
-jointDef.motorSpeed = 0.0f;
+jointDef.motorVelocity = 0.0f;
 jointDef.enableMotor = true;
 ```
 
-You can access a revolute joint's current angle, motor speed, and motor torque.
+You can access a revolute joint's current angle, angular velocity, motor velocity, and motor torque.
 
 ```c
 float angleInRadians = b3RevoluteJoint_GetAngle(myJointId);
-float speed = b3RevoluteJoint_GetMotorSpeed(myJointId);
+float velocity = b3RevoluteJoint_GetVelocity(myJointId);
+float motorVelocity = b3RevoluteJoint_GetMotorVelocity(myJointId);
 float currentTorque = b3RevoluteJoint_GetMotorTorque(myJointId);
 ```
 
 You can also update the motor parameters each step.
 
 ```c
-b3RevoluteJoint_SetMotorSpeed(myJointId, 20.0f);
+b3RevoluteJoint_SetMotorVelocity(myJointId, 20.0f);
 b3RevoluteJoint_SetMaxMotorTorque(myJointId, 100.0f);
 ```
 
@@ -512,7 +513,7 @@ can make the joint move back-and-forth like a sine-wave or according to whatever
 ```c
 // ... Game Loop Begin ...
 
-b3RevoluteJoint_SetMotorSpeed(myJointId, cosf(0.5f * time));
+b3RevoluteJoint_SetMotorVelocity(myJointId, cosf(0.5f * time));
 
 // ... Game Loop End ...
 ```
@@ -524,7 +525,7 @@ You can also use joint motors to track a desired joint angle. For example:
 
 float angleError = b3RevoluteJoint_GetAngle(myJointId) - angleTarget;
 float gain = 0.1f;
-b3RevoluteJoint_SetMotorSpeed(myJointId, -gain * angleError);
+b3RevoluteJoint_SetMotorVelocity(myJointId, -gain * angleError);
 
 // ... Game Loop End ...
 ```
@@ -623,7 +624,7 @@ jointDef.base.bodyIdB = chassisBodyId;
 jointDef.base.localFrameA.p = b3Body_GetLocalPoint(groundBodyId, hitPoint);
 jointDef.base.localFrameB.p = wheelMount;
 jointDef.base.localFrameB.q = b3MakeQuatFromAxisAngle(b3Vec3_axisZ, 0.5f * B3_PI);
-jointDef.base.collideConnected = true;
+jointDef.base.enableCollision = true;
 jointDef.normal = hitNormal;
 jointDef.radius = 0.55f;
 jointDef.maxSuspensionLength = 0.06f;
@@ -634,7 +635,7 @@ jointDef.suspensionDampingRatio = 0.5f;
 b3JointId myJointId = b3CreateTireJoint(myWorldId, &jointDef);
 ```
 
-Keep `collideConnected` true so the chassis still collides with the ground under it. While the
+Keep `enableCollision` true so the chassis still collides with the ground under it. While the
 wheel stays on the same ground body, update the joint in place each step with
 `b3TireJoint_SetContact()` and `b3TireJoint_SetBrakeForce()`. When the ground body changes, destroy
 the joint and create a new one, carrying the impulses from `b3TireJoint_GetSuspensionImpulse()` and

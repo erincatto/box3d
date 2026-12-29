@@ -52,7 +52,7 @@ b3MassData b3ComputeCapsuleMass( const b3Capsule* shape, float density )
 	return out;
 }
 
-b3AABB b3ComputeCapsuleAABB( const b3Capsule* shape, b3Transform transform )
+b3AABB b3ComputeCapsuleBounds( const b3Capsule* shape, b3Transform transform )
 {
 	float r = shape->radius;
 
@@ -90,15 +90,15 @@ bool b3OverlapCapsule( const b3Capsule* shape, b3Transform shapeTransform, const
 	input.useRadii = true;
 
 	b3SimplexCache cache = { 0 };
-	b3DistanceOutput output = b3ShapeDistance( &input, &cache, NULL, 0 );
+	b3DistanceOutput output = b3ComputeShapeDistance( &input, &cache, NULL, 0 );
 	return output.distance < B3_OVERLAP_SLOP;
 }
 
 // Precision Improvements for Ray / Sphere Intersection - Ray Tracing Gems 2019
 // http://www.codercorner.com/blog/?p=321
-b3CastOutput b3RayCastCapsule( const b3Capsule* shape, const b3RayCastInput* input )
+b3CastOutput b3CastRayCapsule( const b3Capsule* shape, const b3RayCastInput* input )
 {
-	B3_ASSERT( b3IsValidRay( input ) );
+	B3_ASSERT( b3IsValidRayCastInput( input ) );
 
 	b3Vec3 c1 = shape->center1;
 	b3Vec3 c2 = shape->center2;
@@ -116,7 +116,7 @@ b3CastOutput b3RayCastCapsule( const b3Capsule* shape, const b3RayCastInput* inp
 	{
 		b3Vec3 sphereCenter = b3MulSV( 0.5f, b3Add( shape->center1, shape->center2 ) );
 		b3Sphere sphere = { sphereCenter, shape->radius };
-		return b3RayCastSphere( &sphere, input );
+		return b3CastRaySphere( &sphere, input );
 	}
 
 	// Vector from first center to ray origin.
@@ -167,14 +167,14 @@ b3CastOutput b3RayCastCapsule( const b3Capsule* shape, const b3RayCastInput* inp
 			.radius = r,
 		};
 
-		return b3RayCastSphere( &sphere, input );
+		return b3CastRaySphere( &sphere, input );
 	}
 
 	// Ray axis. A zero length ray reaching here starts outside the capsule, so it misses.
-	// Same zero length convention as b3RayCastSphere.
+	// Same zero length convention as b3CastRaySphere.
 	b3Vec3 dr = input->translation;
 	float rayLength;
-	b3Vec3 rayAxis = b3GetLengthAndNormalize( &rayLength, dr );
+	b3Vec3 rayAxis = b3GetLengthAndNormalize( dr, &rayLength );
 	if ( rayLength == 0.0f )
 	{
 		return output;
@@ -310,7 +310,7 @@ b3CastOutput b3RayCastCapsule( const b3Capsule* shape, const b3RayCastInput* inp
 			.radius = r,
 		};
 
-		return b3RayCastSphere( &sphere, input );
+		return b3CastRaySphere( &sphere, input );
 	}
 
 	// Outside c2 end?
@@ -322,7 +322,7 @@ b3CastOutput b3RayCastCapsule( const b3Capsule* shape, const b3RayCastInput* inp
 			.radius = r,
 		};
 
-		return b3RayCastSphere( &sphere, input );
+		return b3CastRaySphere( &sphere, input );
 	}
 
 	// Hit point on capsule side, relative to c1.
@@ -339,7 +339,7 @@ b3CastOutput b3RayCastCapsule( const b3Capsule* shape, const b3RayCastInput* inp
 	return output;
 }
 
-b3CastOutput b3ShapeCastCapsule( const b3Capsule* capsule, const b3ShapeCastInput* input )
+b3CastOutput b3CastShapeCapsule( const b3Capsule* capsule, const b3ShapeCastInput* input )
 {
 	b3ShapeCastPairInput pairInput;
 	pairInput.proxyA = (b3ShapeProxy){ &capsule->center1, 2, capsule->radius };
@@ -349,7 +349,7 @@ b3CastOutput b3ShapeCastCapsule( const b3Capsule* capsule, const b3ShapeCastInpu
 	pairInput.maxFraction = input->maxFraction;
 	pairInput.canEncroach = input->canEncroach;
 
-	b3CastOutput output = b3ShapeCast( &pairInput );
+	b3CastOutput output = b3CastShape( &pairInput );
 	return output;
 }
 
@@ -357,11 +357,11 @@ int b3CollideMoverAndCapsule( b3PlaneResult* result, const b3Capsule* shape, con
 {
 	float totalRadius = mover->radius + shape->radius;
 
-	b3SegmentDistanceResult approach = b3SegmentDistance( shape->center1, shape->center2, mover->center1, mover->center2 );
+	b3SegmentDistanceResult approach = b3ComputeSegmentDistance( shape->center1, shape->center2, mover->center1, mover->center2 );
 
 	// The normal points from the shape toward the mover.
 	float distance;
-	b3Vec3 normal = b3GetLengthAndNormalize( &distance, b3Sub( approach.point2, approach.point1 ) );
+	b3Vec3 normal = b3GetLengthAndNormalize( b3Sub( approach.point2, approach.point1 ), &distance );
 
 	if ( distance > totalRadius )
 	{
@@ -374,7 +374,7 @@ int b3CollideMoverAndCapsule( b3PlaneResult* result, const b3Capsule* shape, con
 		// Deep overlap: the core segments intersect. Pick an arbitrary direction perpendicular
 		// the to capsule axis.
 		float moverLength;
-		b3Vec3 moverAxis = b3GetLengthAndNormalize( &moverLength, b3Sub( mover->center2, mover->center1 ) );
+		b3Vec3 moverAxis = b3GetLengthAndNormalize( b3Sub( mover->center2, mover->center1 ), &moverLength );
 		normal = moverLength > linearSlop ? b3Perp( moverAxis ) : b3Vec3_axisY;
 		distance = 0.0f;
 	}

@@ -140,20 +140,20 @@ typedef struct MyRayCastContext
     b3Pos point;
     b3Vec3 normal;
     float fraction;
-    uint64_t userMaterialId;
+    uint64_t userMaterial;
     int triangleIndex;
     int childIndex;
 } MyRayCastContext;
 
 float MyCastCallback(b3ShapeId shapeId, b3Pos point, b3Vec3 normal, float fraction,
-                     uint64_t userMaterialId, int triangleIndex, int childIndex, void* context)
+                     uint64_t userMaterial, int triangleIndex, int childIndex, void* context)
 {
     MyRayCastContext* myContext = context;
     myContext->shapeId = shapeId;
     myContext->point = point;
     myContext->normal = normal;
     myContext->fraction = fraction;
-    myContext->userMaterialId = userMaterialId;
+    myContext->userMaterial = userMaterial;
     myContext->triangleIndex = triangleIndex;
     myContext->childIndex = childIndex;
     return fraction;

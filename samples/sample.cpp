@@ -388,7 +388,7 @@ void Sample::FinishRecording()
 	b3World_StopRecording( m_worldId );
 
 	// The buffer is freed either way, so a failed write has to be said out loud
-	if ( b3SaveRecordingToFile( m_recording, m_context->recordingFile ) )
+	if ( b3Recording_SaveToFile( m_recording, m_context->recordingFile ) )
 	{
 		snprintf( m_context->savedRecordingFile, sizeof( m_context->savedRecordingFile ), "%s", m_context->recordingFile );
 	}
@@ -476,7 +476,7 @@ void Sample::Step()
 		b3Body_SetTargetTransform( m_mouseBodyId, { m_mousePoint, b3Quat_identity }, timeStep, true );
 	}
 
-	b3World_EnableSleeping( m_worldId, m_context->enableSleep );
+	b3World_EnableSleep( m_worldId, m_context->enableSleep );
 	b3World_EnableWarmStarting( m_worldId, m_context->enableWarmStarting );
 	b3World_EnableContinuous( m_worldId, m_context->enableContinuous );
 	b3World_SetRestitutionIterations( m_worldId, m_context->restitutionIterations );
@@ -523,7 +523,7 @@ void Sample::Step()
 				m_triangleIndex = result.triangleIndex;
 			}
 
-			m_userMaterialId = result.userMaterialId;
+			m_userMaterialId = result.userMaterial;
 		}
 	}
 
@@ -600,7 +600,7 @@ void FrameSelection( SampleContext* context )
 	b3BodyId bodyId = sample->FocusBody();
 	if ( B3_IS_NON_NULL( bodyId ) )
 	{
-		cam.Frame( b3Body_ComputeAABB( bodyId ), aspect, 1.5f );
+		cam.Frame( b3Body_ComputeBounds( bodyId ), aspect, 1.5f );
 		return;
 	}
 
@@ -638,7 +638,7 @@ b3BodyId Sample::AddGroundBox( float extent )
 b3JointId CreateMotionLock( b3BodyId groundId, b3BodyId bodyId, MotionLockFlags flags )
 {
 	// Fixed rotation is a zero inverse inertia on the body, not a constraint
-	b3Body_SetFixedRotation( bodyId, flags.rotation == e_fixedRotation );
+	b3Body_SetRotationFixed( bodyId, flags.rotation == e_fixedRotation );
 
 	b3MotionLockJointDef jointDef = b3DefaultMotionLockJointDef();
 	jointDef.lockLinearX = flags.linearX;

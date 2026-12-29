@@ -110,7 +110,7 @@ static int TreeQueryBruteForce( void )
 		b3AABB queryBox = RandomBox( 7.0f, 3.0f );
 
 		HitSet treeHits = { 0 };
-		b3DynamicTree_Query( &tree, queryBox, B3_DEFAULT_MASK_BITS, false, CollectCallback, &treeHits );
+		b3DynamicTree_OverlapAABB( &tree, queryBox, B3_DEFAULT_MASK_BITS, false, CollectCallback, &treeHits );
 
 		HitSet bruteHits = { 0 };
 		for ( int i = 0; i < PROXY_COUNT; ++i )
@@ -185,7 +185,7 @@ static int TreeMoveRefitRebuild( void )
 		b3AABB rootBounds = b3DynamicTree_GetRootBounds( &tree );
 		for ( int i = 0; i < PROXY_COUNT; ++i )
 		{
-			ENSURE( b3AABB_Contains( b3DynamicTree_GetAABB( &tree, proxies[i] ), boxes[i] ) );
+			ENSURE( b3AABB_Contains( b3DynamicTree_GetProxyBounds( &tree, proxies[i] ), boxes[i] ) );
 			ENSURE( b3AABB_Contains( rootBounds, boxes[i] ) );
 			ENSURE( (int)b3DynamicTree_GetUserData( &tree, proxies[i] ) == i );
 		}
@@ -193,7 +193,7 @@ static int TreeMoveRefitRebuild( void )
 		b3AABB queryBox = RandomBox( 7.0f, 3.0f );
 
 		HitSet treeHits = { 0 };
-		b3DynamicTree_Query( &tree, queryBox, B3_DEFAULT_MASK_BITS, false, CollectCallback, &treeHits );
+		b3DynamicTree_OverlapAABB( &tree, queryBox, B3_DEFAULT_MASK_BITS, false, CollectCallback, &treeHits );
 
 		HitSet bruteHits = { 0 };
 		for ( int i = 0; i < PROXY_COUNT; ++i )
@@ -259,12 +259,12 @@ static int TreeDestroyScrambled( void )
 	{
 		ENSURE( alive[i] );
 		ENSURE( (int)b3DynamicTree_GetUserData( &tree, proxies[i] ) == i );
-		ENSURE( b3AABB_Contains( b3DynamicTree_GetAABB( &tree, proxies[i] ), boxes[i] ) );
+		ENSURE( b3AABB_Contains( b3DynamicTree_GetProxyBounds( &tree, proxies[i] ), boxes[i] ) );
 	}
 
 	b3AABB queryBox = { { -10.0f, -10.0f, -10.0f }, { 10.0f, 10.0f, 10.0f } };
 	HitSet treeHits = { 0 };
-	b3DynamicTree_Query( &tree, queryBox, B3_DEFAULT_MASK_BITS, false, CollectCallback, &treeHits );
+	b3DynamicTree_OverlapAABB( &tree, queryBox, B3_DEFAULT_MASK_BITS, false, CollectCallback, &treeHits );
 
 	HitSet bruteHits = { 0 };
 	for ( int i = 0; i < PROXY_COUNT; ++i )
@@ -291,7 +291,7 @@ static int TreeDestroyScrambled( void )
 
 	// Queries on an empty tree must be silent
 	HitSet emptyHits = { 0 };
-	b3DynamicTree_Query( &tree, queryBox, B3_DEFAULT_MASK_BITS, false, CollectCallback, &emptyHits );
+	b3DynamicTree_OverlapAABB( &tree, queryBox, B3_DEFAULT_MASK_BITS, false, CollectCallback, &emptyHits );
 	ENSURE( emptyHits.count == 0 );
 
 	b3DynamicTree_Destroy( &tree );
@@ -331,14 +331,14 @@ static int TreeLeafRoot( void )
 
 	LeafRootHit hit = { 0 };
 	b3AABB hitBox = { { 0.5f, 0.5f, 0.5f }, { 2.0f, 2.0f, 2.0f } };
-	b3DynamicTree_Query( &tree, hitBox, B3_DEFAULT_MASK_BITS, false, LeafRootCallback, &hit );
+	b3DynamicTree_OverlapAABB( &tree, hitBox, B3_DEFAULT_MASK_BITS, false, LeafRootCallback, &hit );
 	ENSURE( hit.count == 1 );
 	ENSURE( hit.proxyId == proxyId );
 	ENSURE( hit.userData == 7 );
 
 	hit.count = 0;
 	b3AABB missBox = { { 4.0f, 4.0f, 4.0f }, { 5.0f, 5.0f, 5.0f } };
-	b3DynamicTree_Query( &tree, missBox, B3_DEFAULT_MASK_BITS, false, LeafRootCallback, &hit );
+	b3DynamicTree_OverlapAABB( &tree, missBox, B3_DEFAULT_MASK_BITS, false, LeafRootCallback, &hit );
 	ENSURE( hit.count == 0 );
 
 	// The rebuild has one build leaf and the refit has nothing above it
@@ -350,7 +350,7 @@ static int TreeLeafRoot( void )
 
 	b3AABB grown = b3AABB_Inflate( box, 1.0f );
 	b3DynamicTree_EnlargeProxy( &tree, proxyId, grown );
-	ENSURE( b3AABB_Contains( b3DynamicTree_GetAABB( &tree, proxyId ), grown ) );
+	ENSURE( b3AABB_Contains( b3DynamicTree_GetProxyBounds( &tree, proxyId ), grown ) );
 
 	b3DynamicTree_Destroy( &tree );
 	return 0;
@@ -388,7 +388,7 @@ static int TreeCategoryFilter( void )
 		bool requireAll = requireAlls[pass];
 
 		HitSet treeHits = { 0 };
-		b3DynamicTree_Query( &tree, queryBox, mask, requireAll, CollectCallback, &treeHits );
+		b3DynamicTree_OverlapAABB( &tree, queryBox, mask, requireAll, CollectCallback, &treeHits );
 
 		HitSet bruteHits = { 0 };
 		for ( int i = 0; i < PROXY_COUNT; ++i )
@@ -407,7 +407,7 @@ static int TreeCategoryFilter( void )
 
 	// requireAll with two bits can never match a single bit proxy
 	HitSet noHits = { 0 };
-	b3DynamicTree_Query( &tree, queryBox, 0x5ull, true, CollectCallback, &noHits );
+	b3DynamicTree_OverlapAABB( &tree, queryBox, 0x5ull, true, CollectCallback, &noHits );
 	ENSURE( noHits.count == 0 );
 
 	// Changing the bits has to change the filter without touching the structure
@@ -416,7 +416,7 @@ static int TreeCategoryFilter( void )
 	b3DynamicTree_Validate( &tree );
 
 	HitSet oneHit = { 0 };
-	b3DynamicTree_Query( &tree, queryBox, 0x8ull, false, CollectCallback, &oneHit );
+	b3DynamicTree_OverlapAABB( &tree, queryBox, 0x8ull, false, CollectCallback, &oneHit );
 	ENSURE( oneHit.count == 1 );
 	ENSURE( oneHit.ids[0] == 0 );
 
@@ -487,7 +487,7 @@ static int TreeCastBruteForce( void )
 		b3RayCastInput rayInput = { .origin = origin, .translation = translation, .maxFraction = 1.0f };
 
 		HitSet treeHits = { 0 };
-		b3DynamicTree_RayCast( &tree, &rayInput, B3_DEFAULT_MASK_BITS, false, RayCastCollectCallback, &treeHits );
+		b3DynamicTree_CastRay( &tree, &rayInput, B3_DEFAULT_MASK_BITS, false, RayCastCollectCallback, &treeHits );
 		ENSURE( treeHits.bad == false );
 
 		// The tree may report a superset because it tests the node box, not the shape. Every
@@ -528,7 +528,7 @@ static int TreeCastBruteForce( void )
 		b3BoxCastInput boxInput = { .box = castBox, .translation = translation, .maxFraction = 1.0f };
 
 		HitSet boxHits = { 0 };
-		b3DynamicTree_BoxCast( &tree, &boxInput, B3_DEFAULT_MASK_BITS, false, BoxCastCollectCallback, &boxHits );
+		b3DynamicTree_CastBox( &tree, &boxInput, B3_DEFAULT_MASK_BITS, false, BoxCastCollectCallback, &boxHits );
 		ENSURE( boxHits.bad == false );
 
 		for ( int j = 0; j < treeHits.count; ++j )

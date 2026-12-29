@@ -67,7 +67,7 @@ which makes performance dip.
 ## Query origins
 
 `b3World_OverlapShape`, `b3World_CastShape`, `b3World_CastRay`, `b3World_CastRayClosest`,
-`b3Shape_RayCast`, `b3World_CastMover`, and `b3World_CollideMover` all take a `b3Pos` origin, and
+`b3Shape_CastRay`, `b3World_CastMover`, and `b3World_CollideMover` all take a `b3Pos` origin, and
 the query geometry is relative to that origin: the proxy points, the ray translation (whose origin
 is the ray start), the mover capsule, and the planes `b3World_CollideMover` returns.
 
@@ -90,7 +90,7 @@ Internally, broad-phase bounds are converted to world float with outward roundin
 conservative and an overlapping shape is always found. Ray and shape casts traverse the tree with
 float bounds, while the detailed narrow-phase collision is done in local relative coordinates to
 preserve accuracy. Hit points from `b3World_CastRay`, `b3World_CastRayClosest`, `b3World_CastShape`,
-and `b3Shape_RayCast` (via `b3WorldCastOutput`) come back as world `b3Pos`.
+and `b3Shape_CastRay` (via `b3WorldCastOutput`) come back as world `b3Pos`.
 
 ## Debug drawing
 

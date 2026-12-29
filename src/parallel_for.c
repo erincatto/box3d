@@ -44,7 +44,7 @@ void b3ResetTaskBatch( b3StepContext* stepContext )
 	stepContext->joinTree = false;
 }
 
-void b3AddTask( b3StepContext* stepContext, b3TaskType type, b3TaskCallback* fcn, void* context )
+void b3AddTask( b3StepContext* stepContext, b3TaskType type, b3TaskFcn* fcn, void* context )
 {
 	int index = stepContext->batchTaskBase + stepContext->batchTaskCount;
 	B3_ASSERT( 1 <= index && index < B3_STEP_TASK_CAPACITY );
@@ -65,7 +65,7 @@ void b3AddTask( b3StepContext* stepContext, b3TaskType type, b3TaskCallback* fcn
 	stepContext->taskCount += 1;
 }
 
-void b3StageDeferredTask( b3StepContext* stepContext, b3TaskType type, b3TaskCallback* fcn, void* context )
+void b3StageDeferredTask( b3StepContext* stepContext, b3TaskType type, b3TaskFcn* fcn, void* context )
 {
 	B3_ASSERT( stepContext->treeStaged == false );
 

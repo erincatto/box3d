@@ -106,20 +106,20 @@ shape geometry:
   can create GPU geometry and return an opaque `void*` handle.
 - `destroyDebugShape` is called when the shape is modified or destroyed so you can release that
   handle.
-- `DrawShapeFcn` receives that handle along with the current `b3WorldTransform` and color, allowing
+- `drawShapeFcn` receives that handle along with the current `b3WorldTransform` and color, allowing
   efficient multi-pass rendering without re-uploading geometry.
 
 Set the options for what you want to draw, then call `b3World_Draw()` after the world step.
 
 ```c
 b3DebugDraw debugDraw = b3DefaultDebugDraw();
-debugDraw.DrawShapeFcn = MyDrawShape;
-debugDraw.DrawSegmentFcn = MyDrawSegment;
-debugDraw.DrawTransformFcn = MyDrawTransform;
-debugDraw.DrawPointFcn = MyDrawPoint;
-debugDraw.DrawBoundsFcn = MyDrawBounds;
-debugDraw.DrawBoxFcn = MyDrawBox;
-debugDraw.DrawStringFcn = MyDrawString;
+debugDraw.drawShapeFcn = MyDrawShape;
+debugDraw.drawSegmentFcn = MyDrawSegment;
+debugDraw.drawTransformFcn = MyDrawTransform;
+debugDraw.drawPointFcn = MyDrawPoint;
+debugDraw.drawBoundsFcn = MyDrawBounds;
+debugDraw.drawBoxFcn = MyDrawBox;
+debugDraw.drawStringFcn = MyDrawString;
 debugDraw.context = myRenderer;
 debugDraw.drawingBounds = myCameraBounds;
 debugDraw.drawJoints = true;
@@ -242,7 +242,7 @@ Note that continuous collision does not generate contact events. Instead they ar
 time step. However, continuous collision will invoke `b3PreSolveFcn` when `enablePreSolveEvents` is
 set.
 
-<!-- todo_doc: Box2D v3.2 split pre-solve into b2PreSolveCallbackFcn (mutable manifold) and b2PreContinuousCallbackFcn. Update this section and contact.md if Box3D adopts the same split. -->
+<!-- todo_doc: Box2D v3.2 split pre-solve into b2PreSolveFcn (mutable manifold) and b2PreContinuousFcn. Update this section and contact.md if Box3D adopts the same split. -->
 
 ### hit events
 

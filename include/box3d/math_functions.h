@@ -328,7 +328,7 @@ B3_FORCE_INLINE b3Vec3 b3Normalize( b3Vec3 a )
 
 /// Normalize a vector and return the length. Returns a zero vector
 /// if the input is very small.
-B3_INLINE b3Vec3 b3GetLengthAndNormalize( float* length, b3Vec3 a )
+B3_INLINE b3Vec3 b3GetLengthAndNormalize( b3Vec3 a, float* length )
 {
 	float lengthSquared = a.x * a.x + a.y * a.y + a.z * a.z;
 	if ( lengthSquared > 1000.0f * FLT_MIN )
@@ -573,7 +573,7 @@ B3_INLINE b3Quat b3MakeQuatFromAxisAngle( b3Vec3 axis, float radians )
 }
 
 /// Get the axis and angle from a quaternion. Assumes the quaternion is normalized.
-B3_INLINE b3Vec3 b3GetAxisAngle( float* radians, b3Quat q )
+B3_INLINE b3Vec3 b3GetAxisAngle( b3Quat q, float* radians )
 {
 	float length = sqrtf( q.v.x * q.v.x + q.v.y * q.v.y + q.v.z * q.v.z );
 	*radians = 2.0f * b3Atan2( length, q.s );
@@ -736,7 +736,7 @@ B3_INLINE b3Pos b3OffsetPos( b3Pos p, b3Vec3 d )
 }
 
 /// World position interpolation for sweeps and sampling.
-B3_INLINE b3Pos b3LerpPosition( b3Pos a, b3Pos b, float t )
+B3_INLINE b3Pos b3LerpPos( b3Pos a, b3Pos b, float t )
 {
 	return B3_LITERAL( b3Pos ){
 		( 1.0f - t ) * a.x + t * b.x,
@@ -789,7 +789,7 @@ B3_INLINE b3Transform b3ToRelativeTransform( b3WorldTransform t, b3Pos base )
 }
 
 /// Promote a float transform to a world transform. Lossless.
-B3_INLINE b3WorldTransform b3MakeWorldTransform( b3Transform t )
+B3_INLINE b3WorldTransform b3ToWorldTransform( b3Transform t )
 {
 	b3WorldTransform w;
 	w.p = b3ToPos( t.p );
@@ -895,7 +895,7 @@ B3_INLINE b3Matrix3 b3Transpose( b3Matrix3 m )
 }
 
 /// General matrix inverse.
-B3_INLINE b3Matrix3 b3InvertMatrix( b3Matrix3 m )
+B3_INLINE b3Matrix3 b3InvertMatrix3( b3Matrix3 m )
 {
 	float det = b3Det( m );
 	if ( b3AbsFloat( det ) > 1000.0f * FLT_MIN )
@@ -914,7 +914,7 @@ B3_INLINE b3Matrix3 b3InvertMatrix( b3Matrix3 m )
 
 /// Solve a matrix equation.
 /// @return inv(m) * a
-B3_FORCE_INLINE b3Vec3 b3Solve3( b3Matrix3 m, b3Vec3 a )
+B3_FORCE_INLINE b3Vec3 b3SolveMatrix3( b3Matrix3 m, b3Vec3 a )
 {
 	float det = b3Det( m );
 	if ( b3AbsFloat( det ) > 1000.0f * FLT_MIN )
@@ -967,7 +967,7 @@ B3_INLINE b3Matrix3 b3AbsMatrix3( b3Matrix3 m )
 
 /// Make a matrix from a quaternion. This is useful if you need to
 /// rotate many vectors.
-/// The force inline improves the performance of b3ShapeDistance.
+/// The force inline improves the performance of b3ComputeShapeDistance.
 B3_FORCE_INLINE b3Matrix3 b3MakeMatrixFromQuat( b3Quat q )
 {
 	float xx = q.v.x * q.v.x;
@@ -1023,20 +1023,20 @@ B3_INLINE bool b3AABB_Contains( b3AABB a, b3AABB b )
 }
 
 /// Get the surface area of an axis-aligned bounding box.
-B3_INLINE float b3AABB_Area( b3AABB a )
+B3_INLINE float b3AABB_GetArea( b3AABB a )
 {
 	b3Vec3 delta = b3Sub( a.upperBound, a.lowerBound );
 	return 2.0f * ( delta.x * delta.y + delta.y * delta.z + delta.z * delta.x );
 }
 
 /// Get the center of an axis-aligned bounding box.
-B3_INLINE b3Vec3 b3AABB_Center( b3AABB a )
+B3_INLINE b3Vec3 b3AABB_GetCenter( b3AABB a )
 {
 	return b3MulSV( 0.5f, b3Add( a.upperBound, a.lowerBound ) );
 }
 
 /// Get the extents (half-widths) of an axis-aligned bounding box.
-B3_INLINE b3Vec3 b3AABB_Extents( b3AABB a )
+B3_INLINE b3Vec3 b3AABB_GetExtents( b3AABB a )
 {
 	return b3MulSV( 0.5f, b3Sub( a.upperBound, a.lowerBound ) );
 }
@@ -1081,9 +1081,9 @@ B3_INLINE bool b3AABB_Overlaps( b3AABB a, b3AABB b )
 /// applied.
 B3_FORCE_INLINE b3AABB b3AABB_Transform( b3Transform transform, b3AABB a )
 {
-	b3Vec3 center = b3TransformPoint( transform, b3AABB_Center( a ) );
+	b3Vec3 center = b3TransformPoint( transform, b3AABB_GetCenter( a ) );
 	b3Matrix3 m = b3MakeMatrixFromQuat( transform.q );
-	b3Vec3 extent = b3MulMV( b3AbsMatrix3( m ), b3AABB_Extents( a ) );
+	b3Vec3 extent = b3MulMV( b3AbsMatrix3( m ), b3AABB_GetExtents( a ) );
 	b3AABB out = { b3Sub( center, extent ), b3Add( center, extent ) };
 	return out;
 }
@@ -1122,7 +1122,7 @@ B3_API b3Vec3 b3PointToSegmentDistance( b3Vec3 a, b3Vec3 b, b3Vec3 q );
 B3_API b3SegmentDistanceResult b3LineDistance( b3Vec3 p1, b3Vec3 d1, b3Vec3 p2, b3Vec3 d2 );
 
 /// Compute the closest points on two line segments.
-B3_API b3SegmentDistanceResult b3SegmentDistance( b3Vec3 p1, b3Vec3 q1, b3Vec3 p2, b3Vec3 q2 );
+B3_API b3SegmentDistanceResult b3ComputeSegmentDistance( b3Vec3 p1, b3Vec3 q1, b3Vec3 p2, b3Vec3 q2 );
 
 /// Is this a valid number? Not NaN or infinity.
 B3_API bool b3IsValidFloat( float a );
@@ -1152,7 +1152,7 @@ B3_API bool b3IsSaneAABB( b3AABB a );
 B3_API bool b3IsValidPlane( b3Plane a );
 
 /// Is this a valid world position? Not NaN or infinity.
-B3_API bool b3IsValidPosition( b3Pos p );
+B3_API bool b3IsValidPos( b3Pos p );
 
 /// Is this a valid world transform? Not NaN or infinity. Rotation is normalized.
 B3_API bool b3IsValidWorldTransform( b3WorldTransform t );
@@ -1232,7 +1232,35 @@ B3_FORCE_INLINE b3Vec3 operator-( b3Vec3 a, b3Vec3 b )
 	return { a.x - b.x, a.y - b.y, a.z - b.z };
 }
 
+/// Binary vector equality.
+B3_FORCE_INLINE bool operator==( b3Vec3 a, b3Vec3 b )
+{
+	return a.x == b.x && a.y == b.y && a.z == b.z;
+}
+
+/// Binary vector inequality.
+B3_FORCE_INLINE bool operator!=( b3Vec3 a, b3Vec3 b )
+{
+	return a.x != b.x || a.y != b.y || a.z != b.z;
+}
+
 #if defined( BOX3D_DOUBLE_PRECISION )
+
+/// Offset a world position by a vector.
+B3_FORCE_INLINE void operator+=( b3Pos& a, b3Vec3 b )
+{
+	a.x += b.x;
+	a.y += b.y;
+	a.z += b.z;
+}
+
+/// Offset a world position by a vector.
+B3_FORCE_INLINE void operator-=( b3Pos& a, b3Vec3 b )
+{
+	a.x -= b.x;
+	a.y -= b.y;
+	a.z -= b.z;
+}
 
 /// Offset a world position by a vector.
 B3_FORCE_INLINE b3Pos operator+( b3Pos a, b3Vec3 b )
@@ -1250,6 +1278,18 @@ B3_FORCE_INLINE b3Pos operator-( b3Pos a, b3Vec3 b )
 B3_FORCE_INLINE b3Vec3 operator-( b3Pos a, b3Pos b )
 {
 	return { (float)( a.x - b.x ), (float)( a.y - b.y ), (float)( a.z - b.z ) };
+}
+
+/// Binary world position equality.
+B3_FORCE_INLINE bool operator==( b3Pos a, b3Pos b )
+{
+	return a.x == b.x && a.y == b.y && a.z == b.z;
+}
+
+/// Binary world position inequality.
+B3_FORCE_INLINE bool operator!=( b3Pos a, b3Pos b )
+{
+	return a.x != b.x || a.y != b.y || a.z != b.z;
 }
 
 #endif

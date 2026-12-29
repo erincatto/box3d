@@ -710,7 +710,7 @@ static void b3ComputeWitnessPoints( const b3Simplex* simplex, b3Vec3* vertexA, b
 	}
 }
 
-b3DistanceOutput b3ShapeDistance( const b3DistanceInput* input, b3SimplexCache* cache, b3Simplex* simplexes, int simplexCapacity )
+b3DistanceOutput b3ComputeShapeDistance( const b3DistanceInput* input, b3SimplexCache* cache, b3Simplex* simplexes, int simplexCapacity )
 {
 	// The query runs in frame A using the relative pose of B in A.
 	b3Transform xf = input->transform;
@@ -836,7 +836,7 @@ b3DistanceOutput b3ShapeDistance( const b3DistanceInput* input, b3SimplexCache* 
 		{
 			simplexes[simplexIndex] = simplex;
 			simplexIndex += 1;
-			distanceOutput.iterations = iteration;
+			distanceOutput.iterationCount = iteration;
 			distanceOutput.simplexCount = simplexIndex;
 		}
 
@@ -849,7 +849,7 @@ b3DistanceOutput b3ShapeDistance( const b3DistanceInput* input, b3SimplexCache* 
 			distanceOutput.pointB = localPointB;
 			distanceOutput.normal = b3Vec3_zero;
 			distanceOutput.distance = 0.0f;
-			distanceOutput.iterations = iteration;
+			distanceOutput.iterationCount = iteration;
 			distanceOutput.simplexCount = simplexIndex;
 			return distanceOutput;
 		}
@@ -949,7 +949,7 @@ b3DistanceOutput b3ShapeDistance( const b3DistanceInput* input, b3SimplexCache* 
 			distanceOutput.pointB = localPointB;
 			distanceOutput.normal = b3Vec3_zero;
 			distanceOutput.distance = 0.0f;
-			distanceOutput.iterations = iteration;
+			distanceOutput.iterationCount = iteration;
 			distanceOutput.simplexCount = simplexIndex;
 			B3_VALIDATE( b3Distance( localPointA, localPointB ) < FLT_EPSILON );
 			return distanceOutput;
@@ -998,7 +998,7 @@ b3DistanceOutput b3ShapeDistance( const b3DistanceInput* input, b3SimplexCache* 
 
 	distanceOutput.pointA = localPointA;
 	distanceOutput.pointB = localPointB;
-	distanceOutput.iterations = iteration;
+	distanceOutput.iterationCount = iteration;
 	distanceOutput.simplexCount = simplexIndex;
 
 	normal = b3Normalize( normal );
@@ -1041,7 +1041,7 @@ b3DistanceOutput b3ShapeDistance( const b3DistanceInput* input, b3SimplexCache* 
 // t = [target - (c2 - c1) * n] / [(dp2 - dp1) * n]
 // t = (target - d) / [(dp2 - dp1) * n]
 
-b3CastOutput b3ShapeCast( const b3ShapeCastPairInput* input )
+b3CastOutput b3CastShape( const b3ShapeCastPairInput* input )
 {
 	// Compute tolerance
 	float linearSlop = B3_LINEAR_SLOP;
@@ -1075,9 +1075,9 @@ b3CastOutput b3ShapeCast( const b3ShapeCastPairInput* input )
 
 	for ( ; iteration < maxIterations; ++iteration )
 	{
-		output.iterations += 1;
+		output.iterationCount += 1;
 
-		distanceOutput = b3ShapeDistance( &distanceInput, &cache, NULL, 0 );
+		distanceOutput = b3ComputeShapeDistance( &distanceInput, &cache, NULL, 0 );
 
 		if ( distanceOutput.distance < target + tolerance )
 		{
@@ -1679,7 +1679,7 @@ static void b3ForceFixedAxis( b3SeparationFunction* fcn, float beta )
 }
 
 // Time of Impact using root finding
-b3TOIOutput b3TimeOfImpact( const b3TOIInput* input )
+b3TOIOutput b3ComputeTimeOfImpact( const b3TOIInput* input )
 {
 	b3TOIOutput output = { 0 };
 
@@ -1731,7 +1731,7 @@ b3TOIOutput b3TimeOfImpact( const b3TOIInput* input )
 		b3Transform xfA = b3GetSweepTransform( &sweepA, t1 );
 		b3Transform xfB = b3GetSweepTransform( &sweepB, t1 );
 		distanceInput.transform = b3InvMulTransforms( xfA, xfB );
-		b3DistanceOutput distanceOutput = b3ShapeDistance( &distanceInput, &cache, NULL, 0 );
+		b3DistanceOutput distanceOutput = b3ComputeShapeDistance( &distanceInput, &cache, NULL, 0 );
 		output.distance = distanceOutput.distance;
 
 		// The distance query runs in frame A, project the witness data back to the shifted world

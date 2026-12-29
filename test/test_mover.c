@@ -238,7 +238,7 @@ static b3SurfaceMaterial MakeMaterial( float friction, uint64_t userId )
 {
 	b3SurfaceMaterial m = b3DefaultSurfaceMaterial();
 	m.friction = friction;
-	m.userMaterialId = userId;
+	m.userMaterial = userId;
 	return m;
 }
 
@@ -395,9 +395,9 @@ static int MoverWorldCompoundMeshMaterials( void )
 	ENSURE( compound->materialCount == 3 );
 
 	const b3SurfaceMaterial* bakedMaterials = b3GetCompoundMaterials( compound );
-	ENSURE( bakedMaterials[0].userMaterialId == 303 );
-	ENSURE( bakedMaterials[1].userMaterialId == 101 );
-	ENSURE( bakedMaterials[2].userMaterialId == 202 );
+	ENSURE( bakedMaterials[0].userMaterial == 303 );
+	ENSURE( bakedMaterials[1].userMaterial == 101 );
+	ENSURE( bakedMaterials[2].userMaterial == 202 );
 
 	b3ShapeDef shapeDef = b3DefaultShapeDef();
 	b3CreateBakedCompoundShape( bodyId, &shapeDef, compound );
@@ -414,7 +414,7 @@ static int MoverWorldCompoundMeshMaterials( void )
 	ENSURE( hullCapture.planes[0].plane.normal.y > 0.99f );
 	ENSURE( hullCapture.planes[0].childIndex == 0 );
 	ENSURE( hullCapture.planes[0].materialIndex == 0 );
-	ENSURE( bakedMaterials[hullCapture.planes[0].materialIndex].userMaterialId == 303 );
+	ENSURE( bakedMaterials[hullCapture.planes[0].materialIndex].userMaterial == 303 );
 
 	// Mover over the second mesh triangle. The mesh reports triangle material 1, which the
 	// compound remaps through the child material table to the shared slot of meshMaterials[1].
@@ -427,7 +427,7 @@ static int MoverWorldCompoundMeshMaterials( void )
 	ENSURE( meshCapture.planes[0].plane.normal.y > 0.99f );
 	ENSURE( meshCapture.planes[0].childIndex == 1 );
 	ENSURE( meshCapture.planes[0].materialIndex == 2 );
-	ENSURE( bakedMaterials[meshCapture.planes[0].materialIndex].userMaterialId == 202 );
+	ENSURE( bakedMaterials[meshCapture.planes[0].materialIndex].userMaterial == 202 );
 
 	b3DestroyWorld( worldId );
 	b3DestroyCompound( compound );
@@ -673,7 +673,7 @@ static int MoverWorldMeshMaterialClamp( void )
 	// Base material only
 	b3ShapeDef shapeDef = b3DefaultShapeDef();
 	b3ShapeId shapeId = b3CreateMeshShape( bodyId, &shapeDef, mesh, (b3Vec3){ 1.0f, 1.0f, 1.0f } );
-	int shapeMaterialCount = b3Shape_GetMeshMaterialCount( shapeId );
+	int shapeMaterialCount = b3Shape_GetMeshSurfaceMaterialCount( shapeId );
 	ENSURE( shapeMaterialCount == 1 );
 
 	b3World_Step( worldId, 1.0f / 60.0f, 1 );

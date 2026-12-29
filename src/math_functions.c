@@ -146,7 +146,7 @@ bool b3IsValidPlane( b3Plane a )
 	return b3IsValidFloat( a.offset );
 }
 
-bool b3IsValidPosition( b3Pos p )
+bool b3IsValidPos( b3Pos p )
 {
 	if ( isnan( p.x ) || isnan( p.y ) || isnan( p.z ) )
 	{
@@ -163,7 +163,7 @@ bool b3IsValidPosition( b3Pos p )
 
 bool b3IsValidWorldTransform( b3WorldTransform t )
 {
-	return b3IsValidPosition( t.p ) && b3IsValidQuat( t.q );
+	return b3IsValidPos( t.p ) && b3IsValidQuat( t.q );
 }
 
 // Approximate cosine and sine for determinism. In my testing cosf and sinf produced
@@ -341,7 +341,7 @@ b3SegmentDistanceResult b3LineDistance( b3Vec3 p1, b3Vec3 d1, b3Vec3 p2, b3Vec3 
 	return result;
 }
 
-b3SegmentDistanceResult b3SegmentDistance( b3Vec3 p1, b3Vec3 q1, b3Vec3 p2, b3Vec3 q2 )
+b3SegmentDistanceResult b3ComputeSegmentDistance( b3Vec3 p1, b3Vec3 q1, b3Vec3 p2, b3Vec3 q2 )
 {
 	b3SegmentDistanceResult result;
 
@@ -566,7 +566,7 @@ b3Matrix3 b3Steiner( float mass, b3Vec3 origin )
 	return out;
 }
 
-bool b3IsValidRay( const b3RayCastInput* input )
+bool b3IsValidRayCastInput( const b3RayCastInput* input )
 {
 	bool isValid = b3IsValidVec3( input->origin ) && b3IsValidVec3( input->translation ) &&
 				   b3IsValidFloat( input->maxFraction ) && 0.0f <= input->maxFraction && input->maxFraction < B3_HUGE;

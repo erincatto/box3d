@@ -126,8 +126,9 @@ normally use Box3D to simulate movement.
 Keep in mind that the Box3D interface uses *radians*.
 
 ```c
-b3Body_SetTransform(myBodyId, position, rotation);
-b3WorldTransform transform = b3Body_GetTransform(myBodyId);
+b3WorldTransform transform = {position, rotation};
+b3Body_SetTransform(myBodyId, transform);
+transform = b3Body_GetTransform(myBodyId);
 b3Pos position = b3Body_GetPosition(myBodyId);
 b3Quat rotation = b3Body_GetRotation(myBodyId);
 ```
@@ -203,7 +204,7 @@ After setting a body's mass directly, you may wish to revert to the mass determi
 You can do this with:
 
 ```c
-b3Body_ApplyMassFromShapes(myBodyId);
+b3Body_UpdateMassFromShapes(myBodyId);
 ```
 
 The body's mass data is available through the following functions:
@@ -226,7 +227,7 @@ for (int i = 0; i < 100; ++i)
     b3Sphere sphere = {.center = {2.0f * i, 0.0f, 0.0f}, .radius = 0.5f};
     b3CreateSphereShape(myBodyId, &shapeDef, &sphere);
 }
-b3Body_ApplyMassFromShapes(myBodyId);
+b3Body_UpdateMassFromShapes(myBodyId);
 ```
 
 This turns an O(N^2) computation into an O(N) computation.
@@ -309,11 +310,11 @@ bool isAwake = b3Body_IsAwake(myBodyId);
 
 ## Fixed rotation {#fixed-rotation}
 
-You may want a body that translates but never rotates, such as a character. Set `fixedRotation` on
+You may want a body that translates but never rotates, such as a character. Set `isRotationFixed` on
 the body definition:
 
 ```c
-bodyDef.fixedRotation = true;
+bodyDef.isRotationFixed = true;
 ```
 
 Fixed rotation gives the body zero inverse rotational inertia, so contacts and joints cannot spin
@@ -321,8 +322,8 @@ it. The body still has its full mass and rotational inertia, so turning fixed ro
 restores the original behavior.
 
 ```c
-b3Body_SetFixedRotation(myBodyId, false);
-bool isFixedRotation = b3Body_IsFixedRotation(myBodyId);
+b3Body_SetRotationFixed(myBodyId, false);
+bool isFixedRotation = b3Body_IsRotationFixed(myBodyId);
 ```
 
 To restrict a body to a point, a line, or a plane, use a [motion lock joint](@ref motion-lock-joint).
@@ -393,8 +394,8 @@ You can create a body as disabled and later enable it.
 bodyDef.isEnabled = false;
 
 // Later ...
-b3Body_Enable(myBodyId);
-b3Body_Disable(myBodyId);
+b3Body_SetEnabled(myBodyId, true);
+b3Body_SetEnabled(myBodyId, false);
 bool isEnabled = b3Body_IsEnabled(myBodyId);
 ```
 

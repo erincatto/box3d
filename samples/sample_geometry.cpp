@@ -411,8 +411,8 @@ public:
 		b3Transform transform1 = { { -2.0f, 0.0f, 0.0f }, b3Quat_identity };
 		b3Transform transform2 = { { 2.0f, 0.0f, 0.0f }, b3Quat_identity };
 
-		DrawHull( b3MakeWorldTransform( transform1 ), m_original, MakeColor( b3_colorGreen ) );
-		DrawHull( b3MakeWorldTransform( transform2 ), m_hull, MakeColor( b3_colorYellow ) );
+		DrawHull( b3ToWorldTransform( transform1 ), m_original, MakeColor( b3_colorGreen ) );
+		DrawHull( b3ToWorldTransform( transform2 ), m_hull, MakeColor( b3_colorYellow ) );
 		DrawAxes( b3WorldTransform_identity, 1.0f );
 
 		DrawTextLine( "hull 1: area = %g, volume = %g, radius = %g", m_original->surfaceArea, m_original->volume,

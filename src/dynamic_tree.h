@@ -84,14 +84,14 @@ static inline b3TreeView b3MakeTreeView( const b3DynamicTree* tree )
 	return view;
 }
 
-b3TreeStats b3TreeView_Query( const b3TreeView* view, b3AABB aabb, uint64_t maskBits, bool requireAllBits,
-							  b3TreeQueryCallbackFcn* callback, void* context );
-b3TreeStats b3TreeView_QueryClosest( const b3TreeView* view, b3Vec3 point, uint64_t maskBits, bool requireAllBits,
-									 b3TreeQueryClosestCallbackFcn* callback, void* context, float* minDistanceSqr );
-b3TreeStats b3TreeView_RayCast( const b3TreeView* view, const b3RayCastInput* input, uint64_t maskBits, bool requireAllBits,
-								b3TreeRayCastCallbackFcn* callback, void* context );
-b3TreeStats b3TreeView_BoxCast( const b3TreeView* view, const b3BoxCastInput* input, uint64_t maskBits, bool requireAllBits,
-								b3TreeBoxCastCallbackFcn* callback, void* context );
+void b3TreeView_Query( const b3TreeView* view, b3AABB aabb, uint64_t maskBits, bool requireAllBits,
+					   b3TreeOverlapFcn* callback, void* context );
+void b3TreeView_QueryClosest( const b3TreeView* view, b3Vec3 point, uint64_t maskBits, bool requireAllBits,
+							  b3TreeQueryClosestFcn* callback, void* context, float* minDistanceSqr );
+void b3TreeView_RayCast( const b3TreeView* view, const b3RayCastInput* input, uint64_t maskBits, bool requireAllBits,
+						 b3TreeRayCastFcn* callback, void* context );
+void b3TreeView_BoxCast( const b3TreeView* view, const b3BoxCastInput* input, uint64_t maskBits, bool requireAllBits,
+						 b3TreeBoxCastFcn* callback, void* context );
 
 static inline bool b3HasTreeMoved( const b3DynamicTree* tree )
 {
@@ -109,11 +109,11 @@ void b3DynamicTree_MoveProxyInternal( b3DynamicTree* tree, int proxyId, b3AABB a
 void b3DynamicTree_MarkProxyMovedSerial( b3DynamicTree* tree, int proxyId );
 void b3DynamicTree_MarkProxyMoved( b3DynamicTree* tree, int proxyId, b3AABB aabb );
 void b3DynamicTree_ClearMoved( b3DynamicTree* tree );
-b3TreeStats b3DynamicTree_QueryRelaxed( const b3DynamicTree* tree, b3AABB aabb, uint64_t maskBits, bool requireAllBits,
-										b3TreeQueryCallbackFcn* callback, void* context );
-b3TreeStats b3DynamicTree_RayCastRelaxed( const b3DynamicTree* tree, const b3RayCastInput* input, uint64_t maskBits,
-										  bool requireAllBits, b3TreeRayCastCallbackFcn* callback, void* context );
-b3TreeStats b3DynamicTree_BoxCastRelaxed( const b3DynamicTree* tree, const b3BoxCastInput* input, uint64_t maskBits,
-										  bool requireAllBits, b3TreeBoxCastCallbackFcn* callback, void* context );
+void b3DynamicTree_QueryRelaxed( const b3DynamicTree* tree, b3AABB aabb, uint64_t maskBits, bool requireAllBits,
+								 b3TreeOverlapFcn* callback, void* context );
+void b3DynamicTree_RayCastRelaxed( const b3DynamicTree* tree, const b3RayCastInput* input, uint64_t maskBits,
+								   bool requireAllBits, b3TreeRayCastFcn* callback, void* context );
+void b3DynamicTree_BoxCastRelaxed( const b3DynamicTree* tree, const b3BoxCastInput* input, uint64_t maskBits,
+								   bool requireAllBits, b3TreeBoxCastFcn* callback, void* context );
 int b3DynamicTree_GatherMovedProxies( const b3DynamicTree* tree, int* proxyIds );
 void b3DynamicTree_Refit( b3DynamicTree* tree );

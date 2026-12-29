@@ -99,7 +99,7 @@ Give every shape on a dynamic body a positive density, and keep densities simila
 bodies. A dynamic body needs a finite, non-zero mass.
 
 If you add many shapes to one body, set `b3ShapeDef::updateBodyMass` to false and call
-`b3Body_ApplyMassFromShapes()` once afterwards. You must do this, or call `b3Body_SetMassData()`,
+`b3Body_UpdateMassFromShapes()` once afterwards. You must do this, or call `b3Body_SetMassData()`,
 before the next step. Deferring the mass update avoids expensive mass computation as shapes are
 added in a loop. See [Mass data](@ref mass-data).
 
@@ -114,7 +114,7 @@ for (int i = 0; i < 10; ++i)
     b3CreateHullShape(myBodyId, &shapeDef, &box.hull);
 }
 
-b3Body_ApplyMassFromShapes(myBodyId);
+b3Body_UpdateMassFromShapes(myBodyId);
 ```
 
 Adding a shape away from the center of mass moves the center of mass. Box3D adjusts the linear
@@ -195,7 +195,7 @@ sub-steps then the sub-step is 240Hz and then the `constraintHertz` is constrain
 float hertz = min(constraintHertz, 0.25 * subStepCount / timeStep);
 ```
 
-Don't set `collideConnected` on welded bodies that overlap. The weld and the contacts fight each
+Don't set `enableCollision` on welded bodies that overlap. The weld and the contacts fight each
 other.
 
 Use [fixed rotation](@ref fixed-rotation) to stop a body from rotating. To pin a body to a point,
@@ -255,7 +255,7 @@ with `b3BodyDef::isBullet`. See [Bullets](@ref bullets).
 ![Tunneling Effect](images/tunneling1.svg)
 
 A speed limit is a cheap alternative to bullets. A body that moves much less than the thickness of
-the shapes it hits in one step can't pass through them. `b3WorldDef::maximumLinearSpeed` caps the
+the shapes it hits in one step can't pass through them. `b3WorldDef::maxLinearSpeed` caps the
 speed of every body and defaults to 400 meters per second.
 
 For projectiles that only need to report a hit, such as gunfire, use a ray cast or shape cast each
@@ -317,7 +317,7 @@ callback returns.
 The context pointer you pass with a callback is opaque to Box3D. It must stay valid while the
 callback is installed, so don't point it at a local variable. The friction and restitution callbacks
 get no context because they are expensive and should be rarely used and have a very simple
-implementation. Use `b3SurfaceMaterial::userMaterialId` to find your own material data.
+implementation. Use `b3SurfaceMaterial::userMaterial` to find your own material data.
 
 Disabling a contact in pre-solve lasts for one step. Keep the state of a one-way platform in your
 game and decide again each step. See [Pre-solve callback](@ref pre-solve).

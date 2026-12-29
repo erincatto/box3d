@@ -250,7 +250,7 @@ static inline bool b3IsNodeOrdered( const b3TreeNode* nodes, int nodeIndex )
 // case2: D becomes a descendant of B along with a new internal node of area(D).
 static int b3FindBestSibling( const b3DynamicTree* tree, b3AABB boxD )
 {
-	b3Vec3 centerD = b3AABB_Center( boxD );
+	b3Vec3 centerD = b3AABB_GetCenter( boxD );
 	float areaD = b3Perimeter( boxD );
 
 	const b3TreeNode* nodes = tree->nodes;
@@ -363,8 +363,8 @@ static int b3FindBestSibling( const b3DynamicTree* tree, b3AABB boxD )
 
 			// No clear choice based on lower bound surface area. This can happen when both
 			// children fully contain D. Fall back to node distance.
-			b3Vec3 d1 = b3Sub( b3AABB_Center( box1 ), centerD );
-			b3Vec3 d2 = b3Sub( b3AABB_Center( box2 ), centerD );
+			b3Vec3 d1 = b3Sub( b3AABB_GetCenter( box1 ), centerD );
+			b3Vec3 d2 = b3Sub( b3AABB_GetCenter( box2 ), centerD );
 			lowerCost1 = b3LengthSquared( d1 );
 			lowerCost2 = b3LengthSquared( d2 );
 		}
@@ -682,7 +682,7 @@ void b3DynamicTree_SetCategoryBits( b3DynamicTree* tree, int proxyId, uint64_t c
 	tree->proxies[proxyId].categoryBits = categoryBits;
 }
 
-uint64_t b3DynamicTree_GetCategoryBits( b3DynamicTree* tree, int proxyId )
+uint64_t b3DynamicTree_GetCategoryBits( const b3DynamicTree* tree, int proxyId )
 {
 	B3_ASSERT( 0 <= proxyId && proxyId < tree->proxyCapacity );
 	return tree->proxies[proxyId].categoryBits;
@@ -840,7 +840,7 @@ void b3DynamicTree_ValidateNoMoved( const b3DynamicTree* tree )
 #endif
 }
 
-int b3DynamicTree_GetByteCount( const b3DynamicTree* tree )
+size_t b3DynamicTree_GetByteCount( const b3DynamicTree* tree )
 {
 	size_t size = sizeof( b3DynamicTree );
 	size += tree->nodeCapacity * sizeof( b3TreeNode );
@@ -859,7 +859,7 @@ int b3DynamicTree_GetByteCount( const b3DynamicTree* tree )
 	// binIndices
 	size += tree->rebuildCapacity * sizeof( int32_t );
 
-	return (int)size;
+	return size;
 }
 
 B3_FORCE_INLINE bool b3TestCategory( uint64_t categoryBits, uint64_t maskBits, bool requireAllBits )
@@ -872,18 +872,16 @@ B3_FORCE_INLINE uint32_t b3LoadNodeFlags( const b3TreeNode* node, bool relaxedFl
 	return relaxedFlags ? b3AtomicLoadU32Raw( &node->flagIndex ) : node->flagIndex;
 }
 
-B3_FORCE_INLINE b3TreeStats b3QueryTreeView( const b3TreeView* view, b3AABB aabb, uint64_t maskBits, bool requireAllBits,
-											 b3TreeQueryCallbackFcn* callback, void* context, bool hasProxies,
-											 bool relaxedFlags )
+B3_FORCE_INLINE void b3QueryTreeView( const b3TreeView* view, b3AABB aabb, uint64_t maskBits, bool requireAllBits,
+									  b3TreeOverlapFcn* callback, void* context, bool hasProxies,
+									  bool relaxedFlags )
 {
-	b3TreeStats result = { 0 };
-
 	const b3TreeNode* nodes = view->nodes;
 
 	uint32_t rootFlags = b3LoadNodeFlags( nodes + B3_ROOT_NODE, relaxedFlags );
 	if ( rootFlags == B3_EMPTY_NODE )
 	{
-		return result;
+		return;
 	}
 
 	int stack[B3_TREE_STACK_SIZE];
@@ -895,7 +893,6 @@ B3_FORCE_INLINE b3TreeStats b3QueryTreeView( const b3TreeView* view, b3AABB aabb
 	while ( stackCount > 0 )
 	{
 		int pair = stack[--stackCount];
-		result.nodeVisits += 1;
 
 		for ( int i = 0; i < 2; ++i )
 		{
@@ -921,11 +918,10 @@ B3_FORCE_INLINE b3TreeStats b3QueryTreeView( const b3TreeView* view, b3AABB aabb
 				}
 
 				bool proceed = callback( proxyId, userData, context );
-				result.leafVisits += 1;
 
 				if ( proceed == false )
 				{
-					return result;
+					return;
 				}
 			}
 			else
@@ -941,8 +937,6 @@ B3_FORCE_INLINE b3TreeStats b3QueryTreeView( const b3TreeView* view, b3AABB aabb
 			}
 		}
 	}
-
-	return result;
 }
 
 B3_FORCE_INLINE float b3DistanceToNodeSqr( b3Vec3 point, const b3TreeNode* node )
@@ -957,15 +951,13 @@ struct b3QueryClosestItem
 	float distanceToNodeSqr;
 };
 
-B3_FORCE_INLINE b3TreeStats b3QueryClosestTreeView( const b3TreeView* view, b3Vec3 point, uint64_t maskBits, bool requireAllBits,
-													b3TreeQueryClosestCallbackFcn* callback, void* context, float* minDistanceSqr,
-													bool hasProxies )
+B3_FORCE_INLINE void b3QueryClosestTreeView( const b3TreeView* view, b3Vec3 point, uint64_t maskBits, bool requireAllBits,
+											 b3TreeQueryClosestFcn* callback, void* context, float* minDistanceSqr,
+											 bool hasProxies )
 {
-	b3TreeStats result = { 0 };
-
 	if ( b3IsEmptyNode( view->nodes + B3_ROOT_NODE ) )
 	{
-		return result;
+		return;
 	}
 
 	const b3TreeNode* nodes = view->nodes;
@@ -1008,7 +1000,6 @@ B3_FORCE_INLINE b3TreeStats b3QueryClosestTreeView( const b3TreeView* view, b3Ve
 	{
 		struct b3QueryClosestItem item = stack[--stackCount];
 		const b3TreeNode* node = nodes + item.nodeIndex;
-		result.nodeVisits += 1;
 
 		if ( item.distanceToNodeSqr >= minSqr )
 		{
@@ -1037,7 +1028,6 @@ B3_FORCE_INLINE b3TreeStats b3QueryClosestTreeView( const b3TreeView* view, b3Ve
 				minSqr = dd;
 			}
 
-			result.leafVisits += 1;
 			continue;
 		}
 
@@ -1074,24 +1064,20 @@ B3_FORCE_INLINE b3TreeStats b3QueryClosestTreeView( const b3TreeView* view, b3Ve
 	}
 
 	*minDistanceSqr = minSqr;
-
-	return result;
 }
 
 // A lot of optimization work went into this. The children of a popped pair are both tested
 // before either is followed, then the survivors are ordered so the closer one narrows first.
-B3_FORCE_INLINE b3TreeStats b3RayCastTreeView( const b3TreeView* view, const b3RayCastInput* input, uint64_t maskBits,
-											   bool requireAllBits, b3TreeRayCastCallbackFcn* callback, void* context,
-											   bool hasProxies, bool relaxedFlags )
+B3_FORCE_INLINE void b3RayCastTreeView( const b3TreeView* view, const b3RayCastInput* input, uint64_t maskBits,
+										bool requireAllBits, b3TreeRayCastFcn* callback, void* context,
+										bool hasProxies, bool relaxedFlags )
 {
-	b3TreeStats result = { 0 };
-
 	const b3TreeNode* nodes = view->nodes;
 
 	uint32_t rootFlags = b3LoadNodeFlags( nodes + B3_ROOT_NODE, relaxedFlags );
 	if ( rootFlags == B3_EMPTY_NODE )
 	{
-		return result;
+		return;
 	}
 
 	b3Vec3 p1 = input->origin;
@@ -1117,7 +1103,6 @@ B3_FORCE_INLINE b3TreeStats b3RayCastTreeView( const b3TreeView* view, const b3R
 	while ( stackCount > 0 )
 	{
 		int pair = stack[--stackCount];
-		result.nodeVisits += 1;
 
 		const b3TreeNode* hit[2];
 		bool isLeaf[2];
@@ -1149,8 +1134,8 @@ B3_FORCE_INLINE b3TreeStats b3RayCastTreeView( const b3TreeView* view, const b3R
 
 		if ( hitCount == 2 && isLeaf[0] == false && isLeaf[1] == false )
 		{
-			b3Vec3 center1 = b3AABB_Center( hit[0]->aabb );
-			b3Vec3 center2 = b3AABB_Center( hit[1]->aabb );
+			b3Vec3 center1 = b3AABB_GetCenter( hit[0]->aabb );
+			b3Vec3 center2 = b3AABB_GetCenter( hit[1]->aabb );
 			float d1 = b3DistanceSquared( center1, p1 );
 			float d2 = b3DistanceSquared( center2, p1 );
 
@@ -1181,14 +1166,13 @@ B3_FORCE_INLINE b3TreeStats b3RayCastTreeView( const b3TreeView* view, const b3R
 				subInput.maxFraction = maxFraction;
 
 				float value = callback( &subInput, proxyId, userData, context );
-				result.leafVisits += 1;
 
 				// The user may return -1 to indicate this shape should be skipped
 
 				if ( value == 0.0f )
 				{
 					// The client has terminated the ray cast.
-					return result;
+					return;
 				}
 
 				if ( 0.0f < value && value <= maxFraction )
@@ -1214,30 +1198,26 @@ B3_FORCE_INLINE b3TreeStats b3RayCastTreeView( const b3TreeView* view, const b3R
 			}
 		}
 	}
-
-	return result;
 }
 
 // Follows structure of ray cast with small tweaks to handle a swept box.
-B3_FORCE_INLINE b3TreeStats b3BoxCastTreeView( const b3TreeView* view, const b3BoxCastInput* input, uint64_t maskBits,
-											   bool requireAllBits, b3TreeBoxCastCallbackFcn* callback, void* context,
-											   bool hasProxies, bool relaxedFlags )
+B3_FORCE_INLINE void b3BoxCastTreeView( const b3TreeView* view, const b3BoxCastInput* input, uint64_t maskBits,
+										bool requireAllBits, b3TreeBoxCastFcn* callback, void* context,
+										bool hasProxies, bool relaxedFlags )
 {
-	b3TreeStats result = { 0 };
-
 	const b3TreeNode* nodes = view->nodes;
 
 	uint32_t rootFlags = b3LoadNodeFlags( nodes + B3_ROOT_NODE, relaxedFlags );
 	if ( rootFlags == B3_EMPTY_NODE )
 	{
-		return result;
+		return;
 	}
 
 	// The caller folds the shape radius and the world origin into the box
 	b3AABB originAABB = input->box;
 
-	b3Vec3 p1 = b3AABB_Center( originAABB );
-	b3Vec3 extension = b3AABB_Extents( originAABB );
+	b3Vec3 p1 = b3AABB_GetCenter( originAABB );
+	b3Vec3 extension = b3AABB_GetExtents( originAABB );
 
 	b3Vec3 d = input->translation;
 
@@ -1264,7 +1244,6 @@ B3_FORCE_INLINE b3TreeStats b3BoxCastTreeView( const b3TreeView* view, const b3B
 	while ( stackCount > 0 )
 	{
 		int pair = stack[--stackCount];
-		result.nodeVisits += 1;
 
 		const b3TreeNode* hit[2];
 		bool isLeaf[2];
@@ -1297,8 +1276,8 @@ B3_FORCE_INLINE b3TreeStats b3BoxCastTreeView( const b3TreeView* view, const b3B
 
 		if ( hitCount == 2 && isLeaf[0] == false && isLeaf[1] == false )
 		{
-			b3Vec3 center1 = b3AABB_Center( hit[0]->aabb );
-			b3Vec3 center2 = b3AABB_Center( hit[1]->aabb );
+			b3Vec3 center1 = b3AABB_GetCenter( hit[0]->aabb );
+			b3Vec3 center2 = b3AABB_GetCenter( hit[1]->aabb );
 			float d1 = b3DistanceSquared( center1, p1 );
 			float d2 = b3DistanceSquared( center2, p1 );
 
@@ -1329,12 +1308,11 @@ B3_FORCE_INLINE b3TreeStats b3BoxCastTreeView( const b3TreeView* view, const b3B
 				subInput.maxFraction = maxFraction;
 
 				float value = callback( &subInput, proxyId, userData, context );
-				result.leafVisits += 1;
 
 				if ( value == 0.0f )
 				{
 					// The client has terminated the cast.
-					return result;
+					return;
 				}
 
 				if ( 0.0f < value && value < maxFraction )
@@ -1359,139 +1337,141 @@ B3_FORCE_INLINE b3TreeStats b3BoxCastTreeView( const b3TreeView* view, const b3B
 			}
 		}
 	}
-
-	return result;
 }
 
-B3_FORCE_INLINE b3TreeStats b3QueryDynamicTree( const b3DynamicTree* tree, b3AABB aabb, uint64_t maskBits,
-												bool requireAllBits, b3TreeQueryCallbackFcn* callback, void* context,
-												bool relaxedFlags )
+B3_FORCE_INLINE void b3QueryDynamicTree( const b3DynamicTree* tree, b3AABB aabb, uint64_t maskBits,
+										 bool requireAllBits, b3TreeOverlapFcn* callback, void* context,
+										 bool relaxedFlags )
 {
 	if ( tree->proxyCount == 0 )
 	{
-		return B3_LITERAL( b3TreeStats ){ 0 };
+		return;
 	}
 
 	b3TreeView view = b3MakeTreeView( tree );
-	return b3QueryTreeView( &view, aabb, maskBits, requireAllBits, callback, context, true, relaxedFlags );
+	b3QueryTreeView( &view, aabb, maskBits, requireAllBits, callback, context, true, relaxedFlags );
 }
 
-b3TreeStats b3DynamicTree_Query( const b3DynamicTree* tree, b3AABB aabb, uint64_t maskBits, bool requireAllBits,
-								 b3TreeQueryCallbackFcn* callback, void* context )
+void b3DynamicTree_OverlapAABB( const b3DynamicTree* tree, b3AABB aabb, uint64_t maskBits, bool requireAllBits,
+								b3TreeOverlapFcn* callback, void* context )
 {
-	return b3QueryDynamicTree( tree, aabb, maskBits, requireAllBits, callback, context, false );
+	b3QueryDynamicTree( tree, aabb, maskBits, requireAllBits, callback, context, false );
 }
 
-b3TreeStats b3DynamicTree_QueryRelaxed( const b3DynamicTree* tree, b3AABB aabb, uint64_t maskBits, bool requireAllBits,
-										b3TreeQueryCallbackFcn* callback, void* context )
+void b3DynamicTree_QueryRelaxed( const b3DynamicTree* tree, b3AABB aabb, uint64_t maskBits, bool requireAllBits,
+								 b3TreeOverlapFcn* callback, void* context )
 {
-	return b3QueryDynamicTree( tree, aabb, maskBits, requireAllBits, callback, context, true );
+	b3QueryDynamicTree( tree, aabb, maskBits, requireAllBits, callback, context, true );
 }
 
-b3TreeStats b3DynamicTree_QueryClosest( const b3DynamicTree* tree, b3Vec3 point, uint64_t maskBits, bool requireAllBits,
-										b3TreeQueryClosestCallbackFcn* callback, void* context, float* minDistanceSqr )
+void b3DynamicTree_QueryClosest( const b3DynamicTree* tree, b3Vec3 point, uint64_t maskBits, bool requireAllBits,
+								 b3TreeQueryClosestFcn* callback, void* context, float* minDistanceSqr )
 {
 	if ( tree->proxyCount == 0 )
 	{
-		return B3_LITERAL( b3TreeStats ){ 0 };
+		return;
 	}
 
 	b3TreeView view = b3MakeTreeView( tree );
-	return b3QueryClosestTreeView( &view, point, maskBits, requireAllBits, callback, context, minDistanceSqr, true );
+	b3QueryClosestTreeView( &view, point, maskBits, requireAllBits, callback, context, minDistanceSqr, true );
 }
 
-B3_FORCE_INLINE b3TreeStats b3RayCastDynamicTree( const b3DynamicTree* tree, const b3RayCastInput* input,
-												  uint64_t maskBits, bool requireAllBits,
-												  b3TreeRayCastCallbackFcn* callback, void* context, bool relaxedFlags )
+B3_FORCE_INLINE void b3RayCastDynamicTree( const b3DynamicTree* tree, const b3RayCastInput* input, uint64_t maskBits,
+										   bool requireAllBits, b3TreeRayCastFcn* callback, void* context,
+										   bool relaxedFlags )
 {
 	if ( tree->proxyCount == 0 )
 	{
-		return B3_LITERAL( b3TreeStats ){ 0 };
+		return;
 	}
 
 	b3TreeView view = b3MakeTreeView( tree );
-	return b3RayCastTreeView( &view, input, maskBits, requireAllBits, callback, context, true, relaxedFlags );
+	b3RayCastTreeView( &view, input, maskBits, requireAllBits, callback, context, true, relaxedFlags );
 }
 
-b3TreeStats b3DynamicTree_RayCast( const b3DynamicTree* tree, const b3RayCastInput* input, uint64_t maskBits,
-								   bool requireAllBits, b3TreeRayCastCallbackFcn* callback, void* context )
+void b3DynamicTree_CastRay( const b3DynamicTree* tree, const b3RayCastInput* input, uint64_t maskBits,
+							bool requireAllBits, b3TreeRayCastFcn* callback, void* context )
 {
-	return b3RayCastDynamicTree( tree, input, maskBits, requireAllBits, callback, context, false );
+	b3RayCastDynamicTree( tree, input, maskBits, requireAllBits, callback, context, false );
 }
 
-b3TreeStats b3DynamicTree_RayCastRelaxed( const b3DynamicTree* tree, const b3RayCastInput* input, uint64_t maskBits,
-										  bool requireAllBits, b3TreeRayCastCallbackFcn* callback, void* context )
+void b3DynamicTree_RayCastRelaxed( const b3DynamicTree* tree, const b3RayCastInput* input, uint64_t maskBits,
+								   bool requireAllBits, b3TreeRayCastFcn* callback, void* context )
 {
-	return b3RayCastDynamicTree( tree, input, maskBits, requireAllBits, callback, context, true );
+	b3RayCastDynamicTree( tree, input, maskBits, requireAllBits, callback, context, true );
 }
 
-B3_FORCE_INLINE b3TreeStats b3BoxCastDynamicTree( const b3DynamicTree* tree, const b3BoxCastInput* input,
-												  uint64_t maskBits, bool requireAllBits,
-												  b3TreeBoxCastCallbackFcn* callback, void* context, bool relaxedFlags )
+B3_FORCE_INLINE void b3BoxCastDynamicTree( const b3DynamicTree* tree, const b3BoxCastInput* input, uint64_t maskBits,
+										   bool requireAllBits, b3TreeBoxCastFcn* callback, void* context,
+										   bool relaxedFlags )
 {
 	if ( tree->proxyCount == 0 )
 	{
-		return B3_LITERAL( b3TreeStats ){ 0 };
+		return;
 	}
 
 	b3TreeView view = b3MakeTreeView( tree );
-	return b3BoxCastTreeView( &view, input, maskBits, requireAllBits, callback, context, true, relaxedFlags );
+	b3BoxCastTreeView( &view, input, maskBits, requireAllBits, callback, context, true, relaxedFlags );
 }
 
-b3TreeStats b3DynamicTree_BoxCast( const b3DynamicTree* tree, const b3BoxCastInput* input, uint64_t maskBits, bool requireAllBits,
-								   b3TreeBoxCastCallbackFcn* callback, void* context )
+void b3DynamicTree_CastBox( const b3DynamicTree* tree, const b3BoxCastInput* input, uint64_t maskBits,
+							bool requireAllBits, b3TreeBoxCastFcn* callback, void* context )
 {
-	return b3BoxCastDynamicTree( tree, input, maskBits, requireAllBits, callback, context, false );
+	b3BoxCastDynamicTree( tree, input, maskBits, requireAllBits, callback, context, false );
 }
 
-b3TreeStats b3DynamicTree_BoxCastRelaxed( const b3DynamicTree* tree, const b3BoxCastInput* input, uint64_t maskBits,
-										  bool requireAllBits, b3TreeBoxCastCallbackFcn* callback, void* context )
+void b3DynamicTree_BoxCastRelaxed( const b3DynamicTree* tree, const b3BoxCastInput* input, uint64_t maskBits,
+								   bool requireAllBits, b3TreeBoxCastFcn* callback, void* context )
 {
-	return b3BoxCastDynamicTree( tree, input, maskBits, requireAllBits, callback, context, true );
+	b3BoxCastDynamicTree( tree, input, maskBits, requireAllBits, callback, context, true );
 }
 
-b3TreeStats b3TreeView_Query( const b3TreeView* view, b3AABB aabb, uint64_t maskBits, bool requireAllBits,
-							  b3TreeQueryCallbackFcn* callback, void* context )
-{
-	if ( view->proxies == NULL )
-	{
-		return b3QueryTreeView( view, aabb, maskBits, requireAllBits, callback, context, false, false );
-	}
-
-	return b3QueryTreeView( view, aabb, maskBits, requireAllBits, callback, context, true, false );
-}
-
-b3TreeStats b3TreeView_QueryClosest( const b3TreeView* view, b3Vec3 point, uint64_t maskBits, bool requireAllBits,
-									 b3TreeQueryClosestCallbackFcn* callback, void* context, float* minDistanceSqr )
+void b3TreeView_Query( const b3TreeView* view, b3AABB aabb, uint64_t maskBits, bool requireAllBits,
+					   b3TreeOverlapFcn* callback, void* context )
 {
 	if ( view->proxies == NULL )
 	{
-		return b3QueryClosestTreeView( view, point, maskBits, requireAllBits, callback, context, minDistanceSqr, false );
+		b3QueryTreeView( view, aabb, maskBits, requireAllBits, callback, context, false, false );
+		return;
 	}
 
-	return b3QueryClosestTreeView( view, point, maskBits, requireAllBits, callback, context, minDistanceSqr, true );
+	b3QueryTreeView( view, aabb, maskBits, requireAllBits, callback, context, true, false );
 }
 
-b3TreeStats b3TreeView_RayCast( const b3TreeView* view, const b3RayCastInput* input, uint64_t maskBits, bool requireAllBits,
-								b3TreeRayCastCallbackFcn* callback, void* context )
+void b3TreeView_QueryClosest( const b3TreeView* view, b3Vec3 point, uint64_t maskBits, bool requireAllBits,
+							  b3TreeQueryClosestFcn* callback, void* context, float* minDistanceSqr )
 {
 	if ( view->proxies == NULL )
 	{
-		return b3RayCastTreeView( view, input, maskBits, requireAllBits, callback, context, false, false );
+		b3QueryClosestTreeView( view, point, maskBits, requireAllBits, callback, context, minDistanceSqr, false );
+		return;
 	}
 
-	return b3RayCastTreeView( view, input, maskBits, requireAllBits, callback, context, true, false );
+	b3QueryClosestTreeView( view, point, maskBits, requireAllBits, callback, context, minDistanceSqr, true );
 }
 
-b3TreeStats b3TreeView_BoxCast( const b3TreeView* view, const b3BoxCastInput* input, uint64_t maskBits, bool requireAllBits,
-								b3TreeBoxCastCallbackFcn* callback, void* context )
+void b3TreeView_RayCast( const b3TreeView* view, const b3RayCastInput* input, uint64_t maskBits, bool requireAllBits,
+						 b3TreeRayCastFcn* callback, void* context )
 {
 	if ( view->proxies == NULL )
 	{
-		return b3BoxCastTreeView( view, input, maskBits, requireAllBits, callback, context, false, false );
+		b3RayCastTreeView( view, input, maskBits, requireAllBits, callback, context, false, false );
+		return;
 	}
 
-	return b3BoxCastTreeView( view, input, maskBits, requireAllBits, callback, context, true, false );
+	b3RayCastTreeView( view, input, maskBits, requireAllBits, callback, context, true, false );
+}
+
+void b3TreeView_BoxCast( const b3TreeView* view, const b3BoxCastInput* input, uint64_t maskBits, bool requireAllBits,
+						 b3TreeBoxCastFcn* callback, void* context )
+{
+	if ( view->proxies == NULL )
+	{
+		b3BoxCastTreeView( view, input, maskBits, requireAllBits, callback, context, false, false );
+		return;
+	}
+
+	b3BoxCastTreeView( view, input, maskBits, requireAllBits, callback, context, true, false );
 }
 
 // Median split == 0, Surface area heuristic == 1
@@ -1672,14 +1652,14 @@ static int b3PartitionSAH( int* indices, int* binIndices, b3AABB* boxes, int cou
 	b3TreeBin bins[B3_BIN_COUNT];
 	b3TreePlane planes[B3_BIN_COUNT - 1];
 
-	b3Vec3 center = b3AABB_Center( boxes[0] );
+	b3Vec3 center = b3AABB_GetCenter( boxes[0] );
 	b3AABB centroidAABB;
 	centroidAABB.lowerBound = center;
 	centroidAABB.upperBound = center;
 
 	for ( int i = 1; i < count; ++i )
 	{
-		center = b3AABB_Center( boxes[i] );
+		center = b3AABB_GetCenter( boxes[i] );
 		centroidAABB.lowerBound = b3Min( centroidAABB.lowerBound, center );
 		centroidAABB.upperBound = b3Max( centroidAABB.upperBound, center );
 	}
@@ -1717,7 +1697,7 @@ static int b3PartitionSAH( int* indices, int* binIndices, b3AABB* boxes, int cou
 	float minC = lowerBoundArray[axisIndex];
 	for ( int i = 0; i < count; ++i )
 	{
-		b3Vec3 c = b3AABB_Center( boxes[i] );
+		b3Vec3 c = b3AABB_GetCenter( boxes[i] );
 		float cArray[2] = { c.x, c.y };
 		int binIndex = (int)( binCount * ( cArray[axisIndex] - minC ) * invD );
 		binIndex = b3ClampInt( binIndex, 0, B3_BIN_COUNT - 1 );
@@ -2107,7 +2087,7 @@ int b3DynamicTree_Rebuild( b3DynamicTree* tree, bool fullBuild )
 		leafIndices[0] = 0;
 		leaves[0] = node;
 #if B3_TREE_HEURISTIC == 0
-		leafCenters[0] = b3AABB_Center( node.aabb );
+		leafCenters[0] = b3AABB_GetCenter( node.aabb );
 #else
 		leafBoxes[0] = node.aabb;
 #endif
@@ -2135,7 +2115,7 @@ int b3DynamicTree_Rebuild( b3DynamicTree* tree, bool fullBuild )
 			leafIndices[leafCount] = leafCount;
 			leaves[leafCount] = node;
 #if B3_TREE_HEURISTIC == 0
-			leafCenters[leafCount] = b3AABB_Center( node.aabb );
+			leafCenters[leafCount] = b3AABB_GetCenter( node.aabb );
 #else
 			leafBoxes[leafCount] = node.aabb;
 #endif

@@ -83,7 +83,7 @@ typedef enum b3StepPhase
 
 typedef struct b3StepTask
 {
-	b3TaskCallback* fcn;
+	b3TaskFcn* fcn;
 	void* context;
 	b3StepContext* stepContext;
 } b3StepTask;

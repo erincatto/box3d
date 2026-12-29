@@ -25,17 +25,17 @@ The tree structure allows for efficient ray casts and region queries. For exampl
 hundreds of shapes in your scene. You could perform a ray cast against the scene in a brute force
 manner by ray casting each shape. This would be inefficient because it does not take advantage of
 shapes being spread out. Instead, you can maintain a dynamic tree and perform ray casts against the
-tree with `b3DynamicTree_RayCast()`. This traverses the ray through the tree skipping large numbers
+tree with `b3DynamicTree_CastRay()`. This traverses the ray through the tree skipping large numbers
 of shapes.
 
-A region query (`b3DynamicTree_Query()`) uses the tree to find all leaf AABBs that overlap a query
+A region query (`b3DynamicTree_OverlapAABB()`) uses the tree to find all leaf AABBs that overlap a query
 AABB. You can also search for the closest proxy to a point with `b3DynamicTree_QueryClosest()`.
 
 ![Ray cast](images/raycast.svg)
 
 ![Overlap Test](images/overlap_test.svg)
 
-The tree also supports a box cast (`b3DynamicTree_BoxCast()`) which can be used for shape casts
+The tree also supports a box cast (`b3DynamicTree_CastBox()`) which can be used for shape casts
 where the shape is fully contained in the box.
 
 Normally you will not use the dynamic tree directly. Rather you will go through the `b3World`

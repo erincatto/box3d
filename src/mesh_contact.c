@@ -1091,7 +1091,7 @@ static void b3CollideBoundaryEdge( b3LocalManifold* manifold, const b3Shape* sha
 	input.transform = b3Transform_identity;
 	input.useRadii = false;
 	b3SimplexCache simplexCache = { 0 };
-	b3DistanceOutput output = b3ShapeDistance( &input, &simplexCache, NULL, 0 );
+	b3DistanceOutput output = b3ComputeShapeDistance( &input, &simplexCache, NULL, 0 );
 
 	if ( output.distance < B3_OVERLAP_SLOP || output.distance > speculativeDistance )
 	{
@@ -1972,10 +1972,10 @@ bool b3ComputeMeshManifolds( b3World* world, int workerIndex, b3Contact* contact
 
 				materialIndex = b3ClampInt( materialIndex, 0, shapeA->materialCount - 1 );
 				b3SurfaceMaterial material = materialsA[materialIndex];
-				friction += world->frictionCallback( material.friction, material.userMaterialId, materialB->friction,
-													 materialB->userMaterialId );
-				restitution += world->restitutionCallback( material.restitution, material.userMaterialId,
-														   materialB->restitution, materialB->userMaterialId );
+				friction += world->frictionCallback( material.friction, material.userMaterial, materialB->friction,
+													 materialB->userMaterial );
+				restitution += world->restitutionCallback( material.restitution, material.userMaterial,
+														   materialB->restitution, materialB->userMaterial );
 
 				tangentVelocityA = b3Add( tangentVelocityA, material.tangentVelocity );
 
@@ -1997,10 +1997,10 @@ bool b3ComputeMeshManifolds( b3World* world, int workerIndex, b3Contact* contact
 	else
 	{
 		// Keep these updated in case the values on the shapes are modified
-		contact->friction = world->frictionCallback( materialsA[0].friction, materialsA[0].userMaterialId,
-													 materialB->friction, materialB->userMaterialId );
-		contact->restitution = world->restitutionCallback( materialsA[0].restitution, materialsA[0].userMaterialId,
-														   materialB->restitution, materialB->userMaterialId );
+		contact->friction = world->frictionCallback( materialsA[0].friction, materialsA[0].userMaterial,
+													 materialB->friction, materialB->userMaterial );
+		contact->restitution = world->restitutionCallback( materialsA[0].restitution, materialsA[0].userMaterial,
+														   materialB->restitution, materialB->userMaterial );
 		tangentVelocityA = materialsA[0].tangentVelocity;
 	}
 

@@ -10,8 +10,8 @@ the sample app and view the Box3D state as the simulation progresses. You can zi
 into a GitHub issue to report a bug.
 
 You own the recording buffer. Box3D records into it and grows it as needed. You save it to disk and
-free it. You can use the convenience helpers `b3SaveRecordingToFile()` and
-`b3LoadRecordingFromFile()`.
+free it. You can use the convenience helpers `b3Recording_SaveToFile()` and
+`b3CreateRecordingFromFile()`.
 
 A recording can start before the first step, capturing the whole session, or mid-session. Either way
 the buffer opens with a snapshot of the world from when recording started.
@@ -49,11 +49,11 @@ simulation. It has no effect if the world is already recording.
 When you are done, save the buffer and free it. The convenience helper writes the raw bytes:
 
 ```c
-b3SaveRecordingToFile(recording, "session.b3rec");
+b3Recording_SaveToFile(recording, "session.b3rec");
 
 // or fwrite the bytes yourself:
 // const uint8_t* data = b3Recording_GetData(recording);
-// int size = b3Recording_GetSize(recording);
+// size_t size = b3Recording_GetSize(recording);
 
 b3DestroyRecording(recording);
 ```
@@ -77,7 +77,7 @@ Box3D does not yet expose a standalone save-state and restore API outside of rec
 
 The samples app has a **Replay : Viewer** sample you can use to open a recording.
 
-- The viewer loads a `.b3rec` file using `b3RecPlayer`. It supports play, pause, single-step,
+- The viewer loads a `.b3rec` file using `b3Replay`. It supports play, pause, single-step,
   scrubbing and backward seeking via keyframes, restart, worker-count switching, and camera control.
   A `DIVERGED` marker appears if a recorded state hash fails to reproduce, which is a real
   determinism break.
@@ -92,11 +92,11 @@ with the file pre-loaded:
 samples --replay path/to/my_recording.b3rec
 ```
 
-For headless validation or building a custom viewer, Box3D exposes `b3ValidateReplay()` and the
-incremental `b3RecPlayer` API (`b3CreatePlayer()`, `b3DestroyPlayer()`, `b3RecPlayer_StepFrame()`,
-`b3RecPlayer_SeekFrame()`, `b3RecPlayer_SetKeyframePolicy()`, and `b3RecPlayer_SetWorkerCount()`).
+For headless validation or building a custom viewer, Box3D exposes `b3ValidateRecording()` and the
+incremental `b3Replay` API (`b3CreateReplay()`, `b3DestroyReplay()`, `b3Replay_StepFrame()`,
+`b3Replay_SeekFrame()`, `b3Replay_SetKeyframePolicy()`, and `b3Replay_SetWorkerCount()`).
 Because the player creates its replay world internally, 3D renderers must also call
-`b3RecPlayer_SetDebugShapeCallbacks()` right after `b3CreatePlayer()` so GPU debug-shape handles are
+`b3Replay_SetDebugShapeCallbacks()` right after `b3CreateReplay()` so GPU debug-shape handles are
 created for replayed shapes.
 
 ## Determinism
@@ -118,7 +118,7 @@ is flagged like any other divergence.
 
 You can optionally tag queries via `b3QueryFilter::id` and `b3QueryFilter::name` so the replay
 viewer can track and label the same query across frames. Queries are visualized via
-`b3RecPlayer_DrawFrameQueries()`.
+`b3Replay_DrawFrameQueries()`.
 
 ## Limitations
 

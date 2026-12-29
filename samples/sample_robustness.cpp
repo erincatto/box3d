@@ -389,7 +389,7 @@ public:
 
 			jointDef.enableMotor = true;
 			jointDef.maxMotorTorque = m_motorTorque;
-			jointDef.motorSpeed = m_motorSpeed;
+			jointDef.motorVelocity = m_motorSpeed;
 			m_jointIds[i] = b3CreateRevoluteJoint( m_worldId, &jointDef );
 
 			prevId = m_bodyIds[i];
@@ -413,7 +413,7 @@ public:
 		{
 			for ( int i = 0; i < m_count; ++i )
 			{
-				b3RevoluteJoint_SetMotorSpeed( m_jointIds[i], m_motorSpeed );
+				b3RevoluteJoint_SetMotorVelocity( m_jointIds[i], m_motorSpeed );
 				b3RevoluteJoint_SetMaxMotorTorque( m_jointIds[i], m_motorTorque );
 				b3Joint_WakeBodies( m_jointIds[i] );
 			}

@@ -5,15 +5,6 @@
 
 #include "base.h"
 
-/// Box3D bases all length units on meters, but you may need different units for your game.
-/// You can set this value to use different units. This should be done at application startup
-/// and only modified once. Default value is 1.
-/// @warning This must be modified before any calls to Box3D
-B3_API void b3SetLengthUnitsPerMeter( float lengthUnits );
-
-/// Get the current length units per meter.
-B3_API float b3GetLengthUnitsPerMeter( void );
-
 /// Used to detect bad values. In float mode positions greater than about 16km have precision
 /// problems, so 100km is a safe limit. Large world mode keeps coordinates accurate much farther
 /// from the origin, so the sanity limit widens to keep valid far-field positions from tripping it.
@@ -26,7 +17,7 @@ B3_API float b3GetLengthUnitsPerMeter( void );
 /// Maximum parallel workers. Used for some fixed size arrays.
 #define B3_MAX_WORKERS 32
 
-/// Maximum number of tasks queued per world step. b3EnqueueTaskCallback will never be called
+/// Maximum number of tasks queued per world step. b3EnqueueTaskFcn will never be called
 /// more than this per world step. This is related to B3_MAX_WORKERS. With 32 workers,
 /// the maximum observed task count is 130. This allows an external task system to use a fixed
 /// size array for Box3D task, which may help with creating stable user task pointers.

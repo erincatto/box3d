@@ -709,7 +709,7 @@ public:
 		if ( shouldStep == true )
 		{
 			float speed;
-			b3Vec3 direction = b3GetLengthAndNormalize( &speed, m_wind );
+			b3Vec3 direction = b3GetLengthAndNormalize( m_wind, &speed );
 			b3Vec3 wind = b3MulSV( speed, b3Add( direction, m_noise ) );
 
 			for ( int i = 0; i < m_count; ++i )

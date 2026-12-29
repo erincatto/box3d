@@ -234,7 +234,7 @@ b3World_SetPreSolveCallback(myWorldId, MyPreSolve, myGame);
 myShapeDef.enablePreSolveEvents = true;
 ```
 
-<!-- todo_doc: Box2D v3.2 split pre-solve into b2PreSolveCallbackFcn (with mutable manifold) and b2PreContinuousCallbackFcn. Update this section if Box3D adopts the same split, and add a sample reference if a pre-solve sample is added. -->
+<!-- todo_doc: Box2D v3.2 split pre-solve into b2PreSolveFcn (with mutable manifold) and b2PreContinuousFcn. Update this section if Box3D adopts the same split, and add a sample reference if a pre-solve sample is added. -->
 
 The contact will be re-enabled each time through collision processing (unless recycled), so you will
 need to disable the contact every time-step. This function must be thread-safe and must not read

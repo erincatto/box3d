@@ -67,7 +67,7 @@ static int SphereRoundTrip( void )
 	b3World_StopRecording( worldId );
 	b3DestroyWorld( worldId );
 
-	ENSURE( b3ValidateReplay( b3Recording_GetData( rec ), b3Recording_GetSize( rec ), 1 ) );
+	ENSURE( b3ValidateRecording( b3Recording_GetData( rec ), b3Recording_GetSize( rec ), 1 ) );
 
 	b3DestroyRecording( rec );
 	return 0;
@@ -116,7 +116,7 @@ static int HullDedup( void )
 	b3DestroyHull( hull );
 
 	// Validate the replay
-	ENSURE( b3ValidateReplay( b3Recording_GetData( rec ), b3Recording_GetSize( rec ), 1 ) );
+	ENSURE( b3ValidateRecording( b3Recording_GetData( rec ), b3Recording_GetSize( rec ), 1 ) );
 
 	// Confirm the registry was deduped to 1 hull entry.
 	// Parse registryOffset from the header and count entries.
@@ -141,7 +141,7 @@ static int HullDedup( void )
 static int ValidateReplayAtWidth( const b3Recording* rec, int width )
 {
 	b3SetSIMDWidth( width );
-	bool valid = b3ValidateReplay( b3Recording_GetData( rec ), b3Recording_GetSize( rec ), 1 );
+	bool valid = b3ValidateRecording( b3Recording_GetData( rec ), b3Recording_GetSize( rec ), 1 );
 	b3SetSIMDWidth( 0 );
 	return valid ? 0 : 1;
 }
@@ -285,7 +285,7 @@ static int MidStreamNoContacts( void )
 	b3World_StopRecording( worldId );
 	b3DestroyWorld( worldId );
 
-	ENSURE( b3ValidateReplay( b3Recording_GetData( rec ), b3Recording_GetSize( rec ), 1 ) );
+	ENSURE( b3ValidateRecording( b3Recording_GetData( rec ), b3Recording_GetSize( rec ), 1 ) );
 
 	b3DestroyRecording( rec );
 	return 0;
@@ -347,7 +347,7 @@ static int MidStreamContacts( void )
 	b3World_StopRecording( worldId );
 	b3DestroyWorld( worldId );
 
-	ENSURE( b3ValidateReplay( b3Recording_GetData( rec ), b3Recording_GetSize( rec ), 1 ) );
+	ENSURE( b3ValidateRecording( b3Recording_GetData( rec ), b3Recording_GetSize( rec ), 1 ) );
 
 	b3DestroyRecording( rec );
 	return 0;
@@ -406,27 +406,27 @@ static int ScrubBackward( void )
 	int sz = b3Recording_GetSize( rec );
 
 	// Create the player
-	b3RecPlayer* player = b3CreatePlayer( data, sz, 1 );
+	b3Replay* player = b3CreateReplay( data, sz, 1 );
 	ENSURE( player != NULL );
-	ENSURE( b3RecPlayer_GetFrameCount( player ) == totalFrames );
+	ENSURE( b3Replay_GetFrameCount( player ) == totalFrames );
 
 	// Forward pass: record per-frame hashes
 	uint64_t* hashes = (uint64_t*)b3Alloc( (size_t)( totalFrames + 1 ) * sizeof( uint64_t ) );
 	hashes[0] = 0; // frame 0 before any step
 
-	while ( !b3RecPlayer_IsAtEnd( player ) )
+	while ( !b3Replay_IsAtEnd( player ) )
 	{
-		b3RecPlayer_StepFrame( player );
-		int f = b3RecPlayer_GetFrame( player );
+		b3Replay_StepFrame( player );
+		int f = b3Replay_GetFrame( player );
 		if ( f <= totalFrames )
 		{
-			b3WorldId wid = b3RecPlayer_GetWorldId( player );
+			b3WorldId wid = b3Replay_GetWorld( player );
 			b3World* w = b3GetWorldFromId( wid );
 			hashes[f] = b3HashWorldState( w );
 		}
 	}
-	ENSURE( b3RecPlayer_GetFrame( player ) == totalFrames );
-	ENSURE( !b3RecPlayer_HasDiverged( player ) );
+	ENSURE( b3Replay_GetFrame( player ) == totalFrames );
+	ENSURE( !b3Replay_HasDiverged( player ) );
 
 	// Backward seek to several interesting frames and verify hash matches
 	int seekTargets[] = { totalFrames, totalFrames / 2, 5, totalFrames - 1, 0, 1 };
@@ -434,13 +434,13 @@ static int ScrubBackward( void )
 	for ( int k = 0; k < seekCount; ++k )
 	{
 		int target = seekTargets[k];
-		b3RecPlayer_SeekFrame( player, target );
-		ENSURE( b3RecPlayer_GetFrame( player ) == target );
-		ENSURE( !b3RecPlayer_HasDiverged( player ) );
+		b3Replay_SeekFrame( player, target );
+		ENSURE( b3Replay_GetFrame( player ) == target );
+		ENSURE( !b3Replay_HasDiverged( player ) );
 
 		if ( target > 0 )
 		{
-			b3WorldId wid = b3RecPlayer_GetWorldId( player );
+			b3WorldId wid = b3Replay_GetWorld( player );
 			b3World* w = b3GetWorldFromId( wid );
 			uint64_t got = b3HashWorldState( w );
 			ENSURE( got == hashes[target] );
@@ -448,7 +448,7 @@ static int ScrubBackward( void )
 	}
 
 	b3Free( hashes, (size_t)( totalFrames + 1 ) * sizeof( uint64_t ) );
-	b3DestroyPlayer( player );
+	b3DestroyReplay( player );
 	b3DestroyRecording( rec );
 	return 0;
 }
@@ -511,25 +511,25 @@ static int SeekWithHull( void )
 	const uint8_t* data = b3Recording_GetData( rec );
 	int sz = b3Recording_GetSize( rec );
 
-	b3RecPlayer* player = b3CreatePlayer( data, sz, 1 );
+	b3Replay* player = b3CreateReplay( data, sz, 1 );
 	ENSURE( player != NULL );
 
 	// Step to end
-	while ( !b3RecPlayer_IsAtEnd( player ) )
+	while ( !b3Replay_IsAtEnd( player ) )
 	{
-		b3RecPlayer_StepFrame( player );
+		b3Replay_StepFrame( player );
 	}
-	ENSURE( !b3RecPlayer_HasDiverged( player ) );
+	ENSURE( !b3Replay_HasDiverged( player ) );
 
 	int midFrame = totalFrames / 2;
-	b3RecPlayer_SeekFrame( player, midFrame );
-	ENSURE( b3RecPlayer_GetFrame( player ) == midFrame );
-	ENSURE( !b3RecPlayer_HasDiverged( player ) );
+	b3Replay_SeekFrame( player, midFrame );
+	ENSURE( b3Replay_GetFrame( player ) == midFrame );
+	ENSURE( !b3Replay_HasDiverged( player ) );
 
-	b3RecPlayer_SeekFrame( player, 0 );
-	ENSURE( b3RecPlayer_GetFrame( player ) == 0 );
+	b3Replay_SeekFrame( player, 0 );
+	ENSURE( b3Replay_GetFrame( player ) == 0 );
 
-	b3DestroyPlayer( player );
+	b3DestroyReplay( player );
 	b3DestroyRecording( rec );
 	return 0;
 }
@@ -571,7 +571,7 @@ static void RecTestDrawShape( void* userShape, b3WorldTransform transform, b3Hex
 static void RecTestDrawWorld( b3WorldId worldId )
 {
 	b3DebugDraw draw = b3DefaultDebugDraw();
-	draw.DrawShapeFcn = RecTestDrawShape;
+	draw.drawShapeFcn = RecTestDrawShape;
 	draw.drawShapes = true;
 	float big = 1.0e6f;
 	draw.drawingBounds = (b3AABB){ { -big, -big, -big }, { big, big, big } };
@@ -579,7 +579,7 @@ static void RecTestDrawWorld( b3WorldId worldId )
 }
 
 // The 3D sample renderer builds per-shape GPU meshes through createDebugShape, so the replay
-// world must carry the host callbacks. Verify b3RecPlayer_SetDebugShapeCallbacks rewinds, fires
+// world must carry the host callbacks. Verify b3Replay_SetDebugShapeCallbacks rewinds, fires
 // the callbacks for every replayed shape, keeps them across a backward-seek world rebuild, and
 // balances create/destroy at teardown.
 static int DebugShapeCallbacks( void )
@@ -623,39 +623,39 @@ static int DebugShapeCallbacks( void )
 
 	// Round-trip through a file, mirroring the replay sample's Generate/Load path exactly.
 	const char* path = "replay_test.b3rec";
-	ENSURE( b3SaveRecordingToFile( rec, path ) );
-	b3Recording* loaded = b3LoadRecordingFromFile( path );
+	ENSURE( b3Recording_SaveToFile( rec, path ) );
+	b3Recording* loaded = b3CreateRecordingFromFile( path );
 	ENSURE( loaded != NULL );
 
-	b3RecPlayer* player =
-		b3CreatePlayer( b3Recording_GetData( loaded ), b3Recording_GetSize( loaded ), 1 );
+	b3Replay* player =
+		b3CreateReplay( b3Recording_GetData( loaded ), b3Recording_GetSize( loaded ), 1 );
 	ENSURE( player != NULL );
 
 	// Wiring the callbacks rebuilds the world and rewinds to frame 0.
 	DebugShapeCounters counters = { 0, 0 };
-	b3RecPlayer_SetDebugShapeCallbacks( player, RecTestCreateDebugShape, RecTestDestroyDebugShape,
+	b3Replay_SetDebugShapeCallbacks( player, RecTestCreateDebugShape, RecTestDestroyDebugShape,
 										&counters );
-	ENSURE( b3RecPlayer_GetFrame( player ) == 0 );
+	ENSURE( b3Replay_GetFrame( player ) == 0 );
 
 	// Replay to the end, then draw: createDebugShape fires once per shape (ground + 4 boxes = 5).
-	while ( !b3RecPlayer_IsAtEnd( player ) )
+	while ( !b3Replay_IsAtEnd( player ) )
 	{
-		b3RecPlayer_StepFrame( player );
+		b3Replay_StepFrame( player );
 	}
-	RecTestDrawWorld( b3RecPlayer_GetWorldId( player ) );
+	RecTestDrawWorld( b3Replay_GetWorld( player ) );
 	ENSURE( counters.created >= 5 );
-	ENSURE( !b3RecPlayer_HasDiverged( player ) );
+	ENSURE( !b3Replay_HasDiverged( player ) );
 
 	// A backward seek restores the empty seed in place, releasing the live debug shapes, then
 	// forward stepping recreates them through the callbacks, so more creates fire.
 	int createdBefore = counters.created;
-	b3RecPlayer_SeekFrame( player, 0 );
-	b3RecPlayer_SeekFrame( player, totalFrames );
-	RecTestDrawWorld( b3RecPlayer_GetWorldId( player ) );
+	b3Replay_SeekFrame( player, 0 );
+	b3Replay_SeekFrame( player, totalFrames );
+	RecTestDrawWorld( b3Replay_GetWorld( player ) );
 	ENSURE( counters.created > createdBefore );
 
 	// Teardown destroys the final world; every live shape is released, so the counts balance.
-	b3DestroyPlayer( player );
+	b3DestroyReplay( player );
 	ENSURE( counters.created == counters.destroyed );
 
 	b3DestroyRecording( loaded );
@@ -716,12 +716,12 @@ static int PlayerAccessors( void )
 	b3World_StopRecording( worldId );
 	b3DestroyWorld( worldId );
 
-	b3RecPlayer* player =
-		b3CreatePlayer( b3Recording_GetData( rec ), b3Recording_GetSize( rec ), 1 );
+	b3Replay* player =
+		b3CreateReplay( b3Recording_GetData( rec ), b3Recording_GetSize( rec ), 1 );
 	ENSURE( player != NULL );
 
 	// Info reflects the recorded tuning and a non-degenerate bounds.
-	b3RecPlayerInfo info = b3RecPlayer_GetInfo( player );
+	b3ReplayInfo info = b3Replay_GetInfo( player );
 	ENSURE( info.frameCount == totalFrames );
 	ENSURE( info.subStepCount == subStepCount );
 	ENSURE( info.timeStep > 0.0f );
@@ -729,39 +729,39 @@ static int PlayerAccessors( void )
 	ENSURE( extent.x > 0.0f && extent.y > 0.0f && extent.z > 0.0f );
 
 	// Body ordinals: ground + 4 dynamic, seeded from the snapshot and present at frame 0.
-	ENSURE( b3RecPlayer_GetBodyCount( player ) == 1 + dynamicCount );
-	b3BodyId ground = b3RecPlayer_GetBodyId( player, 0 );
+	ENSURE( b3Replay_GetBodyCount( player ) == 1 + dynamicCount );
+	b3BodyId ground = b3Replay_GetBody( player, 0 );
 	ENSURE( b3Body_IsValid( ground ) );
 	ENSURE( b3Body_GetType( ground ) == b3_staticBody );
 	for ( int i = 1; i <= dynamicCount; ++i )
 	{
-		b3BodyId id = b3RecPlayer_GetBodyId( player, i );
+		b3BodyId id = b3Replay_GetBody( player, i );
 		ENSURE( b3Body_IsValid( id ) );
 		ENSURE( b3Body_GetType( id ) == b3_dynamicBody );
 	}
-	ENSURE( B3_IS_NULL( b3RecPlayer_GetBodyId( player, 1 + dynamicCount ) ) );
+	ENSURE( B3_IS_NULL( b3Replay_GetBody( player, 1 + dynamicCount ) ) );
 
 	// No divergence on a clean serial replay.
-	b3RecPlayer_SeekFrame( player, totalFrames );
-	ENSURE( !b3RecPlayer_HasDiverged( player ) );
-	ENSURE( b3RecPlayer_GetDivergeFrame( player ) == -1 );
+	b3Replay_SeekFrame( player, totalFrames );
+	ENSURE( !b3Replay_HasDiverged( player ) );
+	ENSURE( b3Replay_GetDivergeFrame( player ) == -1 );
 
 	// Ordinals survive a backward seek that restores from a keyframe.
-	b3BodyId before = b3RecPlayer_GetBodyId( player, 2 );
-	b3RecPlayer_SeekFrame( player, totalFrames / 2 );
-	b3RecPlayer_SeekFrame( player, totalFrames );
-	b3BodyId after = b3RecPlayer_GetBodyId( player, 2 );
+	b3BodyId before = b3Replay_GetBody( player, 2 );
+	b3Replay_SeekFrame( player, totalFrames / 2 );
+	b3Replay_SeekFrame( player, totalFrames );
+	b3BodyId after = b3Replay_GetBody( player, 2 );
 	ENSURE( B3_ID_EQUALS( before, after ) );
 
 	// Keyframe policy: defaults present, setter takes effect and clears the ring.
-	ENSURE( b3RecPlayer_GetKeyframeMinInterval( player ) == 16 );
-	b3RecPlayer_SetKeyframePolicy( player, (size_t)256 * 1024 * 1024, 8 );
-	ENSURE( b3RecPlayer_GetKeyframeMinInterval( player ) == 8 );
-	ENSURE( b3RecPlayer_GetKeyframeInterval( player ) == 8 );
-	ENSURE( b3RecPlayer_GetKeyframeBudget( player ) == (size_t)256 * 1024 * 1024 );
-	ENSURE( b3RecPlayer_GetKeyframeBytes( player ) == 0 );
+	ENSURE( b3Replay_GetKeyframeMinInterval( player ) == 16 );
+	b3Replay_SetKeyframePolicy( player, (size_t)256 * 1024 * 1024, 8 );
+	ENSURE( b3Replay_GetKeyframeMinInterval( player ) == 8 );
+	ENSURE( b3Replay_GetKeyframeInterval( player ) == 8 );
+	ENSURE( b3Replay_GetKeyframeBudget( player ) == (size_t)256 * 1024 * 1024 );
+	ENSURE( b3Replay_GetKeyframeByteCount( player ) == 0 );
 
-	b3DestroyPlayer( player );
+	b3DestroyReplay( player );
 	b3DestroyRecording( rec );
 	return 0;
 }
@@ -816,18 +816,18 @@ static int KeyframeHandleReuse( void )
 	b3World_StopRecording( worldId );
 	b3DestroyWorld( worldId );
 
-	b3RecPlayer* player =
-		b3CreatePlayer( b3Recording_GetData( rec ), b3Recording_GetSize( rec ), 1 );
+	b3Replay* player =
+		b3CreateReplay( b3Recording_GetData( rec ), b3Recording_GetSize( rec ), 1 );
 	ENSURE( player != NULL );
 
 	DebugShapeCounters counters = { 0, 0 };
-	b3RecPlayer_SetDebugShapeCallbacks( player, RecTestCreateDebugShape, RecTestDestroyDebugShape,
+	b3Replay_SetDebugShapeCallbacks( player, RecTestCreateDebugShape, RecTestDestroyDebugShape,
 										&counters );
 
 	// Replay to the end and draw: one handle per shape.
-	b3RecPlayer_SeekFrame( player, totalFrames );
-	RecTestDrawWorld( b3RecPlayer_GetWorldId( player ) );
-	ENSURE( !b3RecPlayer_HasDiverged( player ) );
+	b3Replay_SeekFrame( player, totalFrames );
+	RecTestDrawWorld( b3Replay_GetWorld( player ) );
+	ENSURE( !b3Replay_HasDiverged( player ) );
 	ENSURE( counters.created == shapeCount );
 
 	// Scrub backward and forward across keyframes. Each restore keeps the persistent shapes'
@@ -836,13 +836,13 @@ static int KeyframeHandleReuse( void )
 	int seekTargets[] = { 40, 70, 20, 60, 8, 75 };
 	for ( int k = 0; k < (int)( sizeof( seekTargets ) / sizeof( seekTargets[0] ) ); ++k )
 	{
-		b3RecPlayer_SeekFrame( player, seekTargets[k] );
-		RecTestDrawWorld( b3RecPlayer_GetWorldId( player ) );
+		b3Replay_SeekFrame( player, seekTargets[k] );
+		RecTestDrawWorld( b3Replay_GetWorld( player ) );
 	}
 	ENSURE( counters.created == createdAfterFirstDraw );
 
 	// Teardown releases exactly the live handles, so the leak-free invariant holds.
-	b3DestroyPlayer( player );
+	b3DestroyReplay( player );
 	ENSURE( counters.created == counters.destroyed );
 
 	b3DestroyRecording( rec );
@@ -968,26 +968,26 @@ static int QueryReplay( void )
 	b3DestroyWorld( worldId );
 
 	// Headless validation: re-issues every recorded query and compares the results.
-	ENSURE( b3ValidateReplay( b3Recording_GetData( rec ), b3Recording_GetSize( rec ), 1 ) );
+	ENSURE( b3ValidateRecording( b3Recording_GetData( rec ), b3Recording_GetSize( rec ), 1 ) );
 
 	// Player path: seek to a mid frame and confirm the per-frame store holds all seven queries.
-	b3RecPlayer* player =
-		b3CreatePlayer( b3Recording_GetData( rec ), b3Recording_GetSize( rec ), 1 );
+	b3Replay* player =
+		b3CreateReplay( b3Recording_GetData( rec ), b3Recording_GetSize( rec ), 1 );
 	ENSURE( player != NULL );
 
-	b3RecPlayer_SeekFrame( player, 15 );
-	ENSURE( !b3RecPlayer_HasDiverged( player ) );
-	ENSURE( b3RecPlayer_GetFrameQueryCount( player ) == 7 );
+	b3Replay_SeekFrame( player, 15 );
+	ENSURE( !b3Replay_HasDiverged( player ) );
+	ENSURE( b3Replay_GetFrameQueryCount( player ) == 7 );
 
-	b3RecQueryInfo first = b3RecPlayer_GetFrameQuery( player, 0 );
-	ENSURE( first.type == b3_recQueryOverlapAABB );
+	b3ReplayQueryInfo first = b3Replay_GetFrameQuery( player, 0 );
+	ENSURE( first.type == b3_replayQueryOverlapAABB );
 
 	// The ray cast should find at least the ground, so its recorded hit list is non-empty.
 	bool sawCastRay = false;
-	for ( int qi = 0; qi < b3RecPlayer_GetFrameQueryCount( player ); ++qi )
+	for ( int qi = 0; qi < b3Replay_GetFrameQueryCount( player ); ++qi )
 	{
-		b3RecQueryInfo info = b3RecPlayer_GetFrameQuery( player, qi );
-		if ( info.type == b3_recQueryCastRay )
+		b3ReplayQueryInfo info = b3Replay_GetFrameQuery( player, qi );
+		if ( info.type == b3_replayQueryCastRay )
 		{
 			sawCastRay = true;
 			ENSURE( info.hitCount > 0 );
@@ -995,14 +995,14 @@ static int QueryReplay( void )
 	}
 	ENSURE( sawCastRay );
 
-	b3DestroyPlayer( player );
+	b3DestroyReplay( player );
 	b3DestroyRecording( rec );
 	return 0;
 }
 
 // Tagged queries: the caller (id, label) is hashed into a key that rides the QueryTag op, with the
 // id and label interned in the trailing tag table. The same label under two entity ids is two
-// distinct keys. All survive a file round-trip and resolve back through b3RecQueryInfo; untagged
+// distinct keys. All survive a file round-trip and resolve back through b3ReplayQueryInfo; untagged
 // queries report key 0 / id 0 / name NULL.
 static int TaggedQuery( void )
 {
@@ -1054,26 +1054,26 @@ static int TaggedQuery( void )
 	b3World_StopRecording( worldId );
 	b3DestroyWorld( worldId );
 
-	ENSURE( b3ValidateReplay( b3Recording_GetData( rec ), b3Recording_GetSize( rec ), 1 ) );
+	ENSURE( b3ValidateRecording( b3Recording_GetData( rec ), b3Recording_GetSize( rec ), 1 ) );
 
 	// Round-trip through a file so the interned tag table is exercised on the persisted bytes.
 	const char* path = "tagged_query_test.b3rec";
-	ENSURE( b3SaveRecordingToFile( rec, path ) );
-	b3Recording* loaded = b3LoadRecordingFromFile( path );
+	ENSURE( b3Recording_SaveToFile( rec, path ) );
+	b3Recording* loaded = b3CreateRecordingFromFile( path );
 	ENSURE( loaded != NULL );
 
-	b3RecPlayer* player =
-		b3CreatePlayer( b3Recording_GetData( loaded ), b3Recording_GetSize( loaded ), 1 );
+	b3Replay* player =
+		b3CreateReplay( b3Recording_GetData( loaded ), b3Recording_GetSize( loaded ), 1 );
 	ENSURE( player != NULL );
 
-	b3RecPlayer_SeekFrame( player, 5 );
-	ENSURE( !b3RecPlayer_HasDiverged( player ) );
-	ENSURE( b3RecPlayer_GetFrameQueryCount( player ) == 3 );
+	b3Replay_SeekFrame( player, 5 );
+	ENSURE( !b3Replay_HasDiverged( player ) );
+	ENSURE( b3Replay_GetFrameQueryCount( player ) == 3 );
 
 	bool saw53 = false, saw54 = false, sawUntagged = false;
-	for ( int qi = 0; qi < b3RecPlayer_GetFrameQueryCount( player ); ++qi )
+	for ( int qi = 0; qi < b3Replay_GetFrameQueryCount( player ); ++qi )
 	{
-		b3RecQueryInfo info = b3RecPlayer_GetFrameQuery( player, qi );
+		b3ReplayQueryInfo info = b3Replay_GetFrameQuery( player, qi );
 		if ( info.key == key53 )
 		{
 			saw53 = true;
@@ -1092,7 +1092,7 @@ static int TaggedQuery( void )
 	}
 	ENSURE( saw53 && saw54 && sawUntagged );
 
-	b3DestroyPlayer( player );
+	b3DestroyReplay( player );
 	b3DestroyRecording( loaded );
 	b3DestroyRecording( rec );
 	return 0;
@@ -1128,34 +1128,34 @@ static int EmptyWorldRoundTrip( void )
 	memcpy( &hdr, data, sizeof( hdr ) );
 	ENSURE( hdr.snapshotSize > 0 );
 
-	ENSURE( b3ValidateReplay( data, size, 1 ) );
+	ENSURE( b3ValidateRecording( data, size, 1 ) );
 
 	// Restart restores in place, so the replay world id survives a rewind.
-	b3RecPlayer* player = b3CreatePlayer( data, size, 1 );
+	b3Replay* player = b3CreateReplay( data, size, 1 );
 	ENSURE( player != NULL );
 
-	uint32_t worldKey = b3StoreWorldId( b3RecPlayer_GetWorldId( player ) );
-	while ( !b3RecPlayer_IsAtEnd( player ) )
+	uint32_t worldKey = b3StoreWorldId( b3Replay_GetWorld( player ) );
+	while ( !b3Replay_IsAtEnd( player ) )
 	{
-		b3RecPlayer_StepFrame( player );
+		b3Replay_StepFrame( player );
 	}
-	b3RecPlayer_Restart( player );
-	ENSURE( b3StoreWorldId( b3RecPlayer_GetWorldId( player ) ) == worldKey );
-	ENSURE( b3RecPlayer_GetFrame( player ) == 0 );
-	ENSURE( !b3RecPlayer_HasDiverged( player ) );
+	b3Replay_Restart( player );
+	ENSURE( b3StoreWorldId( b3Replay_GetWorld( player ) ) == worldKey );
+	ENSURE( b3Replay_GetFrame( player ) == 0 );
+	ENSURE( !b3Replay_HasDiverged( player ) );
 
-	b3DestroyPlayer( player );
+	b3DestroyReplay( player );
 	b3DestroyRecording( rec );
 	return 0;
 }
 
 // Safety factor of the named body in a replay world, or -1 if the body is not in the list
-static float ReplaySafetyFactor( b3RecPlayer* player, const char* name )
+static float ReplaySafetyFactor( b3Replay* player, const char* name )
 {
-	int count = b3RecPlayer_GetBodyCount( player );
+	int count = b3Replay_GetBodyCount( player );
 	for ( int i = 0; i < count; ++i )
 	{
-		b3BodyId bodyId = b3RecPlayer_GetBodyId( player, i );
+		b3BodyId bodyId = b3Replay_GetBody( player, i );
 		if ( b3Body_IsValid( bodyId ) && strcmp( b3Body_GetName( bodyId ), name ) == 0 )
 		{
 			return b3Body_GetSafetyFactor( bodyId );
@@ -1339,7 +1339,8 @@ static int AllOps( void )
 	b3SurfaceMaterial surfMat = b3DefaultSurfaceMaterial();
 	surfMat.friction = 0.7f;
 	surfMat.restitution = 0.1f;
-	b3Shape_SetSurfaceMaterial( capsuleShapeId, surfMat );
+	b3Shape_SetSurfaceMaterial( capsuleShapeId, &surfMat );
+	b3Shape_SetUserMaterial( capsuleShapeId, 42 );
 	b3Filter shapeFilter = b3DefaultFilter();
 	shapeFilter.categoryBits = 0x2;
 	b3Shape_SetFilter( boxShapeId, shapeFilter, false );
@@ -1359,13 +1360,13 @@ static int AllOps( void )
 	b3Shape_SetHull( boxShapeId, &swapHull.base );
 	b3Shape_SetHull( boxShapeId, &swapHull.base );
 	b3Shape_SetMesh( meshShapeId, swapMeshData, (b3Vec3){ 1.0f, 1.0f, 1.0f } );
-	b3Shape_SetMeshMaterial( meshShapeId, surfMat, 0 );
+	b3Shape_SetMeshSurfaceMaterial( meshShapeId, 0, &surfMat );
 
 	// Body mutators: SetTransform, SetLinearVelocity/AngularVelocity (Vec3), SetName,
-	// damping, gravity scale, sleep threshold, SetAwake, EnableSleep, SetBullet, SetFixedRotation,
-	// SetMassData, ApplyMassFromShapes, SetType, SetTargetTransform, Disable/Enable,
+	// damping, gravity scale, sleep threshold, SetAwake, EnableSleep, SetBullet, SetRotationFixed,
+	// SetMassData, UpdateMassFromShapes, SetType, SetTargetTransform, SetEnabled,
 	// EnableContactRecycling, EnableHitEvents, all force/impulse/torque variants
-	b3Body_SetTransform( bodyId, (b3Pos){ 1.0f, 6.0f, 0.0f }, b3Quat_identity );
+	b3Body_SetTransform( bodyId, (b3WorldTransform){ { 1.0f, 6.0f, 0.0f }, b3Quat_identity } );
 	b3Body_SetLinearVelocity( bodyId, (b3Vec3){ 0.5f, 0.0f, 0.0f } );
 	b3Body_SetAngularVelocity( bodyId, (b3Vec3){ 0.0f, 0.25f, 0.0f } );
 	b3Body_SetName( bodyId, "renamedBody" );
@@ -1377,13 +1378,13 @@ static int AllOps( void )
 	b3Body_SetBullet( bodyId, true );
 	b3Body_EnableContactRecycling( bodyId, false );
 	b3Body_EnableHitEvents( bodyId, true );
-	b3Body_SetFixedRotation( bodyId, true );
+	b3Body_SetRotationFixed( bodyId, true );
 	b3MassData massData;
 	massData.mass = 2.0f;
 	massData.center = (b3Vec3){ 0.0f, 0.0f, 0.0f };
 	massData.inertia = b3Mat3_identity;
 	b3Body_SetMassData( bodyId, massData );
-	b3Body_ApplyMassFromShapes( bodyId );
+	b3Body_UpdateMassFromShapes( bodyId );
 	b3Body_SetType( capsuleBodyId, b3_kinematicBody );
 	b3Body_SetType( capsuleBodyId, b3_dynamicBody );
 	b3Body_SetAwake( bodyId, true );
@@ -1409,8 +1410,8 @@ static int AllOps( void )
 	b3BodyId disableId = b3CreateBody( worldId, &disableDef );
 	b3Sphere disableSphere = { { 0.0f, 0.0f, 0.0f }, 0.3f };
 	b3CreateSphereShape( disableId, &sphereShapeDef, &disableSphere );
-	b3Body_Disable( disableId );
-	b3Body_Enable( disableId );
+	b3Body_SetEnabled( disableId, false );
+	b3Body_SetEnabled( disableId, true );
 	b3Body_SetSafetyFactor( disableId, 0.25f );
 
 	// A body that falls fast enough to stay on the continuous path for the whole session. The
@@ -1462,7 +1463,7 @@ static int AllOps( void )
 	b3RevoluteJoint_EnableLimit( revId, true );
 	b3RevoluteJoint_SetLimits( revId, -1.0f, 1.0f );
 	b3RevoluteJoint_EnableMotor( revId, true );
-	b3RevoluteJoint_SetMotorSpeed( revId, 0.5f );
+	b3RevoluteJoint_SetMotorVelocity( revId, 0.5f );
 	b3RevoluteJoint_SetMaxMotorTorque( revId, 10.0f );
 	b3RevoluteJoint_EnableSpring( revId, true );
 	b3RevoluteJoint_SetSpringHertz( revId, 2.0f );
@@ -1475,24 +1476,24 @@ static int AllOps( void )
 	b3Joint_SetConstraintTuning( revId, 60.0f, 2.0f );
 	b3Joint_SetForceThreshold( revId, 100.0f );
 	b3Joint_SetTorqueThreshold( revId, 50.0f );
-	b3Joint_SetCollideConnected( revId, false );
+	b3Joint_EnableCollision( revId, false );
 	b3Joint_WakeBodies( revId );
 
 	// Distance joint
 	b3DistanceJointDef distDef = b3DefaultDistanceJointDef();
 	distDef.base.bodyIdA = jb[1];
 	distDef.base.bodyIdB = jb[2];
-	distDef.length = 2.0f;
+	distDef.restLength = 2.0f;
 	b3JointId distId = b3CreateDistanceJoint( worldId, &distDef );
-	b3DistanceJoint_SetLength( distId, 2.2f );
+	b3DistanceJoint_SetRestLength( distId, 2.2f );
 	b3DistanceJoint_EnableSpring( distId, true );
 	b3DistanceJoint_SetSpringHertz( distId, 3.0f );
 	b3DistanceJoint_SetSpringDampingRatio( distId, 0.4f );
 	b3DistanceJoint_SetSpringForceRange( distId, -50.0f, 50.0f );
 	b3DistanceJoint_EnableLimit( distId, true );
-	b3DistanceJoint_SetLengthRange( distId, 1.0f, 4.0f );
+	b3DistanceJoint_SetLimits( distId, 1.0f, 4.0f );
 	b3DistanceJoint_EnableMotor( distId, true );
-	b3DistanceJoint_SetMotorSpeed( distId, 0.3f );
+	b3DistanceJoint_SetMotorVelocity( distId, 0.3f );
 	b3DistanceJoint_SetMaxMotorForce( distId, 5.0f );
 
 	// Filter joint (plus a throwaway to exercise DestroyJoint)
@@ -1505,7 +1506,7 @@ static int AllOps( void )
 	b3DistanceJointDef tmpJointDef = b3DefaultDistanceJointDef();
 	tmpJointDef.base.bodyIdA = jb[0];
 	tmpJointDef.base.bodyIdB = jb[8];
-	tmpJointDef.length = 5.0f;
+	tmpJointDef.restLength = 5.0f;
 	b3JointId tmpJointId = b3CreateDistanceJoint( worldId, &tmpJointDef );
 	b3DestroyJoint( tmpJointId, true );
 
@@ -1537,7 +1538,7 @@ static int AllOps( void )
 	b3PrismaticJoint_EnableLimit( prisId, true );
 	b3PrismaticJoint_SetLimits( prisId, -1.0f, 1.0f );
 	b3PrismaticJoint_EnableMotor( prisId, true );
-	b3PrismaticJoint_SetMotorSpeed( prisId, 0.2f );
+	b3PrismaticJoint_SetMotorVelocity( prisId, 0.2f );
 	b3PrismaticJoint_SetMaxMotorForce( prisId, 8.0f );
 
 	// Spherical joint (3D-only)
@@ -1578,7 +1579,7 @@ static int AllOps( void )
 	b3WheelJoint_EnableSuspensionLimit( wheelId, true );
 	b3WheelJoint_SetSuspensionLimits( wheelId, -0.5f, 0.5f );
 	b3WheelJoint_EnableSpinMotor( wheelId, true );
-	b3WheelJoint_SetSpinMotorSpeed( wheelId, 1.0f );
+	b3WheelJoint_SetSpinMotorVelocity( wheelId, 1.0f );
 	b3WheelJoint_SetMaxSpinTorque( wheelId, 6.0f );
 	b3WheelJoint_EnableSteering( wheelId, true );
 	b3WheelJoint_SetSteeringHertz( wheelId, 2.0f );
@@ -1611,7 +1612,7 @@ static int AllOps( void )
 	b3BodyDef moverBodyDef = b3DefaultBodyDef();
 	moverBodyDef.type = b3_dynamicBody;
 	moverBodyDef.position = (b3Pos){ -20.0f, 3.0f, 0.0f };
-	moverBodyDef.fixedRotation = true;
+	moverBodyDef.isRotationFixed = true;
 	b3BodyId moverBodyId = b3CreateBody( worldId, &moverBodyDef );
 	b3ShapeDef moverShapeDef = b3DefaultShapeDef();
 	moverShapeDef.density = 1.0f;
@@ -1622,7 +1623,7 @@ static int AllOps( void )
 	b3MoverJointDef moverDef = b3DefaultMoverJointDef();
 	moverDef.base.bodyIdA = groundId;
 	moverDef.base.bodyIdB = moverBodyId;
-	moverDef.base.collideConnected = true;
+	moverDef.base.enableCollision = true;
 	moverDef.linearVelocity = (b3Vec3){ 1.0f, 0.0f, 0.5f };
 	moverDef.maxForce = 0.5f;
 	b3JointId moverJointId = b3CreateMoverJoint( worldId, &moverDef );
@@ -1632,7 +1633,7 @@ static int AllOps( void )
 	pogoDef.base.bodyIdB = moverBodyId;
 	pogoDef.base.localFrameA.p = (b3Vec3){ -20.0f, 1.0f, 0.0f };
 	pogoDef.base.localFrameB.p = moverCapsule.center1;
-	pogoDef.base.collideConnected = true;
+	pogoDef.base.enableCollision = true;
 	pogoDef.restLength = 1.0f;
 	pogoDef.hertz = 5.0f;
 	pogoDef.dampingRatio = 0.8f;
@@ -1648,7 +1649,7 @@ static int AllOps( void )
 
 	// World config mutators
 	b3World_SetGravity( worldId, (b3Vec3){ 0.0f, -9.8f, 0.0f } );
-	b3World_EnableSleeping( worldId, true );
+	b3World_EnableSleep( worldId, true );
 	b3World_EnableContinuous( worldId, false );
 	b3World_EnableWarmStarting( worldId, true );
 	b3World_EnableSpeculative( worldId, true );
@@ -1658,7 +1659,7 @@ static int AllOps( void )
 	b3World_SetHitEventThreshold( worldId, 2.0f );
 	b3World_SetContactTuning( worldId, 30.0f, 10.0f, 3.0f );
 	b3World_SetContactRecycleDistance( worldId, 0.05f );
-	b3World_SetMaximumLinearSpeed( worldId, 100.0f );
+	b3World_SetMaxLinearSpeed( worldId, 100.0f );
 	b3World_RebuildStaticTree( worldId );
 
 	// The tolerance only reaches bodies whose mass is computed afterwards. A free spinning rod made
@@ -1676,7 +1677,7 @@ static int AllOps( void )
 		b3CreateHullShape( rodId, &rodShapeDef, &rod.base );
 	}
 
-	b3ExplosionDef explosion = b3DefaultExplosionDef();
+	b3Explosion explosion = b3DefaultExplosion();
 	explosion.position = (b3Pos){ 0.0f, 5.0f, 0.0f };
 	explosion.radius = 3.0f;
 	explosion.falloff = 1.0f;
@@ -1720,7 +1721,7 @@ static int AllOps( void )
 		if ( i >= 6 )
 		{
 			pogoDef.impulse = b3PogoJoint_GetImpulse( pogoJointId );
-			pogoDef.velocity = b3PogoJoint_GetCurrentSpeed( pogoJointId );
+			pogoDef.velocity = b3PogoJoint_GetVelocity( pogoJointId );
 			pogoDef.base.localFrameA.p =
 				b3Body_GetLocalPoint( groundId, b3Body_GetPosition( moverBodyId ) );
 			pogoDef.base.localFrameA.p.y = 1.0f;
@@ -1754,50 +1755,50 @@ static int AllOps( void )
 	ENSURE( recSize > 0 );
 
 	// Replay headless at worker count 1 and 4, a cross-thread determinism check matching Box2D.
-	ENSURE( b3ValidateReplay( recData, recSize, 1 ) );
-	ENSURE( b3ValidateReplay( recData, recSize, 4 ) );
+	ENSURE( b3ValidateRecording( recData, recSize, 1 ) );
+	ENSURE( b3ValidateRecording( recData, recSize, 4 ) );
 
 	// File round-trip
-	ENSURE( b3SaveRecordingToFile( rec, s_recPath ) );
-	b3Recording* loaded = b3LoadRecordingFromFile( s_recPath );
+	ENSURE( b3Recording_SaveToFile( rec, s_recPath ) );
+	b3Recording* loaded = b3CreateRecordingFromFile( s_recPath );
 	ENSURE( loaded != NULL );
-	ENSURE( b3ValidateReplay( b3Recording_GetData( loaded ), b3Recording_GetSize( loaded ), 1 ) );
+	ENSURE( b3ValidateRecording( b3Recording_GetData( loaded ), b3Recording_GetSize( loaded ), 1 ) );
 	b3DestroyRecording( loaded );
 
 	// Drive the incremental player. Exercises per-frame stepping, restart, getters, and the
-	// draw path beyond what b3ValidateReplay covers.
+	// draw path beyond what b3ValidateRecording covers.
 	{
-		b3RecPlayer* player = b3CreatePlayer( recData, recSize, 1 );
+		b3Replay* player = b3CreateReplay( recData, recSize, 1 );
 		ENSURE( player != NULL );
 
 		// Capture keyframes while every geometry kind is live. The default interval is longer
 		// than this recording.
-		b3RecPlayer_SetKeyframePolicy( player, b3RecPlayer_GetKeyframeBudget( player ), 4 );
+		b3Replay_SetKeyframePolicy( player, b3Replay_GetKeyframeBudget( player ), 4 );
 
-		b3RecPlayerInfo info = b3RecPlayer_GetInfo( player );
+		b3ReplayInfo info = b3Replay_GetInfo( player );
 		b3Vec3 recExtents = b3Sub( info.bounds.upperBound, info.bounds.lowerBound );
 		ENSURE( recExtents.x > 0.0f && recExtents.y > 0.0f );
 
 		// Build a no-op b3DebugDraw to exercise the draw path headlessly
 		b3DebugDraw dd = b3DefaultDebugDraw();
-		dd.DrawShapeFcn = RecTestDrawShape;
+		dd.drawShapeFcn = RecTestDrawShape;
 		dd.drawShapes = true;
 		dd.drawingBounds = (b3AABB){ { -1.0e6f, -1.0e6f, -1.0e6f }, { 1.0e6f, 1.0e6f, 1.0e6f } };
 
 		int frames = 0;
-		while ( b3RecPlayer_StepFrame( player ) )
+		while ( b3Replay_StepFrame( player ) )
 		{
 			if ( frames % 2 == 0 )
 			{
-				b3RecPlayer_DrawFrameQueries( player, &dd, -1, -1 );
+				b3Replay_DrawFrameQueries( player, &dd, -1, -1 );
 			}
 			frames += 1;
 		}
 		ENSURE( frames == 12 );
-		ENSURE( b3RecPlayer_GetFrame( player ) == 12 );
-		ENSURE( b3RecPlayer_IsAtEnd( player ) );
-		ENSURE( b3RecPlayer_HasDiverged( player ) == false );
-		ENSURE( b3RecPlayer_GetKeyframeBytes( player ) > 0 );
+		ENSURE( b3Replay_GetFrame( player ) == 12 );
+		ENSURE( b3Replay_IsAtEnd( player ) );
+		ENSURE( b3Replay_HasDiverged( player ) == false );
+		ENSURE( b3Replay_GetKeyframeByteCount( player ) > 0 );
 
 		// Seek back onto the frame 4 keyframe, then skip forward onto the frame 8 keyframe. Each
 		// restore rebuilds the compound from the registry, so a ray must still reach its tree and
@@ -1805,58 +1806,58 @@ static int AllOps( void )
 		int seekTargets[] = { 6, 9 };
 		for ( int k = 0; k < 2; ++k )
 		{
-			b3RecPlayer_SeekFrame( player, seekTargets[k] );
-			ENSURE( b3RecPlayer_GetFrame( player ) == seekTargets[k] );
+			b3Replay_SeekFrame( player, seekTargets[k] );
+			ENSURE( b3Replay_GetFrame( player ) == seekTargets[k] );
 
 			bool hitCompound = false;
-			b3World_CastRay( b3RecPlayer_GetWorldId( player ), (b3Pos){ 30.0f, 10.0f, 0.0f },
+			b3World_CastRay( b3Replay_GetWorld( player ), (b3Pos){ 30.0f, 10.0f, 0.0f },
 							 (b3Vec3){ 0.0f, -20.0f, 0.0f }, b3DefaultQueryFilter(),
 							 CompoundHitCastFcn, &hitCompound );
 			ENSURE( hitCompound );
 		}
-		while ( b3RecPlayer_StepFrame( player ) )
+		while ( b3Replay_StepFrame( player ) )
 		{
 		}
-		ENSURE( b3RecPlayer_GetFrame( player ) == 12 );
-		ENSURE( b3RecPlayer_HasDiverged( player ) == false );
+		ENSURE( b3Replay_GetFrame( player ) == 12 );
+		ENSURE( b3Replay_HasDiverged( player ) == false );
 
 		// The trailing DestroyWorld is an end marker; the world stays valid after end
-		ENSURE( b3World_IsValid( b3RecPlayer_GetWorldId( player ) ) );
+		ENSURE( b3World_IsValid( b3Replay_GetWorld( player ) ) );
 
 		// Restart reproduces the same run without reloading the file
-		b3RecPlayer_Restart( player );
-		ENSURE( b3RecPlayer_GetFrame( player ) == 0 );
-		ENSURE( b3RecPlayer_IsAtEnd( player ) == false );
+		b3Replay_Restart( player );
+		ENSURE( b3Replay_GetFrame( player ) == 0 );
+		ENSURE( b3Replay_IsAtEnd( player ) == false );
 
 		int frames2 = 0;
-		while ( b3RecPlayer_StepFrame( player ) )
+		while ( b3Replay_StepFrame( player ) )
 		{
 			frames2 += 1;
 		}
 		ENSURE( frames2 == 12 );
-		ENSURE( b3RecPlayer_HasDiverged( player ) == false );
+		ENSURE( b3Replay_HasDiverged( player ) == false );
 
-		b3DestroyPlayer( player );
+		b3DestroyReplay( player );
 	}
 
 	// The state hash only proves the op stream stayed aligned. Read the safety factor back out of
 	// the replay world so a value that is written but never restored is caught too.
 	{
-		b3RecPlayer* player = b3CreatePlayer( recData, recSize, 1 );
+		b3Replay* player = b3CreateReplay( recData, recSize, 1 );
 		ENSURE( player != NULL );
 
 		// Frame 0 replays the pre-step creates, so the def value is in place
-		ENSURE( b3RecPlayer_StepFrame( player ) );
+		ENSURE( b3Replay_StepFrame( player ) );
 		ENSURE( ReplaySafetyFactor( player, "fastBody" ) == 0.1f );
 		ENSURE( ReplaySafetyFactor( player, "dropBody" ) == 0.25f );
 
 		// The setter is injected at frame 6
-		while ( b3RecPlayer_StepFrame( player ) )
+		while ( b3Replay_StepFrame( player ) )
 		{
 		}
 		ENSURE( ReplaySafetyFactor( player, "fastBody" ) == 0.4f );
 
-		b3DestroyPlayer( player );
+		b3DestroyReplay( player );
 	}
 
 	b3DestroyRecording( rec );
@@ -1904,7 +1905,7 @@ static int TransformedHullRoundTrip( void )
 	}
 
 	// A plain hull after the transformed ones: if the transformed creates desynced the id pool,
-	// this shape's recorded id would not match what replay allocates and b3ValidateReplay would
+	// this shape's recorded id would not match what replay allocates and b3ValidateRecording would
 	// fail.
 	{
 		b3BodyDef bodyDef = b3DefaultBodyDef();
@@ -1926,14 +1927,14 @@ static int TransformedHullRoundTrip( void )
 	b3DestroyWorld( worldId );
 	b3DestroyHull( hull );
 
-	ENSURE( b3ValidateReplay( b3Recording_GetData( rec ), b3Recording_GetSize( rec ), 1 ) );
-	ENSURE( b3ValidateReplay( b3Recording_GetData( rec ), b3Recording_GetSize( rec ), 4 ) );
+	ENSURE( b3ValidateRecording( b3Recording_GetData( rec ), b3Recording_GetSize( rec ), 1 ) );
+	ENSURE( b3ValidateRecording( b3Recording_GetData( rec ), b3Recording_GetSize( rec ), 4 ) );
 
 	b3DestroyRecording( rec );
 	return 0;
 }
 
-// Patch the reserved header bytes to nonzero and confirm b3ValidateReplay ignores them.
+// Patch the reserved header bytes to nonzero and confirm b3ValidateRecording ignores them.
 // Guards a future change that starts validating them or shrinks the header.
 static int ReservedHeaderBytes( void )
 {
@@ -1981,7 +1982,7 @@ static int ReservedHeaderBytes( void )
 	patched[21] = 0x78;
 	patched[22] = 0x9A;
 	patched[23] = 0xBC;
-	ENSURE( b3ValidateReplay( patched, recSize, 1 ) );
+	ENSURE( b3ValidateRecording( patched, recSize, 1 ) );
 	b3Free( patched, (size_t)recSize );
 
 	b3DestroyRecording( rec );
@@ -2032,7 +2033,7 @@ static int CorruptCompound( void )
 
 	const uint8_t* recData = b3Recording_GetData( rec );
 	int recSize = b3Recording_GetSize( rec );
-	ENSURE( b3ValidateReplay( recData, recSize, 1 ) );
+	ENSURE( b3ValidateRecording( recData, recSize, 1 ) );
 
 	// The registry entry is a kind byte and a 4 byte length, then the blob, which leads with its
 	// version
@@ -2056,21 +2057,21 @@ static int CorruptCompound( void )
 
 	memcpy( patched, recData, (size_t)recSize );
 	patched[blobOffset] ^= 0xFF;
-	ENSURE( b3ValidateReplay( patched, recSize, 1 ) == false );
+	ENSURE( b3ValidateRecording( patched, recSize, 1 ) == false );
 
 	memcpy( patched, recData, (size_t)recSize );
 	int32_t shortByteCount = 8;
 	memcpy( patched + blobOffset - 4, &shortByteCount, sizeof( shortByteCount ) );
-	ENSURE( b3CreatePlayer( patched, recSize, 1 ) == NULL );
+	ENSURE( b3CreateReplay( patched, recSize, 1 ) == NULL );
 
 	memcpy( patched, recData, (size_t)recSize );
 	int32_t zeroByteCount = 0;
 	memcpy( patched + blobOffset - 4, &zeroByteCount, sizeof( zeroByteCount ) );
-	ENSURE( b3CreatePlayer( patched, recSize, 1 ) == NULL );
+	ENSURE( b3CreateReplay( patched, recSize, 1 ) == NULL );
 
 	memcpy( patched, recData, (size_t)recSize );
 	patched[blobOffset - 5] = (uint8_t)b3_geometryMesh;
-	ENSURE( b3ValidateReplay( patched, recSize, 1 ) == false );
+	ENSURE( b3ValidateRecording( patched, recSize, 1 ) == false );
 
 	b3Free( patched, (size_t)recSize );
 	b3DestroyRecording( rec );
@@ -2204,42 +2205,42 @@ static int StagedStepCreationPose( void )
 
 	// Atomic replay fuses the create and its step, so at the creation frame the body is already
 	// integrated and displaced along +x. Capture that pose and the final state hash.
-	b3RecPlayer* atomic = b3CreatePlayer( data, sz, 1 );
+	b3Replay* atomic = b3CreateReplay( data, sz, 1 );
 	ENSURE( atomic != NULL );
 	b3Pos atomicPose = { 0.0, 0.0, 0.0 };
-	while ( !b3RecPlayer_IsAtEnd( atomic ) )
+	while ( !b3Replay_IsAtEnd( atomic ) )
 	{
-		b3RecPlayer_StepFrame( atomic );
-		if ( b3RecPlayer_GetFrame( atomic ) == creationFrame )
+		b3Replay_StepFrame( atomic );
+		if ( b3Replay_GetFrame( atomic ) == creationFrame )
 		{
-			b3BodyId id = b3RecPlayer_GetBodyId( atomic, 0 );
+			b3BodyId id = b3Replay_GetBody( atomic, 0 );
 			ENSURE( b3Body_IsValid( id ) );
 			atomicPose = b3Body_GetPosition( id );
 		}
 	}
-	ENSURE( b3RecPlayer_GetFrame( atomic ) == totalFrames );
-	ENSURE( !b3RecPlayer_HasDiverged( atomic ) );
+	ENSURE( b3Replay_GetFrame( atomic ) == totalFrames );
+	ENSURE( !b3Replay_HasDiverged( atomic ) );
 	ENSURE( atomicPose.x - spawn.x > 0.01 ); // the impulse moved it before it was ever seen
-	uint64_t atomicHash = b3HashWorldState( b3GetWorldFromId( b3RecPlayer_GetWorldId( atomic ) ) );
-	b3DestroyPlayer( atomic );
+	uint64_t atomicHash = b3HashWorldState( b3GetWorldFromId( b3Replay_GetWorld( atomic ) ) );
+	b3DestroyReplay( atomic );
 
 	// Staged replay: step forward until the first pre-step park. It must sit at the creation
 	// frame's pre-integration state with the new body at exactly its spawn transform.
-	b3RecPlayer* staged = b3CreatePlayer( data, sz, 1 );
+	b3Replay* staged = b3CreateReplay( data, sz, 1 );
 	ENSURE( staged != NULL );
-	while ( !b3RecPlayer_IsAtEnd( staged ) )
+	while ( !b3Replay_IsAtEnd( staged ) )
 	{
-		b3RecPlayer_SubStepFrame( staged );
-		if ( b3RecPlayer_IsAtPreStep( staged ) )
+		b3Replay_SubStepFrame( staged );
+		if ( b3Replay_IsAtPreStep( staged ) )
 		{
 			break;
 		}
 	}
-	ENSURE( b3RecPlayer_IsAtPreStep( staged ) );
-	ENSURE( b3RecPlayer_GetFrame( staged ) ==
+	ENSURE( b3Replay_IsAtPreStep( staged ) );
+	ENSURE( b3Replay_GetFrame( staged ) ==
 			creationFrame - 1 ); // parked before the step, frame not advanced
 
-	b3BodyId stagedId = b3RecPlayer_GetBodyId( staged, 0 );
+	b3BodyId stagedId = b3Replay_GetBody( staged, 0 );
 	ENSURE( b3Body_IsValid( stagedId ) );
 	b3Pos parkPose = b3Body_GetPosition( stagedId );
 	ENSURE_SMALL( parkPose.x - spawn.x, 1.0e-4 );
@@ -2247,27 +2248,27 @@ static int StagedStepCreationPose( void )
 	ENSURE_SMALL( parkPose.z - spawn.z, 1.0e-4 );
 
 	// Finishing the frame integrates the body, so it leaves the spawn pose on the next advance.
-	b3RecPlayer_SubStepFrame( staged );
-	ENSURE( b3RecPlayer_GetFrame( staged ) == creationFrame );
-	ENSURE( !b3RecPlayer_IsAtPreStep( staged ) );
+	b3Replay_SubStepFrame( staged );
+	ENSURE( b3Replay_GetFrame( staged ) == creationFrame );
+	ENSURE( !b3Replay_IsAtPreStep( staged ) );
 
 	// Run staged to the end: the same op stream, so it must land on the atomic end state bit for
 	// bit.
-	while ( !b3RecPlayer_IsAtEnd( staged ) )
+	while ( !b3Replay_IsAtEnd( staged ) )
 	{
-		b3RecPlayer_SubStepFrame( staged );
+		b3Replay_SubStepFrame( staged );
 	}
-	ENSURE( b3RecPlayer_GetFrame( staged ) == totalFrames );
-	ENSURE( !b3RecPlayer_HasDiverged( staged ) );
-	uint64_t stagedHash = b3HashWorldState( b3GetWorldFromId( b3RecPlayer_GetWorldId( staged ) ) );
+	ENSURE( b3Replay_GetFrame( staged ) == totalFrames );
+	ENSURE( !b3Replay_HasDiverged( staged ) );
+	uint64_t stagedHash = b3HashWorldState( b3GetWorldFromId( b3Replay_GetWorld( staged ) ) );
 	ENSURE( stagedHash == atomicHash );
-	b3DestroyPlayer( staged );
+	b3DestroyReplay( staged );
 
 	b3DestroyRecording( rec );
 	return 0;
 }
 
-// Shape names are debug only and do not feed the determinism hash, so b3ValidateReplay cannot catch
+// Shape names are debug only and do not feed the determinism hash, so b3ValidateRecording cannot catch
 // a broken name round-trip. Replay through the player and read the names back to prove the def
 // field and the ShapeSetName op survive serialization.
 static int ShapeNameReplay( void )
@@ -2319,17 +2320,17 @@ static int ShapeNameReplay( void )
 	const uint8_t* data = b3Recording_GetData( rec );
 	int sz = b3Recording_GetSize( rec );
 
-	b3RecPlayer* player = b3CreatePlayer( data, sz, 1 );
+	b3Replay* player = b3CreateReplay( data, sz, 1 );
 	ENSURE( player != NULL );
-	while ( b3RecPlayer_StepFrame( player ) )
+	while ( b3Replay_StepFrame( player ) )
 	{
 	}
-	ENSURE( b3RecPlayer_HasDiverged( player ) == false );
+	ENSURE( b3Replay_HasDiverged( player ) == false );
 
 	// Body ordinals follow creation order in the replayed world.
 	for ( int i = 0; i < 3; ++i )
 	{
-		b3BodyId body = b3RecPlayer_GetBodyId( player, i );
+		b3BodyId body = b3Replay_GetBody( player, i );
 		ENSURE( b3Body_IsValid( body ) );
 
 		b3ShapeId shape;
@@ -2345,7 +2346,7 @@ static int ShapeNameReplay( void )
 		}
 	}
 
-	b3DestroyPlayer( player );
+	b3DestroyReplay( player );
 	b3DestroyRecording( rec );
 	return 0;
 }
@@ -2404,7 +2405,7 @@ static uint64_t RunGeometryMutatorScene( b3Recording* rec, bool mutate, const b3
 
 		b3SurfaceMaterial grippy = b3DefaultSurfaceMaterial();
 		grippy.friction = swapFriction;
-		b3Shape_SetMeshMaterial( meshShapeId, grippy, 1 );
+		b3Shape_SetMeshSurfaceMaterial( meshShapeId, 1, &grippy );
 	}
 
 	for ( int i = 0; i < 30; ++i )
@@ -2456,19 +2457,19 @@ static int GeometryMutatorReplay( void )
 	int size = b3Recording_GetSize( rec );
 	ENSURE( size > 0 );
 
-	ENSURE( b3ValidateReplay( data, size, 1 ) );
-	ENSURE( b3ValidateReplay( data, size, 4 ) );
+	ENSURE( b3ValidateRecording( data, size, 1 ) );
+	ENSURE( b3ValidateRecording( data, size, 4 ) );
 
-	b3RecPlayer* player = b3CreatePlayer( data, size, 1 );
+	b3Replay* player = b3CreateReplay( data, size, 1 );
 	ENSURE( player != NULL );
-	while ( b3RecPlayer_StepFrame( player ) )
+	while ( b3Replay_StepFrame( player ) )
 	{
 	}
-	ENSURE( b3RecPlayer_HasDiverged( player ) == false );
+	ENSURE( b3Replay_HasDiverged( player ) == false );
 
 	// Body ordinals follow creation order in the replayed world.
-	b3BodyId replayMeshBody = b3RecPlayer_GetBodyId( player, 0 );
-	b3BodyId replayBoxBody = b3RecPlayer_GetBodyId( player, 1 );
+	b3BodyId replayMeshBody = b3Replay_GetBody( player, 0 );
+	b3BodyId replayBoxBody = b3Replay_GetBody( player, 1 );
 	ENSURE( b3Body_IsValid( replayMeshBody ) && b3Body_IsValid( replayBoxBody ) );
 
 	b3ShapeId replayMeshShape;
@@ -2488,7 +2489,7 @@ static int GeometryMutatorReplay( void )
 	b3SurfaceMaterial replayMaterial = b3Shape_GetMeshSurfaceMaterial( replayMeshShape, 1 );
 	ENSURE( replayMaterial.friction == swapFriction );
 
-	b3DestroyPlayer( player );
+	b3DestroyReplay( player );
 	b3DestroyRecording( rec );
 	b3DestroyMesh( meshA );
 	b3DestroyMesh( meshB );
@@ -2524,7 +2525,7 @@ static int SleepAfterRestore( void )
 	b3World_StopRecording( worldId );
 	b3DestroyWorld( worldId );
 
-	ENSURE( b3ValidateReplay( b3Recording_GetData( rec ), b3Recording_GetSize( rec ), 1 ) );
+	ENSURE( b3ValidateRecording( b3Recording_GetData( rec ), b3Recording_GetSize( rec ), 1 ) );
 
 	b3DestroyRecording( rec );
 	return 0;
@@ -2595,31 +2596,31 @@ static int TireJointReplay( void )
 	int size = b3Recording_GetSize( rec );
 	ENSURE( size > 0 );
 
-	ENSURE( b3ValidateReplay( data, size, 1 ) );
-	ENSURE( b3ValidateReplay( data, size, 4 ) );
+	ENSURE( b3ValidateRecording( data, size, 1 ) );
+	ENSURE( b3ValidateRecording( data, size, 4 ) );
 
 	// Keyframes hold the tire joints mid drive, so a seek restores them from the snapshot
-	b3RecPlayer* player = b3CreatePlayer( data, size, 1 );
+	b3Replay* player = b3CreateReplay( data, size, 1 );
 	ENSURE( player != NULL );
-	b3RecPlayer_SetKeyframePolicy( player, b3RecPlayer_GetKeyframeBudget( player ), 30 );
-	while ( b3RecPlayer_StepFrame( player ) )
+	b3Replay_SetKeyframePolicy( player, b3Replay_GetKeyframeBudget( player ), 30 );
+	while ( b3Replay_StepFrame( player ) )
 	{
 	}
-	ENSURE( b3RecPlayer_GetFrame( player ) == stepCount );
-	ENSURE( b3RecPlayer_HasDiverged( player ) == false );
+	ENSURE( b3Replay_GetFrame( player ) == stepCount );
+	ENSURE( b3Replay_HasDiverged( player ) == false );
 
 	int seekTargets[] = { 95, 200, 250 };
 	for ( int k = 0; k < 3; ++k )
 	{
-		b3RecPlayer_SeekFrame( player, seekTargets[k] );
-		ENSURE( b3RecPlayer_GetFrame( player ) == seekTargets[k] );
-		while ( b3RecPlayer_StepFrame( player ) )
+		b3Replay_SeekFrame( player, seekTargets[k] );
+		ENSURE( b3Replay_GetFrame( player ) == seekTargets[k] );
+		while ( b3Replay_StepFrame( player ) )
 		{
 		}
-		ENSURE( b3RecPlayer_HasDiverged( player ) == false );
+		ENSURE( b3Replay_HasDiverged( player ) == false );
 	}
 
-	b3DestroyPlayer( player );
+	b3DestroyReplay( player );
 	b3DestroyRecording( rec );
 	return 0;
 }
@@ -2755,7 +2756,7 @@ static int ThreadedBuoyancy( void )
 	b3WorldTransform serial[THREADED_BUOYANCY_BODY_COUNT];
 	b3Recording* serialRec = b3CreateRecording( 0 );
 	ENSURE( RunThreadedBuoyancy( NULL, serialRec, serial ) == 0 );
-	ENSURE( b3ValidateReplay( b3Recording_GetData( serialRec ), b3Recording_GetSize( serialRec ), 1 ) );
+	ENSURE( b3ValidateRecording( b3Recording_GetData( serialRec ), b3Recording_GetSize( serialRec ), 1 ) );
 	b3DestroyRecording( serialRec );
 
 	b3Scheduler* scheduler = b3CreateScheduler( THREADED_BUOYANCY_TASK_COUNT );
@@ -2772,8 +2773,8 @@ static int ThreadedBuoyancy( void )
 			ENSURE( memcmp( &threaded[i].q, &serial[i].q, sizeof( b3Quat ) ) == 0 );
 		}
 
-		ENSURE( b3ValidateReplay( b3Recording_GetData( rec ), b3Recording_GetSize( rec ), 1 ) );
-		ENSURE( b3ValidateReplay( b3Recording_GetData( rec ), b3Recording_GetSize( rec ), 4 ) );
+		ENSURE( b3ValidateRecording( b3Recording_GetData( rec ), b3Recording_GetSize( rec ), 1 ) );
+		ENSURE( b3ValidateRecording( b3Recording_GetData( rec ), b3Recording_GetSize( rec ), 4 ) );
 		b3DestroyRecording( rec );
 	}
 

@@ -46,8 +46,8 @@ static b3HullData* CreateSatHull( SatHullType type )
 
 static float GetBoundingRadius( const b3HullData* hull )
 {
-	b3Vec3 center = b3AABB_Center( hull->aabb );
-	b3Vec3 extents = b3AABB_Extents( hull->aabb );
+	b3Vec3 center = b3AABB_GetCenter( hull->aabb );
+	b3Vec3 extents = b3AABB_GetExtents( hull->aabb );
 	return b3Length( center ) + b3Length( extents );
 }
 
@@ -91,7 +91,7 @@ SatBenchmarkData* CreateSatBenchmark( SatHullType typeA, SatHullType typeB )
 		for ( int iteration = 0; iteration < 20; ++iteration )
 		{
 			input.transform = transform;
-			b3DistanceOutput output = b3ShapeDistance( &input, &cache, NULL, 0 );
+			b3DistanceOutput output = b3ComputeShapeDistance( &input, &cache, NULL, 0 );
 			error = output.distance - target;
 			if ( b3AbsFloat( error ) < tolerance )
 			{
@@ -149,9 +149,9 @@ SatBenchmarkResult RunSatBenchmark( const SatBenchmarkData* data, int repeatCoun
 		{
 			input.transform = data->transforms[i];
 			b3SimplexCache cache = warmStartDistance ? data->caches[i] : (b3SimplexCache){ 0 };
-			b3DistanceOutput output = b3ShapeDistance( &input, &cache, NULL, 0 );
+			b3DistanceOutput output = b3ComputeShapeDistance( &input, &cache, NULL, 0 );
 			distanceSum += output.distance;
-			iterationSum += output.iterations;
+			iterationSum += output.iterationCount;
 		}
 	}
 

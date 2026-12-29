@@ -272,7 +272,7 @@ static int RunBroadPhaseStress( int workerCount, uint32_t seed, bool enableSleep
 
 				case 1:
 				case 2:
-					b3Body_SetTransform( body->bodyId, RandomPosition( &context ), b3Quat_identity );
+					b3Body_SetTransform( body->bodyId, (b3WorldTransform){ RandomPosition( &context ), b3Quat_identity } );
 					break;
 
 				case 3:
@@ -280,11 +280,11 @@ static int RunBroadPhaseStress( int workerCount, uint32_t seed, bool enableSleep
 					break;
 
 				case 4:
-					b3Body_Disable( body->bodyId );
+					b3Body_SetEnabled( body->bodyId, false );
 					break;
 
 				case 5:
-					b3Body_Enable( body->bodyId );
+					b3Body_SetEnabled( body->bodyId, true );
 					break;
 
 				case 6:
@@ -315,7 +315,7 @@ static int RunBroadPhaseStress( int workerCount, uint32_t seed, bool enableSleep
 							b3WeldJointDef jointDef = b3DefaultWeldJointDef();
 							jointDef.base.bodyIdA = body->bodyId;
 							jointDef.base.bodyIdB = other->bodyId;
-							jointDef.base.collideConnected = false;
+							jointDef.base.enableCollision = false;
 							context.joints[context.jointCount++] = b3CreateWeldJoint( worldId, &jointDef );
 						}
 					}
@@ -324,7 +324,7 @@ static int RunBroadPhaseStress( int workerCount, uint32_t seed, bool enableSleep
 						b3JointId jointId = context.joints[RandomInt( random, context.jointCount )];
 						if ( b3Joint_IsValid( jointId ) )
 						{
-							b3Joint_SetCollideConnected( jointId, RandomInt( random, 2 ) == 0 );
+							b3Joint_EnableCollision( jointId, RandomInt( random, 2 ) == 0 );
 						}
 					}
 				}
@@ -333,7 +333,7 @@ static int RunBroadPhaseStress( int workerCount, uint32_t seed, bool enableSleep
 				case 9:
 				{
 					int staticIndex = RandomInt( random, STATIC_COUNT );
-					b3Body_SetTransform( staticIds[staticIndex], RandomPosition( &context ), b3Quat_identity );
+					b3Body_SetTransform( staticIds[staticIndex], (b3WorldTransform){ RandomPosition( &context ), b3Quat_identity } );
 				}
 				break;
 
@@ -374,7 +374,7 @@ static int RunBroadPhaseStress( int workerCount, uint32_t seed, bool enableSleep
 			if ( b3AbsFloat( d.x ) > 2.0f * context.extent || b3AbsFloat( d.y ) > 2.0f * context.extent ||
 				 b3AbsFloat( d.z ) > 2.0f * context.extent )
 			{
-				b3Body_SetTransform( body->bodyId, RandomPosition( &context ), b3Quat_identity );
+				b3Body_SetTransform( body->bodyId, (b3WorldTransform){ RandomPosition( &context ), b3Quat_identity } );
 				b3Body_SetLinearVelocity( body->bodyId, RandomVelocity( &context ) );
 			}
 		}
@@ -446,7 +446,7 @@ static int RunStaticRebuildKeepsMarks( bool useInvoke )
 		b3World_Step( worldId, 1.0f / 60.0f, 4 );
 	}
 
-	b3Body_SetTransform( groundId, b3Pos_zero, b3Quat_identity );
+	b3Body_SetTransform( groundId, (b3WorldTransform){ b3Pos_zero, b3Quat_identity } );
 	if ( useInvoke )
 	{
 		b3ShapeDef invokeDef = b3DefaultShapeDef();
@@ -480,7 +480,7 @@ static int FlushingAssert( const char* condition, const char* fileName, int line
 int BroadPhaseTest( void )
 {
 	// A crash through a pipe loses buffered output, so flush the assertion first
-	b3SetAssertFcn( FlushingAssert );
+	b3SetAssertCallback( FlushingAssert );
 
 	RUN_SUBTEST( StaticRebuildKeepsMarks );
 	RUN_SUBTEST( BroadPhaseStressTest );

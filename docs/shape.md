@@ -97,7 +97,7 @@ shapeDef.baseMaterial = myMaterial;
 
 Triangle meshes and height fields can also assign a `b3SurfaceMaterial` per triangle by populating
 `shapeDef.materials` and `shapeDef.materialCount`, and referencing those indices from the triangle
-material indices. You can update mesh materials later with `b3Shape_SetMeshMaterial()`.
+material indices. You can update mesh materials later with `b3Shape_SetMeshSurfaceMaterial()`.
 
 ## Friction
 
@@ -172,42 +172,42 @@ effort is capped by the maximum torque computed above.
 This means a sphere can stop rolling, even when on an inclined surface. See the
 **Shapes : Rolling Resistance** sample for details.
 
-## User material id
+## User material
 
-Shapes hold a user material id. This number can be used for whatever you like. Typically it is used
+Shapes hold a user material identifier. This number can be used for whatever you like. Typically it is used
 to identify surface type, such as rock, sand, or wood. Then collision queries and events can be used
 to play the appropriate sounds.
 
 The material is set during shape creation:
 
 ```c
-shapeDef.baseMaterial.userMaterialId = 24;
+shapeDef.baseMaterial.userMaterial = 24;
 ```
 
-Later you can retrieve that material id directly from query results or hit events, which also
+Later you can retrieve that material directly from query results or hit events, which also
 resolves per-triangle materials on meshes and height fields:
 
 ```c
 b3RayResult result = b3World_CastRayClosest(myWorldId, origin, translation, b3DefaultQueryFilter());
 if (result.hit == true)
 {
-    uint64_t surfaceType = result.userMaterialId;
+    uint64_t surfaceType = result.userMaterial;
     MyPlaySound(result.point, surfaceType);
 }
 ```
 
-For convex shapes you can also inspect `b3Shape_GetSurfaceMaterial(shapeId).userMaterialId`.
+For convex shapes you can also inspect `b3Shape_GetUserMaterial(shapeId)` or `b3Shape_GetSurfaceMaterial(shapeId).userMaterial`.
 
 ## Friction and restitution callbacks {#material-callbacks}
 
-Advanced users can override friction and restitution mixing using `b3FrictionCallback` and
-`b3RestitutionCallback`. These should be very lightweight functions because they are called
+Advanced users can override friction and restitution mixing using `b3FrictionFcn` and
+`b3RestitutionFcn`. These should be very lightweight functions because they are called
 frequently. See the API reference for details.
 
 ```c
-float MyFrictionCallback(float frictionA, uint64_t userMaterialIdA, float frictionB, uint64_t userMaterialIdB)
+float MyFrictionCallback(float frictionA, uint64_t userMaterialA, float frictionB, uint64_t userMaterialB)
 {
-    if (userMaterialIdA > userMaterialIdB)
+    if (userMaterialA > userMaterialB)
     {
         return frictionA;
     }

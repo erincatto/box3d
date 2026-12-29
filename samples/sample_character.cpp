@@ -646,7 +646,7 @@ public:
 			r = 0.95f * r;
 		}
 
-		b3Body_ApplyMassFromShapes( m_treeId );
+		b3Body_UpdateMassFromShapes( m_treeId );
 
 		b3Pos center = b3Body_GetWorldCenter( m_treeId );
 		b3Body_SetAngularVelocity( m_treeId, m_treeSpin );
@@ -752,7 +752,7 @@ public:
 
 	void RespawnFallingBox()
 	{
-		b3Body_SetTransform( m_fallingBoxId, m_fallingSpawn, b3Quat_identity );
+		b3Body_SetTransform( m_fallingBoxId, { m_fallingSpawn, b3Quat_identity } );
 		b3Body_SetLinearVelocity( m_fallingBoxId, b3Vec3_zero );
 		b3Body_SetAngularVelocity( m_fallingBoxId, m_fallingSpin );
 		b3Body_SetAwake( m_fallingBoxId, true );
@@ -981,7 +981,7 @@ public:
 
 			b3ShapeDef platformShapeDef = b3DefaultShapeDef();
 			platformShapeDef.filter.categoryBits = DynamicBit;
-			platformShapeDef.baseMaterial.userMaterialId = m_platformMaterial;
+			platformShapeDef.baseMaterial.userMaterial = m_platformMaterial;
 			platformShapeDef.baseMaterial.customColor = b3_colorGoldenRod;
 			b3BoxHull box = b3MakeBoxHull( 1.5f, 0.1f, 1.5f );
 			b3CreateHullShape( m_platformIds[i], &platformShapeDef, &box.base );
@@ -1127,7 +1127,7 @@ public:
 			jointDef.linearHertz = 0.5f;
 			jointDef.linearDampingRatio = 0.2f;
 			jointDef.base.bodyIdA = groundId;
-			jointDef.base.collideConnected = true;
+			jointDef.base.enableCollision = true;
 
 			int gridCount = 20;
 			for ( int i = 0; i < gridCount; ++i )
@@ -1188,7 +1188,7 @@ public:
 			jointDef.lowerTranslation = -m_plateTravel;
 			jointDef.upperTranslation = 0.0f;
 			jointDef.enableMotor = true;
-			jointDef.motorSpeed = 0.5f;
+			jointDef.motorVelocity = 0.5f;
 			jointDef.maxMotorForce = plateWeight + 0.5f * moverWeight;
 			m_plateJointId = b3CreatePrismaticJoint( m_worldId, &jointDef );
 			m_plateArmed = true;
@@ -1300,7 +1300,7 @@ public:
 										  upright };
 			jointDef.base.localFrameB = { b3Vec3_zero, upright };
 			jointDef.enableMotor = true;
-			jointDef.motorSpeed = 1.0f;
+			jointDef.motorVelocity = 1.0f;
 			jointDef.maxMotorTorque = 3000.0f;
 
 			b3CreateRevoluteJoint( m_worldId, &jointDef );
@@ -1439,7 +1439,7 @@ public:
 
 		if ( m_plateArmed && translation < -m_plateTravel + 0.01f )
 		{
-			b3ExplosionDef def = b3DefaultExplosionDef();
+			b3Explosion def = b3DefaultExplosion();
 			def.position = b3OffsetPos( m_plateCenter, b3Vec3{ 0.0f, -0.1f, 0.0f } );
 			def.radius = 10.0f;
 			def.falloff = 10.0f;
@@ -1691,7 +1691,7 @@ public:
 			b3Pos position = b3Body_GetPosition( bodyId );
 			position.x = roundf( position.x );
 			position.z = roundf( position.z );
-			b3Body_SetTransform( bodyId, position, b3Body_GetRotation( bodyId ) );
+			b3Body_SetTransform( bodyId, { position, b3Body_GetRotation( bodyId ) } );
 			b3Body_SetLinearVelocity( bodyId, b3Vec3_zero );
 		}
 	}
@@ -2001,7 +2001,7 @@ struct RigidbodyCharacter
 		bodyDef.type = b3_dynamicBody;
 		bodyDef.position = position;
 		m_massCenterWorld = bodyDef.position;
-		bodyDef.fixedRotation = true;
+		bodyDef.isRotationFixed = true;
 		bodyDef.enableSleep = false;
 		bodyDef.enableContactRecycling = false;
 		bodyDef.name = "character";
@@ -2234,7 +2234,7 @@ struct RigidbodyCharacter
 			float deltaY = targetPos.y - pos.y;
 
 			b3Quat rot = b3Body_GetRotation( m_bodyId );
-			b3Body_SetTransform( m_bodyId, targetPos, rot );
+			b3Body_SetTransform( m_bodyId, { targetPos, rot } );
 
 			// If we moved upward, kill vertical velocity to prevent bouncing
 			if ( deltaY > 0.01f )
@@ -2370,7 +2370,7 @@ struct RigidbodyCharacter
 		b3Pos stepPos = { trDown.endPosition.x, trDown.endPosition.y + 0.01f,
 						  trDown.endPosition.z };
 		b3Quat rot = b3Body_GetRotation( m_bodyId );
-		b3Body_SetTransform( m_bodyId, stepPos, rot );
+		b3Body_SetTransform( m_bodyId, { stepPos, rot } );
 
 		// Kill vertical velocity, scale horizontal by 0.9
 		b3Vec3 newVel = b3Body_GetLinearVelocity( m_bodyId );
@@ -2392,7 +2392,7 @@ struct RigidbodyCharacter
 
 		// After physics, restore to step position to prevent double-velocity
 		b3Quat rot = b3Body_GetRotation( m_bodyId );
-		b3Body_SetTransform( m_bodyId, m_stepPosition, rot );
+		b3Body_SetTransform( m_bodyId, { m_stepPosition, rot } );
 		m_didStep = false;
 	}
 

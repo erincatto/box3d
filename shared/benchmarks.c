@@ -32,7 +32,7 @@ void ResetGroundShapeId( void )
 
 void CreateJointGrid( b3WorldId worldId )
 {
-	b3World_EnableSleeping( worldId, false );
+	b3World_EnableSleep( worldId, false );
 
 	int n = BENCHMARK_DEBUG ? 10 : 100;
 
@@ -100,7 +100,7 @@ void CreateJointGrid( b3WorldId worldId )
 // The 80 block version falls over after 1000 steps.
 void CreateLargePyramid( b3WorldId worldId )
 {
-	b3World_EnableSleeping( worldId, false );
+	b3World_EnableSleep( worldId, false );
 
 	int baseCount = BENCHMARK_DEBUG ? 20 : 100;
 
@@ -634,7 +634,7 @@ void CreateWasher( b3WorldId worldId )
 			jointDef.base.bodyIdA = groundId;
 			jointDef.base.bodyIdB = bodyId;
 			jointDef.base.localFrameA.p.y = 10.0f;
-			jointDef.motorSpeed = ( B3_PI / 180.0f ) * motorSpeed;
+			jointDef.motorVelocity = ( B3_PI / 180.0f ) * motorSpeed;
 			jointDef.maxMotorTorque = 1e8f;
 			jointDef.enableMotor = true;
 
@@ -798,7 +798,7 @@ static void CreateTrees( b3WorldId worldId, int scale, bool useHeightField )
 		}
 
 		float velocityScale = 0.5f + ( 0.5f * bodyIndex ) / bodyCount;
-		b3Body_ApplyMassFromShapes( bodyId );
+		b3Body_UpdateMassFromShapes( bodyId );
 		b3Pos center = b3Body_GetWorldCenter( bodyId );
 		b3Vec3 omega = { 0.0f, 0.0f, velocityScale * angularVelocity };
 		b3Vec3 v = b3Cross( omega, b3SubPos( center, bodyDef.position ) );
@@ -1235,7 +1235,7 @@ void CreateSpinner( b3WorldId worldId )
 		jointDef.base.bodyIdB = spinnerId;
 		jointDef.base.localFrameA.p = (b3Vec3){ 0.0f, yCenter - halfLength, 0.0f };
 		jointDef.enableMotor = true;
-		jointDef.motorSpeed = 8.0f;
+		jointDef.motorVelocity = 8.0f;
 		jointDef.maxMotorTorque = FLT_MAX;
 
 		g_spinnerData.spinnerId = b3CreateRevoluteJoint( worldId, &jointDef );
@@ -1743,7 +1743,7 @@ void GetBuoyancyCapacity( b3Capacity* capacity )
 // buoyancy every step.
 void CreateBuoyancy( b3WorldId worldId )
 {
-	b3World_EnableSleeping( worldId, false );
+	b3World_EnableSleep( worldId, false );
 
 	g_buoyancyData.shapeCount = 0;
 	g_buoyancyData.waterPlane = MakeBuoyancyWaterPlane( 0 );

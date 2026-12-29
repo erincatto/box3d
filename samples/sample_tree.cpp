@@ -220,7 +220,7 @@ public:
 				rec.aabb.upperBound.z = scale * b6;
 			}
 
-			float area = b3AABB_Area( rec.aabb );
+			float area = b3AABB_GetArea( rec.aabb );
 			if ( area > maxArea )
 			{
 				maxArea = area;
@@ -308,7 +308,7 @@ public:
 			Proxy proxy = {};
 			proxy.aabb = node->aabb;
 
-			float area = b3AABB_Area( proxy.aabb );
+			float area = b3AABB_GetArea( proxy.aabb );
 			if ( area > maxArea )
 			{
 				maxArea = area;
@@ -375,7 +375,7 @@ public:
 		srand( 42 );
 
 		b3AABB bounds = m_tree.nodes[B3_ROOT_NODE].aabb;
-		b3Vec3 extents = b3AABB_Extents( bounds );
+		b3Vec3 extents = b3AABB_GetExtents( bounds );
 		float radius = ( extents.x + extents.y + extents.z ) / 3.0f;
 
 		for ( int i = 0; i < m_testCount; ++i )
@@ -408,13 +408,13 @@ public:
 			Ray ray = m_rays[i];
 			b3RayCastInput input = { ray.origin, ray.translation, 1.0f };
 
-			b3DynamicTree_RayCast( &m_tree, &input, B3_DEFAULT_MASK_BITS, false, RayCallback, this );
+			b3DynamicTree_CastRay( &m_tree, &input, B3_DEFAULT_MASK_BITS, false, RayCallback, this );
 		}
 		m_rayTime = b3GetMillisecondsAndReset( &ticks );
 
 		for ( int i = 0; i < m_testCount; ++i )
 		{
-			b3DynamicTree_Query( &m_tree, m_overlapQueries[i], B3_DEFAULT_MASK_BITS, false, QueryCallback, this );
+			b3DynamicTree_OverlapAABB( &m_tree, m_overlapQueries[i], B3_DEFAULT_MASK_BITS, false, QueryCallback, this );
 		}
 		m_overlapTime = b3GetMilliseconds( ticks );
 
@@ -528,7 +528,7 @@ public:
 					continue;
 				}
 
-				b3Vec3 c = b3AABB_Center( node->aabb );
+				b3Vec3 c = b3AABB_GetCenter( node->aabb );
 				if ( m_drawLevel < 10 || b3LengthSquared( b3SubPos( cp, b3ToPos( c ) ) ) < distSquared )
 				{
 					DrawBounds( node->aabb, 0.0f, MakeColor( colors[m_drawLevel % colorCount] ) );
@@ -548,7 +548,7 @@ public:
 					continue;
 				}
 
-				b3Vec3 c = b3AABB_Center( node->aabb );
+				b3Vec3 c = b3AABB_GetCenter( node->aabb );
 				if ( b3LengthSquared( b3SubPos( cp, b3ToPos( c ) ) ) > distSquared )
 				{
 					continue;
@@ -605,12 +605,12 @@ public:
 			Ray ray = m_rays[m_testIndex];
 			b3RayCastInput input = { ray.origin, ray.translation, 1.0f };
 
-			b3DynamicTree_RayCast( &m_tree, &input, B3_DEFAULT_MASK_BITS, false, RayCallback, this );
+			b3DynamicTree_CastRay( &m_tree, &input, B3_DEFAULT_MASK_BITS, false, RayCallback, this );
 		}
 
 		if ( m_doOverlap )
 		{
-			b3DynamicTree_Query( &m_tree, m_overlapQueries[m_testIndex], B3_DEFAULT_MASK_BITS, false, QueryCallback, this );
+			b3DynamicTree_OverlapAABB( &m_tree, m_overlapQueries[m_testIndex], B3_DEFAULT_MASK_BITS, false, QueryCallback, this );
 		}
 
 		if ( m_doClosest )

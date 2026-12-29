@@ -113,13 +113,13 @@ The planar force is clamped to a circle of radius `maxForce`.
 b3MoverJointDef jointDef = b3DefaultMoverJointDef();
 jointDef.base.bodyIdA = myGroundId;
 jointDef.base.bodyIdB = myMoverId;
-jointDef.base.collideConnected = true;
+jointDef.base.enableCollision = true;
 jointDef.maxForce = 2000.0f;
 
 b3JointId myMoverJointId = b3CreateMoverJoint(myWorldId, &jointDef);
 ```
 
-Set `collideConnected` so the mover still collides with the ground it is attached to.
+Set `enableCollision` so the mover still collides with the ground it is attached to.
 
 Update the target velocity every time step from player input. You can also change the maximum force,
 such as using a smaller force for air control.
@@ -159,7 +159,7 @@ float speed = 0.0f;
 if (b3Joint_IsValid(myPogoId))
 {
     impulse = b3PogoJoint_GetImpulse(myPogoId);
-    speed = b3PogoJoint_GetCurrentSpeed(myPogoId);
+    speed = b3PogoJoint_GetVelocity(myPogoId);
     b3DestroyJoint(myPogoId, true);
     myPogoId = b3_nullJointId;
 }
@@ -175,7 +175,7 @@ if (result.hit)
     jointDef.base.bodyIdB = myMoverId;
     jointDef.base.localFrameA.p = b3Body_GetLocalPoint(groundId, result.point);
     jointDef.base.localFrameB.p = myFootPoint;
-    jointDef.base.collideConnected = true;
+    jointDef.base.enableCollision = true;
     jointDef.normal = result.normal;
     jointDef.restLength = 0.9f;
     jointDef.hertz = 5.0f;
@@ -189,7 +189,7 @@ if (result.hit)
 }
 ```
 
-You can read the current pogo length with `b3PogoJoint_GetCurrentLength()`, for example to tell if
+You can read the current pogo length with `b3PogoJoint_GetLength()`, for example to tell if
 the mover is on the ground.
 
 ### Dynamic mover sample

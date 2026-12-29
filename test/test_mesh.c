@@ -966,7 +966,7 @@ static int CapsuleOverCrest( bool mirror )
 	{
 		b3World_Step( worldId, 1.0f / 60.0f, 4 );
 
-		b3AABB bounds = b3Shape_GetAABB( capsuleShapeId );
+		b3AABB bounds = b3Shape_GetBounds( capsuleShapeId );
 		float xMin = (float)bounds.lowerBound.x - 0.1f;
 		float xMax = (float)bounds.upperBound.x + 0.1f;
 

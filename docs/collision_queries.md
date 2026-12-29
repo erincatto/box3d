@@ -33,16 +33,16 @@ input.origin = (b3Vec3){0.0f, 10.0f, 0.0f};
 input.translation = (b3Vec3){0.0f, -20.0f, 0.0f};
 input.maxFraction = 1.0f;
 
-b3CastOutput output = b3RayCastHull(&myHull, &input);
+b3CastOutput output = b3CastRayHull(&myHull, &input);
 if (output.hit == true)
 {
     // do something
 }
 ```
 
-Per-shape ray cast functions are `b3RayCastSphere()`, `b3RayCastHollowSphere()`,
-`b3RayCastCapsule()`, `b3RayCastHull()`, `b3RayCastMesh()`, `b3RayCastHeightField()`, and
-`b3RayCastCompound()`. Use `b3IsValidRay()` to validate the input.
+Per-shape ray cast functions are `b3CastRaySphere()`, `b3CastRayHollowSphere()`,
+`b3CastRayCapsule()`, `b3CastRayHull()`, `b3CastRayMesh()`, `b3CastRayHeightField()`, and
+`b3CastRayCompound()`. Use `b3IsValidRayCastInput()` to validate the input.
 
 > [!note]
 > Shape-specific ray casts against solid convex shapes (spheres, capsules, hulls, and
@@ -65,22 +65,22 @@ input.proxy.count = 2;
 input.translation = (b3Vec3){1.0f, 0.0f, 0.0f};
 input.maxFraction = 1.0f;
 
-b3CastOutput output = b3ShapeCastHull(&myHull, &input);
+b3CastOutput output = b3CastShapeHull(&myHull, &input);
 if (output.hit == true)
 {
     // do something
 }
 ```
 
-Per-shape cast functions are `b3ShapeCastSphere()`, `b3ShapeCastCapsule()`, `b3ShapeCastHull()`,
-`b3ShapeCastMesh()`, `b3ShapeCastHeightField()`, and `b3ShapeCastCompound()`.
+Per-shape cast functions are `b3CastShapeSphere()`, `b3CastShapeCapsule()`, `b3CastShapeHull()`,
+`b3CastShapeMesh()`, `b3CastShapeHeightField()`, and `b3CastShapeCompound()`.
 
-Even more generic, you can use `b3ShapeCast()` to linearly cast one point cloud at another point
+Even more generic, you can use `b3CastShape()` to linearly cast one point cloud at another point
 cloud. All shape cast functions use this internally.
 
 ## Distance
 
-The `b3ShapeDistance()` function can be used to compute the distance between two shapes. The
+The `b3ComputeShapeDistance()` function can be used to compute the distance between two shapes. The
 distance function needs both shapes to be converted into a `b3ShapeProxy` (point clouds with radii)
 and a relative transform placing shape B in shape A's frame. The witness points and normal are
 returned in shape A's frame. There is also a `b3SimplexCache` used to warm start the distance
@@ -95,8 +95,8 @@ input.proxyB = proxyB;
 input.transform = b3InvMulWorldTransforms(worldA, worldB);
 input.useRadii = true;
 
-b3SimplexCache cache = b3_emptyDistanceCache;
-b3DistanceOutput output = b3ShapeDistance(&input, &cache, NULL, 0);
+b3SimplexCache cache = b3_emptySimplexCache;
+b3DistanceOutput output = b3ComputeShapeDistance(&input, &cache, NULL, 0);
 ```
 
 ## Time of impact
@@ -105,12 +105,12 @@ If two shapes are moving fast, they may *tunnel* through each other in a single 
 
 ![Tunneling](images/tunneling2.svg)
 
-The `b3TimeOfImpact()` function is used to determine the time when two moving shapes collide. This
-is called the *time of impact* (TOI). The main purpose of `b3TimeOfImpact()` is for tunnel
+The `b3ComputeTimeOfImpact()` function is used to determine the time when two moving shapes collide. This
+is called the *time of impact* (TOI). The main purpose of `b3ComputeTimeOfImpact()` is for tunnel
 prevention. Box3D uses this internally to prevent moving objects from tunneling through static
 shapes.
 
-`b3TimeOfImpact()` identifies an initial separating axis and ensures the shapes do not cross on that
+`b3ComputeTimeOfImpact()` identifies an initial separating axis and ensures the shapes do not cross on that
 axis. This process is repeated as shapes are moved closer together, until they touch or pass by each
 other.
 

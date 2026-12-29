@@ -29,7 +29,8 @@
  * These are both considered null.
  *
  * @warning Do not use the internals of these ids. They are subject to change. Ids should be treated as opaque objects.
- * @warning You should use ids to access objects in Box3D. Do not access files within the src folder. Such usage is unsupported.
+ * @warning You should use ids to access objects in Box3D. Do not access files within the src folder. Such usage is
+ * unsupported.
  * @{
  */
 
@@ -102,8 +103,11 @@ static const b3ContactId b3_nullContactId = B3_NULL_ID;
 #define B3_IS_NON_NULL( id ) ( ( id ).index1 != 0 )
 
 /// Compare two ids for equality. Doesn't work for b3WorldId. Don't mix types.
-#define B3_ID_EQUALS( id1, id2 )                                                                                                 \
+#define B3_ID_EQUALS( id1, id2 )                                                                                       \
 	( ( id1 ).index1 == ( id2 ).index1 && ( id1 ).world0 == ( id2 ).world0 && ( id1 ).generation == ( id2 ).generation )
+
+/// Compare two world ids for equality.
+#define B3_WORLD_ID_EQUALS( id1, id2 ) ( ( id1 ).index1 == ( id2 ).index1 && ( id1 ).generation == ( id2 ).generation )
 
 /// Store a world id into a uint32_t.
 B3_ID_INLINE uint32_t b3StoreWorldId( b3WorldId id )
@@ -166,7 +170,7 @@ B3_ID_INLINE void b3StoreContactId( b3ContactId id, uint32_t values[3] )
 }
 
 /// Load a contact id from three uint32 values.
-B3_ID_INLINE b3ContactId b3LoadContactId( uint32_t values[3] )
+B3_ID_INLINE b3ContactId b3LoadContactId( const uint32_t values[3] )
 {
 	b3ContactId id;
 	id.index1 = (int32_t)values[0];

@@ -238,7 +238,7 @@ void b3PrepareTireJoint( b3JointSim* base, b3StepContext* context )
 
 	b3Vec3 lateral = b3MulSub( axle, b3Dot( axle, normal ), normal );
 	float lateralLength;
-	lateral = b3GetLengthAndNormalize( &lateralLength, lateral );
+	lateral = b3GetLengthAndNormalize( lateral, &lateralLength );
 	if ( lateralLength < 0.1f )
 	{
 		lateral = b3Perp( normal );
@@ -546,12 +546,12 @@ void b3DrawTireJoint( b3DebugDraw* draw, b3World* world, b3JointSim* base, b3Wor
 		color = b3_colorLimeGreen;
 	}
 
-	draw->DrawSegmentFcn( mount, hub, b3_colorWhite, draw->context );
-	draw->DrawPointFcn( mount, 5.0f, b3_colorWhite, draw->context );
+	draw->drawSegmentFcn( mount, hub, b3_colorWhite, draw->context );
+	draw->drawPointFcn( mount, 5.0f, b3_colorWhite, draw->context );
 
 	b3Vec3 u = b3Cross( axle, axis );
 	float ul;
-	u = b3GetLengthAndNormalize( &ul, u );
+	u = b3GetLengthAndNormalize( u, &ul );
 	b3Vec3 v = b3Cross( axle, u );
 
 	int segmentCount = 16;
@@ -563,18 +563,18 @@ void b3DrawTireJoint( b3DebugDraw* draw, b3World* world, b3JointSim* base, b3Wor
 		b3CosSin cs = b3ComputeCosSin( angle );
 		b3Vec3 offset = b3MulAdd( b3MulSV( radius * cs.cosine, u ), radius * cs.sine, v );
 		b3Pos p2 = b3OffsetPos( hub, offset );
-		draw->DrawSegmentFcn( p1, p2, color, draw->context );
+		draw->drawSegmentFcn( p1, p2, color, draw->context );
 		p1 = p2;
 	}
 
-	draw->DrawPointFcn( pA, 6.0f, color, draw->context );
-	draw->DrawSegmentFcn( pA, b3OffsetPos( pA, b3MulSV( 0.25f * radius, normal ) ), b3_colorOrange, draw->context );
+	draw->drawPointFcn( pA, 6.0f, color, draw->context );
+	draw->drawSegmentFcn( pA, b3OffsetPos( pA, b3MulSV( 0.25f * radius, normal ) ), b3_colorOrange, draw->context );
 
 	if ( draw->drawJointExtras )
 	{
 		char buffer[128];
 		snprintf( buffer, 128, "L = %.3f, N = %.0f, lat = %.0f, roll = %.0f", length, normalForce,
 				  world->inv_h * joint->lateralImpulse, world->inv_h * joint->rollingImpulse );
-		draw->DrawStringFcn( hub, buffer, color, draw->context );
+		draw->drawStringFcn( hub, buffer, color, draw->context );
 	}
 }
