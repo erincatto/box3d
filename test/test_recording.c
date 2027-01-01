@@ -1331,7 +1331,7 @@ static int AllOps( void )
 	b3DestroyShape( tmpShapeId, true );
 
 	// Shape mutators: SetFriction, SetRestitution, SetDensity, SetSurfaceMaterial, SetMeshMaterial,
-	// SetFilter, EnableSensorEvents, EnableContactEvents, EnableHitEvents, EnablePreSolveEvents,
+	// SetFilter, EnableSensorEvents, EnableContactEvents, EnableHitEvents,
 	// SetSphere, SetCapsule, SetHull, SetMesh, SetName
 	b3Shape_SetFriction( boxShapeId, 0.3f );
 	b3Shape_SetRestitution( capsuleShapeId, 0.5f );
@@ -1347,7 +1347,6 @@ static int AllOps( void )
 	b3Shape_EnableSensorEvents( capsuleShapeId, true );
 	b3Shape_EnableContactEvents( capsuleShapeId, true );
 	b3Shape_EnableHitEvents( boxShapeId, true );
-	b3Shape_EnablePreSolveEvents( boxShapeId, true );
 	b3Sphere newSphere = { { 0.0f, 0.0f, 0.0f }, 0.45f };
 	b3Shape_SetSphere( sphereShapeId, &newSphere );
 	b3Capsule newCapsule = { { 0.0f, -0.3f, 0.0f }, { 0.0f, 0.3f, 0.0f }, 0.3f };

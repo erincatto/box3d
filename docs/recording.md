@@ -44,7 +44,7 @@ initial capacity.
 world as the seed, so it works whether you call it before any bodies exist or deep into a running
 simulation. It has no effect if the world is already recording.
 
-<!-- todo_doc: Box2D blocks recording when pre-solve or custom filter callbacks are installed and documents that with a warning callout. Decide whether Box3D should match that behavior and update this note accordingly. -->
+<!-- todo_doc: Box2D blocks recording when custom filter callbacks are installed and documents that with a warning callout. Decide whether Box3D should match that behavior and update this note accordingly. -->
 
 When you are done, save the buffer and free it. The convenience helper writes the raw bytes:
 
@@ -128,6 +128,6 @@ viewer can track and label the same query across frames. Queries are visualized 
 - User data is not preserved. `userData` pointers are host addresses with no meaning in the
   replay process, so they are written as zero. Code that keys off user data during replay will not
   see the original pointers.
-- Host callbacks are not captured. Custom friction and restitution mixers, pre-solve callbacks, and
-  custom filter callbacks are host functions and are not stored in the recording. A session that
-  relies on them will diverge on replay unless identical callbacks are installed.
+- Host callbacks are not captured. Custom friction and restitution mixers and custom filter
+  callbacks are host functions and are not stored in the recording. A session that relies on them
+  will diverge on replay unless identical callbacks are installed.

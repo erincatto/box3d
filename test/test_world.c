@@ -260,16 +260,6 @@ static bool CustomFilter( b3ShapeId shapeIdA, b3ShapeId shapeIdB, void* context 
 	return true;
 }
 
-static bool PreSolveStatic( b3ShapeId shapeIdA, b3ShapeId shapeIdB, b3Pos point, b3Vec3 normal, void* context )
-{
-	(void)shapeIdA;
-	(void)shapeIdB;
-	(void)point;
-	(void)normal;
-	ENSURE( context == NULL );
-	return false;
-}
-
 // This test is here to ensure all API functions link correctly.
 int TestWorldCoverage( void )
 {
@@ -299,7 +289,6 @@ int TestWorldCoverage( void )
 	ENSURE( value == 100.0f );
 
 	b3World_SetCustomFilterCallback( worldId, CustomFilter, NULL );
-	b3World_SetPreSolveCallback( worldId, PreSolveStatic, NULL );
 
 	b3Vec3 g = { 1.0f, 2.0f };
 	b3World_SetGravity( worldId, g );
@@ -1113,65 +1102,6 @@ static int RecycledSphereApproachTest( void )
 {
 	ENSURE( RunRecycledApproach( false ) == 0 );
 	ENSURE( RunRecycledApproach( true ) == 0 );
-	return 0;
-}
-
-static bool PreSolveReject( b3ShapeId shapeIdA, b3ShapeId shapeIdB, b3Pos point, b3Vec3 normal, void* context )
-{
-	(void)shapeIdA;
-	(void)shapeIdB;
-	(void)point;
-	(void)normal;
-	bool* reject = context;
-	return *reject == false;
-}
-
-// A rejected pre-solve frees the manifold while the shapes may already touch. The next step must
-// rebuild the contact and ask again instead of recycling the empty pair.
-static int PreSolveRejectRecycleTest( void )
-{
-	b3WorldDef worldDef = b3DefaultWorldDef();
-	worldDef.enableSleep = false;
-	b3WorldId worldId = b3CreateWorld( &worldDef );
-
-	bool reject = true;
-	b3World_SetPreSolveCallback( worldId, PreSolveReject, &reject );
-
-	b3BodyDef bodyDef = b3DefaultBodyDef();
-	bodyDef.type = b3_staticBody;
-	bodyDef.position = (b3Pos){ 0.0f, -0.5f, 0.0f };
-	b3BodyId groundId = b3CreateBody( worldId, &bodyDef );
-	b3BoxHull groundBox = b3MakeBoxHull( 10.0f, 0.5f, 10.0f );
-	b3ShapeDef shapeDef = b3DefaultShapeDef();
-	b3CreateHullShape( groundId, &shapeDef, &groundBox.base );
-
-	float radius = 0.25f;
-	bodyDef = b3DefaultBodyDef();
-	bodyDef.type = b3_dynamicBody;
-	bodyDef.position = (b3Pos){ 0.0f, radius, 0.0f };
-	b3BodyId bodyId = b3CreateBody( worldId, &bodyDef );
-
-	shapeDef.enablePreSolveEvents = true;
-	b3Sphere sphere = { b3Vec3_zero, radius };
-	b3CreateSphereShape( bodyId, &shapeDef, &sphere );
-
-	b3World_Step( worldId, 1.0f / 60.0f, 4 );
-
-	reject = false;
-
-	float minSeparation = FLT_MAX;
-	for ( int i = 0; i < 30; ++i )
-	{
-		b3World_Step( worldId, 1.0f / 60.0f, 4 );
-
-		b3Pos p = b3Body_GetPosition( bodyId );
-		minSeparation = b3MinFloat( minSeparation, (float)p.y - radius );
-	}
-
-	b3DestroyWorld( worldId );
-
-	ENSURE( minSeparation > -B3_LINEAR_SLOP );
-
 	return 0;
 }
 
@@ -2105,7 +2035,6 @@ int WorldTest( void )
 	RUN_SUBTEST( EnableSleepNoopUnlockTest );
 	RUN_SUBTEST( EnableContactRecyclingTest );
 	RUN_SUBTEST( RecycledSphereApproachTest );
-	RUN_SUBTEST( PreSolveRejectRecycleTest );
 	RUN_SUBTEST( SpeculativeOffRecycleTest );
 	RUN_SUBTEST( TestSetWorkerCount );
 	RUN_SUBTEST( TestHullDatabase );

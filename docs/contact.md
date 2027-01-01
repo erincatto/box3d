@@ -98,8 +98,7 @@ A contact is only recycled when both bodies have recycling enabled, so disabling
 is enough.
 
 > [!note]
-> Recycled contacts skip friction and restitution updates. They also skip pre-solve
-> callbacks.
+> Recycled contacts skip friction and restitution updates.
 
 A small body resting on a larger rotating body can drift when the contact is recycled. See
 [Known Limitations](@ref recycling-drift).
@@ -201,42 +200,3 @@ myShapeDef.enableCustomFiltering = true;
 This function must be [thread-safe](https://en.wikipedia.org/wiki/Thread_safety) and must not read
 from or write to the Box3D world. Otherwise you will get a [race
 condition](https://en.wikipedia.org/wiki/Race_condition).
-
-@anchor pre-solve
-
-### Pre-solve callback
-
-This is called after collision detection, but before collision resolution. This gives you a chance
-to disable a contact based on its contact geometry. For example, you can implement a one-sided
-platform using this callback.
-
-`b3PreSolveFcn` receives the two shape ids, a contact point, and the contact normal. Return `false`
-to disable the contact for this step. The same callback is used for both discrete contacts and
-continuous collision detection.
-
-```c
-bool MyPreSolve(b3ShapeId shapeIdA, b3ShapeId shapeIdB, b3Pos point, b3Vec3 normal, void* context)
-{
-    MyGame* myGame = (MyGame*)context;
-
-    if (myGame->ShouldDisableContact(shapeIdA, shapeIdB, point, normal))
-    {
-        return false;
-    }
-
-    return true;
-}
-
-// Elsewhere
-b3World_SetPreSolveCallback(myWorldId, MyPreSolve, myGame);
-
-// At shape creation
-myShapeDef.enablePreSolveEvents = true;
-```
-
-<!-- todo_doc: Box2D v3.2 split pre-solve into b2PreSolveFcn (with mutable manifold) and b2PreContinuousFcn. Update this section if Box3D adopts the same split, and add a sample reference if a pre-solve sample is added. -->
-
-The contact will be re-enabled each time through collision processing (unless recycled), so you will
-need to disable the contact every time-step. This function must be thread-safe and must not read
-from or write to the Box3D world. It is safe to read data on the shapes and bodies involved, but
-don't modify them.

@@ -310,17 +310,13 @@ body ids in your game. You can get the shapes and joints of a body with `b3Body_
 ## Callbacks and user data {#callbacks-practice}
 
 Don't create, destroy, or modify bodies, shapes, or joints inside a callback. This applies to the
-pre-solve, custom filter, and friction and restitution callbacks, which run during the step on
-worker threads. It also applies to query and cast callbacks. Collect what you need and act after the
-callback returns.
+custom filter, friction, and restitution callbacks, which run during the step on worker threads. It
+also applies to query and cast callbacks. Collect what you need and act after the callback returns.
 
 The context pointer you pass with a callback is opaque to Box3D. It must stay valid while the
 callback is installed, so don't point it at a local variable. The friction and restitution callbacks
 get no context because they are expensive and should be rarely used and have a very simple
 implementation. Use `b3SurfaceMaterial::userMaterial` to find your own material data.
-
-Disabling a contact in pre-solve lasts for one step. Keep the state of a one-way platform in your
-game and decide again each step. See [Pre-solve callback](@ref pre-solve).
 
 Treat ids as opaque handles. Don't read or construct their fields.
 

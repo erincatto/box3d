@@ -58,9 +58,6 @@ enum b3ContactFlags
 	// This contact has a hit event
 	b3_simEnableHitEvent = 0x00100000,
 
-	// This contact wants pre-solve events
-	b3_simEnablePreSolveEvents = 0x00200000,
-
 	// This is a mesh contact
 	b3_simMeshContact = 0x00400000,
 

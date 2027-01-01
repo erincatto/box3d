@@ -152,7 +152,6 @@ void DynamicMover::Create( b3WorldId worldId, const DynamicMoverDef* def )
 	shapeDef.baseMaterial.restitution = 0.0f;
 	shapeDef.baseMaterial.customColor = b3_colorDodgerBlue;
 	shapeDef.filter = def->filter;
-	shapeDef.enablePreSolveEvents = def->enablePreSolveEvents;
 	shapeDef.enableSensorEvents = def->enableSensorEvents;
 
 	b3CreateCapsuleShape( m_moverId, &shapeDef, &m_capsule );

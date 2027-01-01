@@ -176,7 +176,6 @@ static b3Shape* b3CreateShapeInternal( b3World* world, b3Body* body, b3WorldTran
 	shape->flags |= def->enableContactEvents ? b3_enableContactEvents : 0;
 	shape->flags |= def->enableCustomFiltering ? b3_enableCustomFiltering : 0;
 	shape->flags |= def->enableHitEvents ? b3_enableHitEvents : 0;
-	shape->flags |= def->enablePreSolveEvents ? b3_enablePreSolveEvents : 0;
 	shape->flags |= def->enableSpeculativeContact ? b3_enableSpeculative : 0;
 	shape->proxyKey = B3_NULL_INDEX;
 	shape->localCentroid = b3GetShapeCentroid( shape );
@@ -1518,27 +1517,6 @@ bool b3Shape_AreContactEventsEnabled( b3ShapeId shapeId )
 	b3World* world = b3GetWorld( shapeId.world0 );
 	b3Shape* shape = b3GetShape( world, shapeId );
 	return shape->flags & b3_enableContactEvents;
-}
-
-void b3Shape_EnablePreSolveEvents( b3ShapeId shapeId, bool flag )
-{
-	b3World* world = b3GetUnlockedWorld( shapeId.world0 );
-	if ( world == NULL )
-	{
-		return;
-	}
-
-	B3_REC( world, ShapeEnablePreSolveEvents, shapeId, flag );
-
-	b3Shape* shape = b3GetShape( world, shapeId );
-	shape->flags = flag ? shape->flags | b3_enablePreSolveEvents : shape->flags & ~b3_enablePreSolveEvents;
-}
-
-bool b3Shape_ArePreSolveEventsEnabled( b3ShapeId shapeId )
-{
-	b3World* world = b3GetWorld( shapeId.world0 );
-	b3Shape* shape = b3GetShape( world, shapeId );
-	return shape->flags & b3_enablePreSolveEvents;
 }
 
 void b3Shape_EnableHitEvents( b3ShapeId shapeId, bool flag )

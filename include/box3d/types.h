@@ -135,21 +135,6 @@ typedef float b3RestitutionFcn( float restitutionA, uint64_t userMaterialA, floa
 /// @ingroup world
 typedef bool b3CustomFilterFcn( b3ShapeId shapeIdA, b3ShapeId shapeIdB, void* context );
 
-/// Prototype for a pre-solve callback.
-/// This is called after a contact is updated. This allows you to inspect a
-/// collision before it goes to the solver.
-/// Notes:
-/// - this function must be thread-safe
-/// - this is only called if the shape has enabled pre-solve events
-/// - this may be called for awake dynamic bodies and sensors
-/// - this is not called for sensors
-/// Return false if you want to disable the contact this step
-/// This has limited information because it is used during CCD which does not have the
-/// full contact manifold.
-/// @warning Do not attempt to modify the world inside this callback
-/// @ingroup world
-typedef bool b3PreSolveFcn( b3ShapeId shapeIdA, b3ShapeId shapeIdB, b3Pos point, b3Vec3 normal, void* context );
-
 /// Prototype callback for overlap queries.
 /// Called for each shape found in the query.
 /// @see b3World_OverlapAABB
@@ -572,11 +557,6 @@ typedef struct b3ShapeDef
 	/// Enable hit events for this shape. Only applies to kinematic and dynamic bodies. Ignored for
 	/// sensors. False by default.
 	bool enableHitEvents;
-
-	/// Enable pre-solve contact events for this shape. Only applies to dynamic bodies. These are
-	/// expensive
-	///	and must be carefully handled due to multithreading. Ignored for sensors.
-	bool enablePreSolveEvents;
 
 	/// When shapes are created they will scan the environment for collision the next time step.
 	/// This can significantly slow down static body creation when there are many static shapes.

@@ -3920,17 +3920,6 @@ void b3World_SetCustomFilterCallback( b3WorldId worldId, b3CustomFilterFcn* fcn,
 	world->customFilterContext = context;
 }
 
-void b3World_SetPreSolveCallback( b3WorldId worldId, b3PreSolveFcn* fcn, void* context )
-{
-	b3World* world = b3GetUnlockedWorldFromId( worldId );
-	if ( world == NULL )
-	{
-		return;
-	}
-	world->preSolveFcn = fcn;
-	world->preSolveContext = context;
-}
-
 void b3World_SetGravity( b3WorldId worldId, b3Vec3 gravity )
 {
 	B3_CHECK_INPUT( b3IsValidVec3( gravity ) );

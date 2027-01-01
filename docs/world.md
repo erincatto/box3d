@@ -200,9 +200,6 @@ and before impulses are known. This is necessary for obtaining good simulation r
 If contacts were computed at the end of the time step then new contact points would not be known to
 the constraint solver and shapes would sink into each other.
 
-The `b3PreSolveFcn` is called within the parallel-for so it should be efficient and thread-safe.
-This is only called for shapes that have `enablePreSolveEvents == true`.
-
 ### merge islands
 
 Simulation islands are merged when shapes begin touching. Existing islands that have shapes that
@@ -239,10 +236,7 @@ This stage does several tasks:
 This stage is parallel-for.
 
 Note that continuous collision does not generate contact events. Instead they are generated the next
-time step. However, continuous collision will invoke `b3PreSolveFcn` when `enablePreSolveEvents` is
-set.
-
-<!-- todo_doc: Box2D v3.2 split pre-solve into b2PreSolveFcn (mutable manifold) and b2PreContinuousFcn. Update this section and contact.md if Box3D adopts the same split. -->
+time step.
 
 ### hit events
 

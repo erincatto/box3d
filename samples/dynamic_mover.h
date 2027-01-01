@@ -30,7 +30,6 @@ struct DynamicMoverDef
 	float pogoTensionScale = 100.0f;
 	uint64_t platformMaterialId = 0;
 	bool enableSkirtPogo = true;
-	bool enablePreSolveEvents = false;
 	bool enableSensorEvents = false;
 };
 

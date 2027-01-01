@@ -463,7 +463,6 @@ b3ShapeDef b3RecR_SHAPEDEF( b3RecReader* rdr )
 	def.enableSensorEvents = b3RecR_BOOL( rdr );
 	def.enableContactEvents = b3RecR_BOOL( rdr );
 	def.enableHitEvents = b3RecR_BOOL( rdr );
-	def.enablePreSolveEvents = b3RecR_BOOL( rdr );
 	def.invokeContactCreation = b3RecR_BOOL( rdr );
 	def.updateBodyMass = b3RecR_BOOL( rdr );
 	def.enableSpeculativeContact = b3RecR_BOOL( rdr );
@@ -1164,11 +1163,6 @@ static void b3RecDispatch_ShapeEnableSensorEvents( const b3RecArgs_ShapeEnableSe
 static void b3RecDispatch_ShapeEnableContactEvents( const b3RecArgs_ShapeEnableContactEvents* a, b3RecReader* rdr )
 {
 	b3Shape_EnableContactEvents( b3RecMakeShapeId( rdr, a->shape ), a->flag );
-}
-
-static void b3RecDispatch_ShapeEnablePreSolveEvents( const b3RecArgs_ShapeEnablePreSolveEvents* a, b3RecReader* rdr )
-{
-	b3Shape_EnablePreSolveEvents( b3RecMakeShapeId( rdr, a->shape ), a->flag );
 }
 
 static void b3RecDispatch_ShapeEnableHitEvents( const b3RecArgs_ShapeEnableHitEvents* a, b3RecReader* rdr )

@@ -937,21 +937,18 @@ static int ShapeFlagsTest( void )
 	shapeDef.enableSensorEvents = true;
 	shapeDef.enableContactEvents = true;
 	shapeDef.enableHitEvents = true;
-	shapeDef.enablePreSolveEvents = true;
 	b3ShapeId shapeId = b3CreateSphereShape( bodyId, &shapeDef, &s );
 
 	// The def carries every enable through to the shape.
 	ENSURE( b3Shape_AreSensorEventsEnabled( shapeId ) );
 	ENSURE( b3Shape_AreContactEventsEnabled( shapeId ) );
 	ENSURE( b3Shape_AreHitEventsEnabled( shapeId ) );
-	ENSURE( b3Shape_ArePreSolveEventsEnabled( shapeId ) );
 
 	// Clearing one leaves the rest set.
 	b3Shape_EnableSensorEvents( shapeId, false );
 	ENSURE( b3Shape_AreSensorEventsEnabled( shapeId ) == false );
 	ENSURE( b3Shape_AreContactEventsEnabled( shapeId ) );
 	ENSURE( b3Shape_AreHitEventsEnabled( shapeId ) );
-	ENSURE( b3Shape_ArePreSolveEventsEnabled( shapeId ) );
 
 	// Setting it back does not disturb the others.
 	b3Shape_EnableSensorEvents( shapeId, true );
@@ -959,15 +956,12 @@ static int ShapeFlagsTest( void )
 	ENSURE( b3Shape_AreSensorEventsEnabled( shapeId ) );
 	ENSURE( b3Shape_AreContactEventsEnabled( shapeId ) );
 	ENSURE( b3Shape_AreHitEventsEnabled( shapeId ) == false );
-	ENSURE( b3Shape_ArePreSolveEventsEnabled( shapeId ) );
 
-	// Clear two more and confirm only the remaining bit stays set.
+	// Clear another and confirm only the remaining bit stays set.
 	b3Shape_EnableContactEvents( shapeId, false );
-	b3Shape_EnablePreSolveEvents( shapeId, false );
 	ENSURE( b3Shape_AreSensorEventsEnabled( shapeId ) );
 	ENSURE( b3Shape_AreContactEventsEnabled( shapeId ) == false );
 	ENSURE( b3Shape_AreHitEventsEnabled( shapeId ) == false );
-	ENSURE( b3Shape_ArePreSolveEventsEnabled( shapeId ) == false );
 
 	b3DestroyWorld( worldId );
 	return 0;

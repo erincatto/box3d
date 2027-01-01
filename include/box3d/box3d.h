@@ -210,9 +210,6 @@ B3_API float b3World_GetHitEventThreshold( b3WorldId worldId );
 /// Register the custom filter callback. This is optional.
 B3_API void b3World_SetCustomFilterCallback( b3WorldId worldId, b3CustomFilterFcn* fcn, void* context );
 
-/// Register the pre-solve callback. This is optional.
-B3_API void b3World_SetPreSolveCallback( b3WorldId worldId, b3PreSolveFcn* fcn, void* context );
-
 /// Set the gravity vector for the entire world. Box3D has no concept of an up direction and this
 /// is left as a decision for the application. Usually in m/s^2.
 /// @see b3WorldDef
@@ -851,14 +848,6 @@ B3_API void b3Shape_EnableContactEvents( b3ShapeId shapeId, bool flag );
 
 /// Returns true if contact events are enabled
 B3_API bool b3Shape_AreContactEventsEnabled( b3ShapeId shapeId );
-
-/// Enable pre-solve contact events for this shape. Only applies to dynamic bodies. These are
-/// expensive and must be carefully handled due to multithreading. Ignored for sensors.
-/// @see b3PreSolveFcn
-B3_API void b3Shape_EnablePreSolveEvents( b3ShapeId shapeId, bool flag );
-
-/// Returns true if pre-solve events are enabled
-B3_API bool b3Shape_ArePreSolveEventsEnabled( b3ShapeId shapeId );
 
 /// Enable contact hit events for this shape. Ignored for sensors.
 /// @see b3WorldDef.hitEventThreshold

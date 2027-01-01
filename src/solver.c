@@ -426,23 +426,10 @@ static bool b3ContinuousQueryCallback( int proxyId, uint64_t userData, void* con
 	}
 	else if ( 0.0f < output.fraction && output.fraction < continuousContext->fraction )
 	{
-		bool didHit = true;
-
-		if ( didHit && ( ( shape->flags & b3_enablePreSolveEvents ) || ( fastShape->flags & b3_enablePreSolveEvents ) ) )
-		{
-			b3ShapeId shapeIdA = { shape->id + 1, world->worldId, shape->generation };
-			b3ShapeId shapeIdB = { fastShape->id + 1, world->worldId, fastShape->generation };
-			b3Pos point = b3OffsetPos( continuousContext->base, output.point );
-			didHit = world->preSolveFcn( shapeIdA, shapeIdB, point, output.normal, world->preSolveContext );
-		}
-
-		if ( didHit )
-		{
-			continuousContext->fraction = output.fraction;
-			continuousContext->distanceIterations = b3MaxInt( continuousContext->distanceIterations, output.distanceIterations );
-			continuousContext->pushBackIterations = b3MaxInt( continuousContext->pushBackIterations, output.pushBackIterations );
-			continuousContext->rootIterations = b3MaxInt( continuousContext->rootIterations, output.rootIterations );
-		}
+		continuousContext->fraction = output.fraction;
+		continuousContext->distanceIterations = b3MaxInt( continuousContext->distanceIterations, output.distanceIterations );
+		continuousContext->pushBackIterations = b3MaxInt( continuousContext->pushBackIterations, output.pushBackIterations );
+		continuousContext->rootIterations = b3MaxInt( continuousContext->rootIterations, output.rootIterations );
 	}
 
 	// Continue query

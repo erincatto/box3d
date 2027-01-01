@@ -258,9 +258,6 @@ typedef struct b3World
 
 	b3Capacity maxCapacity;
 
-	b3PreSolveFcn* preSolveFcn;
-	void* preSolveContext;
-
 	b3CustomFilterFcn* customFilterFcn;
 	void* customFilterContext;
 
