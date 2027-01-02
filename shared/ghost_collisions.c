@@ -652,7 +652,7 @@ void LaunchGhostBody( b3WorldId worldId, GhostCollisionsData* data )
 		bodyDef.linearVelocity = (b3Vec3){ settings->speed * d.x, settings->speed * d.y, 0.0f };
 	}
 
-	bodyDef.fixedRotation = settings->fixedRotation;
+	bodyDef.isRotationFixed = settings->fixedRotation;
 	bodyDef.enableSleep = false;
 	bodyDef.name = "slider";
 	data->bodyId = b3CreateBody( worldId, &bodyDef );
@@ -696,7 +696,7 @@ void LaunchGhostBody( b3WorldId worldId, GhostCollisionsData* data )
 			break;
 	}
 
-	data->contactBounds = b3Shape_GetAABB( data->shapeId );
+	data->contactBounds = b3Shape_GetBounds( data->shapeId );
 	data->runGhostCount = 0;
 	data->runSteps = 0;
 }
@@ -809,7 +809,7 @@ int UpdateGhostCollisions( b3WorldId worldId, GhostCollisionsData* data, GhostRe
 	b3AABB bounds = data->contactBounds;
 	float xMin = (float)bounds.lowerBound.x - 0.1f;
 	float xMax = (float)bounds.upperBound.x + 0.1f;
-	data->contactBounds = b3Shape_GetAABB( data->shapeId );
+	data->contactBounds = b3Shape_GetBounds( data->shapeId );
 
 	int ghostCount = 0;
 	b3ContactData contacts[8];

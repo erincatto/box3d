@@ -199,7 +199,7 @@ int MathTest( void )
 
 	{
 		b3Matrix3 m = { { 3.0f, 1.0f, -1.0f }, { -1.0f, 3.0f, 1.0f }, { 1.0f, -1.0f, 3.0f } };
-		b3Matrix3 invM = b3InvertMatrix( m );
+		b3Matrix3 invM = b3InvertMatrix3( m );
 		b3Matrix3 a = b3MulMM( m, invM );
 		ENSURE_SMALL( a.cx.x - 1.0f, FLT_EPSILON );
 		ENSURE_SMALL( a.cx.y, FLT_EPSILON );
@@ -218,7 +218,7 @@ int MathTest( void )
 		ENSURE_SMALL( v.z - u.z, FLT_EPSILON );
 
 		b3Vec3 w = b3MulMV( invM, v );
-		u = b3Solve3( m, v );
+		u = b3SolveMatrix3( m, v );
 		ENSURE_SMALL( w.x - u.x, FLT_EPSILON );
 		ENSURE_SMALL( w.y - u.y, FLT_EPSILON );
 		ENSURE_SMALL( w.z - u.z, FLT_EPSILON );
@@ -294,15 +294,15 @@ int MathTest( void )
 		b3Vec3 r = b3ToVec3( pa );
 		ENSURE( r.x == a.x && r.y == a.y && r.z == a.z );
 
-		ENSURE( b3IsValidPosition( pa ) );
+		ENSURE( b3IsValidPos( pa ) );
 
 		// World transform relative ops match the pure float transform ops. Float mode is
 		// bit identical, double mode keeps the relative result in float.
 		b3Vec3 axis = b3Normalize( (b3Vec3){ 0.3f, -0.7f, 0.5f } );
 		b3Transform tA = { a, b3MakeQuatFromAxisAngle( axis, 0.4f ) };
 		b3Transform tB = { b, b3MakeQuatFromAxisAngle( axis, -1.1f ) };
-		b3WorldTransform wA = b3MakeWorldTransform( tA );
-		b3WorldTransform wB = b3MakeWorldTransform( tB );
+		b3WorldTransform wA = b3ToWorldTransform( tA );
+		b3WorldTransform wB = b3ToWorldTransform( tB );
 		ENSURE( b3IsValidWorldTransform( wA ) );
 
 		b3Transform relRef = b3InvMulTransforms( tA, tB );

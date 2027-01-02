@@ -131,17 +131,17 @@ bool b3WheelJoint_IsSpinMotorEnabled( b3JointId jointId )
 	return joint->wheelJoint.enableSpinMotor;
 }
 
-void b3WheelJoint_SetSpinMotorSpeed( b3JointId jointId, float motorSpeed )
+void b3WheelJoint_SetSpinMotorVelocity( b3JointId jointId, float motorVelocity )
 {
-	B3_CHECK_INPUT( b3IsValidFloat( motorSpeed ) );
+	B3_CHECK_INPUT( b3IsValidFloat( motorVelocity ) );
 
 	b3World* world = b3GetWorld( jointId.world0 );
-	B3_REC( world, WheelJointSetSpinMotorSpeed, jointId, motorSpeed );
+	B3_REC( world, WheelJointSetSpinMotorVelocity, jointId, motorVelocity );
 	b3JointSim* joint = b3GetJointSimCheckType( jointId, b3_wheelJoint );
-	joint->wheelJoint.spinSpeed = motorSpeed;
+	joint->wheelJoint.spinSpeed = motorVelocity;
 }
 
-float b3WheelJoint_GetSpinMotorSpeed( b3JointId jointId )
+float b3WheelJoint_GetSpinMotorVelocity( b3JointId jointId )
 {
 	b3JointSim* joint = b3GetJointSimCheckType( jointId, b3_wheelJoint );
 	return joint->wheelJoint.spinSpeed;
@@ -292,7 +292,7 @@ float b3WheelJoint_GetTargetSteeringAngle( b3JointId jointId )
 	return joint->wheelJoint.targetSteeringAngle;
 }
 
-float b3WheelJoint_GetSpinSpeed( b3JointId jointId )
+float b3WheelJoint_GetSpinVelocity( b3JointId jointId )
 {
 	b3World* world = b3GetWorld( jointId.world0 );
 	b3JointSim* base = b3GetJointSimCheckType( jointId, b3_wheelJoint );
@@ -1081,22 +1081,22 @@ void b3DrawWheelJoint( b3DebugDraw* draw, b3JointSim* base, b3WorldTransform tra
 	b3Matrix3 matrixA = b3MakeMatrixFromQuat( frameA.q );
 	b3Matrix3 matrixB = b3MakeMatrixFromQuat( frameB.q );
 
-	draw->DrawSegmentFcn( frameA.p, frameB.p, b3_colorBlue, draw->context );
+	draw->drawSegmentFcn( frameA.p, frameB.p, b3_colorBlue, draw->context );
 
 	if ( joint->enableSuspensionLimit )
 	{
 		b3Pos lower = b3OffsetPos( frameA.p, b3MulSV( joint->lowerSuspensionLimit, matrixA.cx ) );
 		b3Pos upper = b3OffsetPos( frameA.p, b3MulSV( joint->upperSuspensionLimit, matrixA.cx ) );
 		b3Vec3 perp = matrixA.cy;
-		draw->DrawSegmentFcn( lower, upper, b3_colorGray, draw->context );
-		draw->DrawSegmentFcn( b3OffsetPos( lower, b3MulSV( -0.1f * scale, perp ) ), b3OffsetPos( lower, b3MulSV( 0.1f * scale, perp ) ),
+		draw->drawSegmentFcn( lower, upper, b3_colorGray, draw->context );
+		draw->drawSegmentFcn( b3OffsetPos( lower, b3MulSV( -0.1f * scale, perp ) ), b3OffsetPos( lower, b3MulSV( 0.1f * scale, perp ) ),
 							  b3_colorGreen, draw->context );
-		draw->DrawSegmentFcn( b3OffsetPos( upper, b3MulSV( -0.1f * scale, perp ) ), b3OffsetPos( upper, b3MulSV( 0.1f * scale, perp ) ),
+		draw->drawSegmentFcn( b3OffsetPos( upper, b3MulSV( -0.1f * scale, perp ) ), b3OffsetPos( upper, b3MulSV( 0.1f * scale, perp ) ),
 							  b3_colorRed, draw->context );
 	}
 	else
 	{
-		draw->DrawSegmentFcn( b3OffsetPos( frameA.p, b3MulSV( -1.0f * scale, matrixA.cx ) ),
+		draw->drawSegmentFcn( b3OffsetPos( frameA.p, b3MulSV( -1.0f * scale, matrixA.cx ) ),
 							  b3OffsetPos( frameA.p, b3MulSV( 1.0f * scale, matrixA.cx ) ), b3_colorGray, draw->context );
 	}
 
@@ -1138,22 +1138,22 @@ void b3DrawWheelJoint( b3DebugDraw* draw, b3JointSim* base, b3WorldTransform tra
 
 			if ( index == 0 )
 			{
-				draw->DrawSegmentFcn( frame.p, vertex1, b3_colorCyan, draw->context );
+				draw->drawSegmentFcn( frame.p, vertex1, b3_colorCyan, draw->context );
 			}
 
 			if ( index == sliceCount - 1 )
 			{
-				draw->DrawSegmentFcn( vertex2, frame.p, b3_colorCyan, draw->context );
+				draw->drawSegmentFcn( vertex2, frame.p, b3_colorCyan, draw->context );
 			}
-			draw->DrawSegmentFcn( vertex1, vertex2, b3_colorCyan, draw->context );
+			draw->drawSegmentFcn( vertex1, vertex2, b3_colorCyan, draw->context );
 
 			vertex1 = vertex2;
 		}
 	}
 
-	draw->DrawSegmentFcn( b3OffsetPos( frameB.p, b3MulSV( -0.5f * scale, matrixB.cz ) ),
+	draw->drawSegmentFcn( b3OffsetPos( frameB.p, b3MulSV( -0.5f * scale, matrixB.cz ) ),
 						  b3OffsetPos( frameB.p, b3MulSV( 0.5f * scale, matrixB.cz ) ), b3_colorMagenta, draw->context );
 
-	draw->DrawPointFcn( frameA.p, 5.0f, b3_colorGray, draw->context );
-	draw->DrawPointFcn( frameB.p, 5.0f, b3_colorDimGray, draw->context );
+	draw->drawPointFcn( frameA.p, 5.0f, b3_colorGray, draw->context );
+	draw->drawPointFcn( frameB.p, 5.0f, b3_colorDimGray, draw->context );
 }

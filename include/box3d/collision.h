@@ -4,7 +4,7 @@
 #pragma once
 
 #include "base.h"
-#include "math_functions.h"
+#include "math_types.h"
 #include "types.h"
 
 #include <stdbool.h>
@@ -16,10 +16,10 @@
  */
 
 /// Constructing the tree initializes the node pool.
-B3_API b3DynamicTree b3DynamicTree_Create( int proxyCapacity );
+B3_API b3DynamicTree* b3CreateDynamicTree( int proxyCapacity );
 
 /// Destroy the tree, freeing the node pool.
-B3_API void b3DynamicTree_Destroy( b3DynamicTree* tree );
+B3_API void b3DestroyDynamicTree( b3DynamicTree* tree );
 
 /// Create a proxy. Provide an AABB and a userData value.
 B3_API int b3DynamicTree_CreateProxy( b3DynamicTree* tree, b3AABB aabb, uint64_t categoryBits, uint64_t userData );
@@ -30,20 +30,21 @@ B3_API void b3DynamicTree_DestroyProxy( b3DynamicTree* tree, int proxyId );
 /// Move a proxy to a new AABB by removing and reinserting into the tree.
 B3_API void b3DynamicTree_MoveProxy( b3DynamicTree* tree, int proxyId, b3AABB aabb );
 
-/// Enlarge a proxy and enlarge ancestors as necessary.
-B3_API void b3DynamicTree_EnlargeProxy( b3DynamicTree* tree, int proxyId, b3AABB aabb );
-
-/// Modify the category bits on a proxy. This is an expensive operation.
+/// Modify the category bits on a proxy.
 B3_API void b3DynamicTree_SetCategoryBits( b3DynamicTree* tree, int proxyId, uint64_t categoryBits );
 
 /// Get the category bits on a proxy.
-B3_API uint64_t b3DynamicTree_GetCategoryBits( b3DynamicTree* tree, int proxyId );
+B3_API uint64_t b3DynamicTree_GetCategoryBits( const b3DynamicTree* tree, int proxyId );
 
 /// Query an AABB for overlapping proxies. The callback function is called for each proxy that overlaps the supplied
 /// AABB.
-///	@return performance data
-B3_API b3TreeStats b3DynamicTree_Query( const b3DynamicTree* tree, b3AABB aabb, uint64_t maskBits, bool requireAllBits,
-										b3TreeQueryCallbackFcn* callback, void* context );
+B3_API void b3DynamicTree_OverlapAABB( const b3DynamicTree* tree, b3AABB aabb, uint64_t maskBits, bool requireAllBits,
+									   b3TreeOverlapFcn* fcn, void* context );
+
+/// Query an AABB for overlapping proxies. The callback is called for each proxy that overlaps the
+/// supplied AABB. No filtering is performed.
+B3_API void b3DynamicTree_OverlapAABBAll( const b3DynamicTree* tree, b3AABB aabb, b3TreeOverlapFcn* fcn,
+										  void* context );
 
 /// Query an AABB for the closest object. The callback function is called for each proxy that might be closest to the
 /// supplied point.
@@ -52,15 +53,13 @@ B3_API b3TreeStats b3DynamicTree_Query( const b3DynamicTree* tree, b3AABB aabb, 
 /// @param maskBits proxies are skipped if the bit-wise AND with the proxy category bits is zero
 /// @param requireAllBits proxies are skipped if the bit-wise AND with the proxy category bits does not equal the
 /// maskBits
-/// @param callback a user provided instance of b3TreeQueryClosestCallbackFcn
+/// @param fcn a user provided instance of b3TreeQueryClosestFcn
 /// @param context a user context object that is provided to the callback
 /// @param minDistanceSqr the initial and final minimum squared distance. Provide a small initial to restrict the search
 /// and improve performance. If the value is large this query has performance that scales linearly with the number of
 /// proxies and would be slower than a brute force search.
-///	@return performance data
-B3_API b3TreeStats b3DynamicTree_QueryClosest( const b3DynamicTree* tree, b3Vec3 point, uint64_t maskBits,
-											   bool requireAllBits, b3TreeQueryClosestCallbackFcn* callback,
-											   void* context, float* minDistanceSqr );
+B3_API void b3DynamicTree_QueryClosest( const b3DynamicTree* tree, b3Vec3 point, uint64_t maskBits, bool requireAllBits,
+										b3TreeQueryClosestFcn* fcn, void* context, float* minDistanceSqr );
 
 /// Ray cast against the proxies in the tree. This relies on the callback
 /// to perform an exact ray cast in the case where the proxy contains a shape.
@@ -73,17 +72,16 @@ B3_API b3TreeStats b3DynamicTree_QueryClosest( const b3DynamicTree* tree, b3Vec3
 /// @param input the ray cast input data. The ray extends from p1 to p1 + maxFraction * (p2 - p1)
 /// @param maskBits bit mask test: `bool accept = (maskBits & proxy->categoryBits) != 0;`
 /// @param requireAllBits modifies bit mask test: `bool accept = (maskBits & proxy->categoryBits) == maskBits;`
-/// @param callback a callback function that is called for each proxy that is hit by the ray
+/// @param fcn a callback function that is called for each proxy that is hit by the ray
 /// @param context user context that is passed to the callback
-///	@return performance data
-B3_API b3TreeStats b3DynamicTree_RayCast( const b3DynamicTree* tree, const b3RayCastInput* input, uint64_t maskBits,
-										  bool requireAllBits, b3TreeRayCastCallbackFcn* callback, void* context );
+B3_API void b3DynamicTree_CastRay( const b3DynamicTree* tree, const b3RayCastInput* input, uint64_t maskBits,
+								   bool requireAllBits, b3TreeRayCastFcn* fcn, void* context );
 
 /// Sweep an AABB through the tree. The box is in the tree's world float frame and the callback
 /// re-differences each shape at full precision against the query origin. Used by the large world
 /// spatial queries so the tree traversal stays float while the narrow phase stays precise.
-B3_API b3TreeStats b3DynamicTree_BoxCast( const b3DynamicTree* tree, const b3BoxCastInput* input, uint64_t maskBits,
-										  bool requireAllBits, b3TreeBoxCastCallbackFcn* callback, void* context );
+B3_API void b3DynamicTree_CastBox( const b3DynamicTree* tree, const b3BoxCastInput* input, uint64_t maskBits,
+								   bool requireAllBits, b3TreeBoxCastFcn* fcn, void* context );
 
 /// Get the height of the binary tree.
 B3_API int b3DynamicTree_GetHeight( const b3DynamicTree* tree );
@@ -101,31 +99,22 @@ B3_API int b3DynamicTree_GetProxyCount( const b3DynamicTree* tree );
 B3_API int b3DynamicTree_Rebuild( b3DynamicTree* tree, bool fullBuild );
 
 /// Get the number of bytes used by this tree
-B3_API int b3DynamicTree_GetByteCount( const b3DynamicTree* tree );
+B3_API size_t b3DynamicTree_GetByteCount( const b3DynamicTree* tree );
 
 /// Validate this tree. For testing.
 B3_API void b3DynamicTree_Validate( const b3DynamicTree* tree );
-
-/// Validate this tree has no moved nodes. For testing.
-B3_API void b3DynamicTree_ValidateNoMoved( const b3DynamicTree* tree );
 
 /// Save this tree to a file for debugging
 B3_API void b3DynamicTree_Save( const b3DynamicTree* tree, const char* fileName );
 
 /// Load a file for debugging
-B3_API b3DynamicTree b3DynamicTree_Load( const char* fileName, float scale );
+B3_API b3DynamicTree* b3DynamicTree_Load( const char* fileName, float scale );
 
 /// Get proxy user data
-B3_INLINE uint64_t b3DynamicTree_GetUserData( const b3DynamicTree* tree, int proxyId )
-{
-	return tree->proxies[proxyId].userData;
-}
+B3_API uint64_t b3DynamicTree_GetUserData( const b3DynamicTree* tree, int proxyId );
 
 /// Get the AABB of a proxy
-B3_INLINE b3AABB b3DynamicTree_GetAABB( const b3DynamicTree* tree, int proxyId )
-{
-	return tree->nodes[tree->proxies[proxyId].node].aabb;
-}
+B3_API b3AABB b3DynamicTree_GetProxyBounds( const b3DynamicTree* tree, int proxyId );
 
 /**@}*/ // tree
 
@@ -518,22 +507,22 @@ B3_API b3MassData b3ComputeCapsuleMass( const b3Capsule* shape, float density );
 B3_API b3MassData b3ComputeHullMass( const b3HullData* shape, float density );
 
 /// Compute the bounding box of a transformed sphere
-B3_API b3AABB b3ComputeSphereAABB( const b3Sphere* shape, b3Transform transform );
+B3_API b3AABB b3ComputeSphereBounds( const b3Sphere* shape, b3WorldTransform transform );
 
 /// Compute the bounding box of a transformed capsule
-B3_API b3AABB b3ComputeCapsuleAABB( const b3Capsule* shape, b3Transform transform );
+B3_API b3AABB b3ComputeCapsuleBounds( const b3Capsule* shape, b3WorldTransform transform );
 
 /// Compute the bounding box of a transformed hull
-B3_API b3AABB b3ComputeHullAABB( const b3HullData* shape, b3Transform transform );
+B3_API b3AABB b3ComputeHullBounds( const b3HullData* shape, b3WorldTransform transform );
 
 /// Compute the bounding box of a transformed mesh. Scale may be non-uniform and have negative components.
-B3_API b3AABB b3ComputeMeshAABB( const b3MeshData* shape, b3Transform transform, b3Vec3 scale );
+B3_API b3AABB b3ComputeMeshBounds( const b3MeshData* shape, b3WorldTransform transform, b3Vec3 scale );
 
 /// Compute the bounding box of a transformed height-field
-B3_API b3AABB b3ComputeHeightFieldAABB( const b3HeightFieldData* shape, b3Transform transform );
+B3_API b3AABB b3ComputeHeightFieldBounds( const b3HeightFieldData* shape, b3WorldTransform transform );
 
 /// Compute the bounding box of a compound
-B3_API b3AABB b3ComputeCompoundAABB( const b3CompoundData* shape, b3Transform transform );
+B3_API b3AABB b3ComputeCompoundBounds( const b3CompoundData* shape, b3WorldTransform transform );
 
 /**@}*/ // geometry
 
@@ -543,7 +532,7 @@ B3_API b3AABB b3ComputeCompoundAABB( const b3CompoundData* shape, b3Transform tr
  */
 
 /// Use this to ensure your ray cast input is valid and avoid internal assertions.
-B3_API bool b3IsValidRay( const b3RayCastInput* input );
+B3_API bool b3IsValidRayCastInput( const b3RayCastInput* input );
 
 /// Overlap shape versus capsule
 B3_API bool b3OverlapCapsule( const b3Capsule* shape, b3Transform shapeTransform, const b3ShapeProxy* proxy );
@@ -566,47 +555,47 @@ B3_API bool b3OverlapSphere( const b3Sphere* shape, b3Transform shapeTransform, 
 
 /// Ray cast versus sphere in local space. A zero length ray is a point query. Initial overlap
 /// reports a hit at the ray origin with zero fraction and zero normal.
-B3_API b3CastOutput b3RayCastSphere( const b3Sphere* shape, const b3RayCastInput* input );
+B3_API b3CastOutput b3CastRaySphere( const b3Sphere* shape, const b3RayCastInput* input );
 
 /// Ray cast versus a hollow sphere shell in local space. Unlike the solid sphere a ray starting
 /// inside is not an overlap: it passes through and hits the far wall.
-B3_API b3CastOutput b3RayCastHollowSphere( const b3Sphere* shape, const b3RayCastInput* input );
+B3_API b3CastOutput b3CastRayHollowSphere( const b3Sphere* shape, const b3RayCastInput* input );
 
 /// Ray cast versus capsule in local space. A zero length ray is a point query. Initial overlap
 /// reports a hit at the ray origin with zero fraction and zero normal.
-B3_API b3CastOutput b3RayCastCapsule( const b3Capsule* shape, const b3RayCastInput* input );
+B3_API b3CastOutput b3CastRayCapsule( const b3Capsule* shape, const b3RayCastInput* input );
 
 /// Ray cast versus compound in local space. A zero length ray is a point query. Initial overlap
 /// with a child reports a hit at the ray origin with zero fraction and zero normal.
-B3_API b3CastOutput b3RayCastCompound( const b3CompoundData* shape, const b3RayCastInput* input );
+B3_API b3CastOutput b3CastRayCompound( const b3CompoundData* shape, const b3RayCastInput* input );
 
 /// Ray cast versus hull shape in local space. A zero length ray is a point query. Initial overlap
 /// reports a hit at the ray origin with zero fraction and zero normal.
-B3_API b3CastOutput b3RayCastHull( const b3HullData* shape, const b3RayCastInput* input );
+B3_API b3CastOutput b3CastRayHull( const b3HullData* shape, const b3RayCastInput* input );
 
 /// Ray cast versus mesh in local space. A thin surface with no interior, so there is no overlap case.
-B3_API b3CastOutput b3RayCastMesh( const b3Mesh* shape, const b3RayCastInput* input );
+B3_API b3CastOutput b3CastRayMesh( const b3Mesh* shape, const b3RayCastInput* input );
 
 /// Ray cast versus height field in local space. A thin surface with no interior, so there is no overlap case.
-B3_API b3CastOutput b3RayCastHeightField( const b3HeightFieldData* shape, const b3RayCastInput* input );
+B3_API b3CastOutput b3CastRayHeightField( const b3HeightFieldData* shape, const b3RayCastInput* input );
 
 /// Shape cast versus a sphere. Initial overlap is treated as a miss.
-B3_API b3CastOutput b3ShapeCastSphere( const b3Sphere* shape, const b3ShapeCastInput* input );
+B3_API b3CastOutput b3CastShapeSphere( const b3Sphere* shape, const b3ShapeCastInput* input );
 
 /// Shape cast versus a capsule. Initial overlap is treated as a miss.
-B3_API b3CastOutput b3ShapeCastCapsule( const b3Capsule* shape, const b3ShapeCastInput* input );
+B3_API b3CastOutput b3CastShapeCapsule( const b3Capsule* shape, const b3ShapeCastInput* input );
 
 /// Shape cast versus compound. Initial overlap is treated as a miss.
-B3_API b3CastOutput b3ShapeCastCompound( const b3CompoundData* shape, const b3ShapeCastInput* input );
+B3_API b3CastOutput b3CastShapeCompound( const b3CompoundData* shape, const b3ShapeCastInput* input );
 
 /// Shape cast versus a hull. Initial overlap is treated as a miss.
-B3_API b3CastOutput b3ShapeCastHull( const b3HullData* shape, const b3ShapeCastInput* input );
+B3_API b3CastOutput b3CastShapeHull( const b3HullData* shape, const b3ShapeCastInput* input );
 
 /// Shape cast versus a mesh. Initial overlap is treated as a miss.
-B3_API b3CastOutput b3ShapeCastMesh( const b3Mesh* shape, const b3ShapeCastInput* input );
+B3_API b3CastOutput b3CastShapeMesh( const b3Mesh* shape, const b3ShapeCastInput* input );
 
 /// Shape cast versus a height field. Initial overlap is treated as a miss.
-B3_API b3CastOutput b3ShapeCastHeightField( const b3HeightFieldData* shape, const b3ShapeCastInput* input );
+B3_API b3CastOutput b3CastShapeHeightField( const b3HeightFieldData* shape, const b3ShapeCastInput* input );
 
 /// Query callback.
 typedef bool b3MeshQueryFcn( b3Vec3 a, b3Vec3 b, b3Vec3 c, int triangleIndex, void* context );
@@ -633,13 +622,13 @@ B3_API void b3QueryHeightField( const b3HeightFieldData* heightField, b3AABB bou
 /// The query runs in frame A, so the witness points and normal are returned in frame A.
 /// The underlying GJK algorithm may be debugged by passing in debug simplexes and capacity. You may pass in NULL and 0
 /// for these.
-B3_API b3DistanceOutput b3ShapeDistance( const b3DistanceInput* input, b3SimplexCache* cache, b3Simplex* simplexes,
-										 int simplexCapacity );
+B3_API b3DistanceOutput b3ComputeShapeDistance( const b3DistanceInput* input, b3SimplexCache* cache,
+												b3Simplex* simplexes, int simplexCapacity );
 
 /// Perform a linear shape cast of shape B moving and shape A fixed. Determines the hit point, normal, and translation
 /// fraction. The query runs in frame A, so the hit point and normal are returned in frame A. Initially touching shapes
 /// are a miss.
-B3_API b3CastOutput b3ShapeCast( const b3ShapeCastPairInput* input );
+B3_API b3CastOutput b3CastShape( const b3ShapeCastPairInput* input );
 
 /// Evaluate the transform sweep at a specific time.
 B3_API b3Transform b3GetSweepTransform( const b3Sweep* sweep, float time );
@@ -648,7 +637,7 @@ B3_API b3Transform b3GetSweepTransform( const b3Sweep* sweep, float time );
 /// a fraction between [0,tMax]. This uses a swept separating axis and may miss some intermediate,
 /// non-tunneling collisions. If you change the time interval, you should call this function
 /// again.
-B3_API b3TOIOutput b3TimeOfImpact( const b3TOIInput* input );
+B3_API b3TOIOutput b3ComputeTimeOfImpact( const b3TOIInput* input );
 
 /**@}*/ // query
 

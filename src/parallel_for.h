@@ -37,8 +37,8 @@ typedef struct b3ParallelForTask
 } b3ParallelForTask;
 
 void b3ResetTaskBatch( b3StepContext* stepContext );
-void b3AddTask( b3StepContext* stepContext, b3TaskType type, b3TaskCallback* fcn, void* context );
-void b3StageDeferredTask( b3StepContext* stepContext, b3TaskType type, b3TaskCallback* fcn, void* context );
+void b3AddTask( b3StepContext* stepContext, b3TaskType type, b3TaskFcn* fcn, void* context );
+void b3StageDeferredTask( b3StepContext* stepContext, b3TaskType type, b3TaskFcn* fcn, void* context );
 
 // Divide [0, itemCount) into blocks and add up to world->workerCount tasks to the current
 // batch. Each task loops, atomically claiming the next unclaimed block until the range is

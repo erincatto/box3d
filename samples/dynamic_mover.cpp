@@ -137,7 +137,7 @@ void DynamicMover::Create( b3WorldId worldId, const DynamicMoverDef* def )
 	bodyDef.type = b3_dynamicBody;
 	bodyDef.position = def->position;
 	bodyDef.gravityScale = m_gravityScale;
-	bodyDef.fixedRotation = true;
+	bodyDef.isRotationFixed = true;
 	bodyDef.enableSleep = false;
 	bodyDef.name = "mover";
 
@@ -152,7 +152,6 @@ void DynamicMover::Create( b3WorldId worldId, const DynamicMoverDef* def )
 	shapeDef.baseMaterial.restitution = 0.0f;
 	shapeDef.baseMaterial.customColor = b3_colorDodgerBlue;
 	shapeDef.filter = def->filter;
-	shapeDef.enablePreSolveEvents = def->enablePreSolveEvents;
 	shapeDef.enableSensorEvents = def->enableSensorEvents;
 
 	b3CreateCapsuleShape( m_moverId, &shapeDef, &m_capsule );
@@ -164,10 +163,10 @@ void DynamicMover::CreateMoverJoint( b3BodyId baseId )
 {
 	b3MoverJointDef moverDef = b3DefaultMoverJointDef();
 	moverDef.linearVelocity = m_velocity;
-	moverDef.maxForce = m_maxGroundForce;
+	moverDef.maxVelocityForce = m_maxGroundForce;
 	moverDef.base.bodyIdA = baseId;
 	moverDef.base.bodyIdB = m_moverId;
-	moverDef.base.collideConnected = true;
+	moverDef.base.enableCollision = true;
 
 	m_moverJointId = b3CreateMoverJoint( m_worldId, &moverDef );
 }
@@ -433,7 +432,7 @@ void DynamicMover::Update( float timeStep, b3Vec3 forward, b3Vec3 right, b3Vec2 
 	desiredVelocity.y = 0.0f;
 
 	float desiredSpeed;
-	b3Vec3 desiredDirection = b3GetLengthAndNormalize( &desiredSpeed, desiredVelocity );
+	b3Vec3 desiredDirection = b3GetLengthAndNormalize( desiredVelocity, &desiredSpeed );
 
 	if ( desiredSpeed > maxSpeed )
 	{
@@ -473,7 +472,7 @@ void DynamicMover::Update( float timeStep, b3Vec3 forward, b3Vec3 right, b3Vec2 
 			if ( pogoJointValid )
 			{
 				m_pogoImpulse = b3PogoJoint_GetImpulse( m_pogoJointId );
-				m_pogoVelocity = b3PogoJoint_GetCurrentSpeed( m_pogoJointId );
+				m_pogoVelocity = b3PogoJoint_GetVelocity( m_pogoJointId );
 
 				b3DestroyJoint( m_pogoJointId, false );
 				m_pogoJointId = b3_nullJointId;
@@ -488,7 +487,7 @@ void DynamicMover::Update( float timeStep, b3Vec3 forward, b3Vec3 right, b3Vec2 
 			pogoDef.normal = m_castResult.normal;
 			pogoDef.base.bodyIdA = m_surfaceBodyId;
 			pogoDef.base.bodyIdB = m_moverId;
-			pogoDef.base.collideConnected = true;
+			pogoDef.base.enableCollision = true;
 			pogoDef.restLength = m_pogoRestLength;
 			pogoDef.hertz = m_pogoHertz;
 			pogoDef.dampingRatio = m_pogoDampingRatio;

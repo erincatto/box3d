@@ -220,7 +220,7 @@ static int ShapeMassTest( void )
 static int ShapeAABBTest( void )
 {
 	{
-		b3AABB b = b3ComputeSphereAABB( &sphere, b3Transform_identity );
+		b3AABB b = b3ComputeSphereBounds( &sphere, b3WorldTransform_identity );
 		ENSURE_SMALL( b.lowerBound.x, FLT_EPSILON );
 		ENSURE_SMALL( b.lowerBound.y + 1.0f, FLT_EPSILON );
 		ENSURE_SMALL( b.lowerBound.z + 1.0f, FLT_EPSILON );
@@ -230,7 +230,7 @@ static int ShapeAABBTest( void )
 	}
 
 	{
-		b3AABB b = b3ComputeCapsuleAABB( &capsule, b3Transform_identity );
+		b3AABB b = b3ComputeCapsuleBounds( &capsule, b3WorldTransform_identity );
 		ENSURE_SMALL( b.lowerBound.x + 2.0f, FLT_EPSILON );
 		ENSURE_SMALL( b.lowerBound.y + 1.0f, FLT_EPSILON );
 		ENSURE_SMALL( b.lowerBound.z + 1.0f, FLT_EPSILON );
@@ -239,7 +239,7 @@ static int ShapeAABBTest( void )
 		ENSURE_SMALL( b.upperBound.z - 1.0f, FLT_EPSILON );
 	}
 	{
-		b3AABB b = b3ComputeHullAABB( &box.base, b3Transform_identity );
+		b3AABB b = b3ComputeHullBounds( &box.base, b3WorldTransform_identity );
 		ENSURE_SMALL( b.lowerBound.x + 1.0f, FLT_EPSILON );
 		ENSURE_SMALL( b.lowerBound.y + 1.0f, FLT_EPSILON );
 		ENSURE_SMALL( b.lowerBound.z + 1.0f, FLT_EPSILON );
@@ -314,21 +314,21 @@ static int RayCastSphereHitTest( void )
 	// Hit along each principal axis. Surface at distance 3 over a length 8 ray.
 	{
 		b3RayCastInput input = { { -4.0f, 0.0f, 0.0f }, { 8.0f, 0.0f, 0.0f }, 1.0f };
-		b3CastOutput out = b3RayCastSphere( &s, &input );
+		b3CastOutput out = b3CastRaySphere( &s, &input );
 		if ( CheckCastHit( out, input.origin, input.translation, (b3Vec3){ -1.0f, 0.0f, 0.0f }, (b3Vec3){ -1.0f, 0.0f, 0.0f },
 						   3.0f / 8.0f, 1e-5f ) )
 			return 1;
 	}
 	{
 		b3RayCastInput input = { { 0.0f, 4.0f, 0.0f }, { 0.0f, -8.0f, 0.0f }, 1.0f };
-		b3CastOutput out = b3RayCastSphere( &s, &input );
+		b3CastOutput out = b3CastRaySphere( &s, &input );
 		if ( CheckCastHit( out, input.origin, input.translation, (b3Vec3){ 0.0f, 1.0f, 0.0f }, (b3Vec3){ 0.0f, 1.0f, 0.0f },
 						   3.0f / 8.0f, 1e-5f ) )
 			return 1;
 	}
 	{
 		b3RayCastInput input = { { 0.0f, 0.0f, -4.0f }, { 0.0f, 0.0f, 8.0f }, 1.0f };
-		b3CastOutput out = b3RayCastSphere( &s, &input );
+		b3CastOutput out = b3CastRaySphere( &s, &input );
 		if ( CheckCastHit( out, input.origin, input.translation, (b3Vec3){ 0.0f, 0.0f, -1.0f }, (b3Vec3){ 0.0f, 0.0f, -1.0f },
 						   3.0f / 8.0f, 1e-5f ) )
 			return 1;
@@ -338,7 +338,7 @@ static int RayCastSphereHitTest( void )
 	{
 		b3Sphere s2 = { { 5.0f, 0.0f, 0.0f }, 2.0f };
 		b3RayCastInput input = { { 0.0f, 0.0f, 0.0f }, { 10.0f, 0.0f, 0.0f }, 1.0f };
-		b3CastOutput out = b3RayCastSphere( &s2, &input );
+		b3CastOutput out = b3CastRaySphere( &s2, &input );
 		if ( CheckCastHit( out, input.origin, input.translation, (b3Vec3){ 3.0f, 0.0f, 0.0f }, (b3Vec3){ -1.0f, 0.0f, 0.0f },
 						   0.3f, 1e-5f ) )
 			return 1;
@@ -348,7 +348,7 @@ static int RayCastSphereHitTest( void )
 	{
 		float k = 0.70710678f;
 		b3RayCastInput input = { { -3.0f, -3.0f, 0.0f }, { 6.0f, 6.0f, 0.0f }, 1.0f };
-		b3CastOutput out = b3RayCastSphere( &s, &input );
+		b3CastOutput out = b3CastRaySphere( &s, &input );
 		if ( CheckCastHit( out, input.origin, input.translation, (b3Vec3){ -k, -k, 0.0f }, (b3Vec3){ -k, -k, 0.0f }, 0.382149f,
 						   1e-4f ) )
 			return 1;
@@ -364,17 +364,17 @@ static int RayCastSphereMissTest( void )
 	// Pointing away.
 	{
 		b3RayCastInput input = { { -4.0f, 0.0f, 0.0f }, { -8.0f, 0.0f, 0.0f }, 1.0f };
-		ENSURE( b3RayCastSphere( &s, &input ).hit == false );
+		ENSURE( b3CastRaySphere( &s, &input ).hit == false );
 	}
 	// Passes wide of the sphere.
 	{
 		b3RayCastInput input = { { -4.0f, 3.0f, 0.0f }, { 8.0f, 0.0f, 0.0f }, 1.0f };
-		ENSURE( b3RayCastSphere( &s, &input ).hit == false );
+		ENSURE( b3CastRaySphere( &s, &input ).hit == false );
 	}
 	// Aimed at the sphere but the translation stops short.
 	{
 		b3RayCastInput input = { { -4.0f, 0.0f, 0.0f }, { 8.0f, 0.0f, 0.0f }, 0.3f };
-		ENSURE( b3RayCastSphere( &s, &input ).hit == false );
+		ENSURE( b3CastRaySphere( &s, &input ).hit == false );
 	}
 	return 0;
 }
@@ -386,11 +386,11 @@ static int RayCastSphereClipTest( void )
 	// The surface is reached at fraction 3/8. Straddle it with maxFraction.
 	{
 		b3RayCastInput input = { { -4.0f, 0.0f, 0.0f }, { 8.0f, 0.0f, 0.0f }, 0.374f };
-		ENSURE( b3RayCastSphere( &s, &input ).hit == false );
+		ENSURE( b3CastRaySphere( &s, &input ).hit == false );
 	}
 	{
 		b3RayCastInput input = { { -4.0f, 0.0f, 0.0f }, { 8.0f, 0.0f, 0.0f }, 0.376f };
-		b3CastOutput out = b3RayCastSphere( &s, &input );
+		b3CastOutput out = b3CastRaySphere( &s, &input );
 		ENSURE( out.hit );
 		ENSURE_SMALL( out.fraction - 3.0f / 8.0f, 1e-5f );
 	}
@@ -404,7 +404,7 @@ static int RayCastSphereInteriorTest( void )
 	// Origin inside reports the origin with zero fraction.
 	{
 		b3RayCastInput input = { { 0.3f, 0.0f, 0.0f }, { 8.0f, 0.0f, 0.0f }, 1.0f };
-		b3CastOutput out = b3RayCastSphere( &s, &input );
+		b3CastOutput out = b3CastRaySphere( &s, &input );
 		ENSURE( out.hit );
 		ENSURE( out.fraction == 0.0f );
 		ENSURE_SMALL( b3Distance( out.point, input.origin ), FLT_EPSILON );
@@ -412,14 +412,14 @@ static int RayCastSphereInteriorTest( void )
 	// Zero length ray inside.
 	{
 		b3RayCastInput input = { { 0.5f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, 1.0f };
-		b3CastOutput out = b3RayCastSphere( &s, &input );
+		b3CastOutput out = b3CastRaySphere( &s, &input );
 		ENSURE( out.hit );
 		ENSURE_SMALL( b3Distance( out.point, input.origin ), FLT_EPSILON );
 	}
 	// Zero length ray outside.
 	{
 		b3RayCastInput input = { { 3.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, 1.0f };
-		ENSURE( b3RayCastSphere( &s, &input ).hit == false );
+		ENSURE( b3CastRaySphere( &s, &input ).hit == false );
 	}
 	return 0;
 }
@@ -431,11 +431,11 @@ static int RayCastSphereGrazeTest( void )
 	// Just inside the radius grazes a hit, just outside misses.
 	{
 		b3RayCastInput input = { { -4.0f, 0.999f, 0.0f }, { 8.0f, 0.0f, 0.0f }, 1.0f };
-		ENSURE( b3RayCastSphere( &s, &input ).hit );
+		ENSURE( b3CastRaySphere( &s, &input ).hit );
 	}
 	{
 		b3RayCastInput input = { { -4.0f, 1.001f, 0.0f }, { 8.0f, 0.0f, 0.0f }, 1.0f };
-		ENSURE( b3RayCastSphere( &s, &input ).hit == false );
+		ENSURE( b3CastRaySphere( &s, &input ).hit == false );
 	}
 	return 0;
 }
@@ -448,7 +448,7 @@ static int RayCastCapsuleSideTest( void )
 	// Perpendicular hit on the cylindrical side. Surface at distance 2 over a length 6 ray.
 	{
 		b3RayCastInput input = { { 0.0f, 3.0f, 0.0f }, { 0.0f, -6.0f, 0.0f }, 1.0f };
-		b3CastOutput out = b3RayCastCapsule( &rayCapsule, &input );
+		b3CastOutput out = b3CastRayCapsule( &rayCapsule, &input );
 		if ( CheckCastHit( out, input.origin, input.translation, (b3Vec3){ 0.0f, 1.0f, 0.0f }, (b3Vec3){ 0.0f, 1.0f, 0.0f },
 						   1.0f / 3.0f, 1e-5f ) )
 			return 1;
@@ -456,7 +456,7 @@ static int RayCastCapsuleSideTest( void )
 	// Same from +z to exercise the other transverse direction.
 	{
 		b3RayCastInput input = { { 0.0f, 0.0f, 3.0f }, { 0.0f, 0.0f, -6.0f }, 1.0f };
-		b3CastOutput out = b3RayCastCapsule( &rayCapsule, &input );
+		b3CastOutput out = b3CastRayCapsule( &rayCapsule, &input );
 		if ( CheckCastHit( out, input.origin, input.translation, (b3Vec3){ 0.0f, 0.0f, 1.0f }, (b3Vec3){ 0.0f, 0.0f, 1.0f },
 						   1.0f / 3.0f, 1e-5f ) )
 			return 1;
@@ -464,7 +464,7 @@ static int RayCastCapsuleSideTest( void )
 	// Side hit nearer the c1 end.
 	{
 		b3RayCastInput input = { { -1.0f, 3.0f, 0.0f }, { 0.0f, -6.0f, 0.0f }, 1.0f };
-		b3CastOutput out = b3RayCastCapsule( &rayCapsule, &input );
+		b3CastOutput out = b3CastRayCapsule( &rayCapsule, &input );
 		if ( CheckCastHit( out, input.origin, input.translation, (b3Vec3){ -1.0f, 1.0f, 0.0f }, (b3Vec3){ 0.0f, 1.0f, 0.0f },
 						   1.0f / 3.0f, 1e-5f ) )
 			return 1;
@@ -478,7 +478,7 @@ static int RayCastCapsuleObliqueTest( void )
 	// normal stays transverse. Exercises the non perpendicular ray/axis solve where
 	// dot(axis, rayAxis) != 0.
 	b3RayCastInput input = { { -3.0f, 3.0f, 0.0f }, { 4.0f, -4.0f, 0.0f }, 1.0f };
-	b3CastOutput out = b3RayCastCapsule( &rayCapsule, &input );
+	b3CastOutput out = b3CastRayCapsule( &rayCapsule, &input );
 	return CheckCastHit( out, input.origin, input.translation, (b3Vec3){ -1.0f, 1.0f, 0.0f }, (b3Vec3){ 0.0f, 1.0f, 0.0f }, 0.5f,
 						 1e-4f );
 }
@@ -490,7 +490,7 @@ static int RayCastCapsuleCapTest( void )
 	// Collinear ray hits the c2 hemisphere from beyond the end.
 	{
 		b3RayCastInput input = { { 5.0f, 0.0f, 0.0f }, { -8.0f, 0.0f, 0.0f }, 1.0f };
-		b3CastOutput out = b3RayCastCapsule( &rayCapsule, &input );
+		b3CastOutput out = b3CastRayCapsule( &rayCapsule, &input );
 		if ( CheckCastHit( out, input.origin, input.translation, (b3Vec3){ 3.0f, 0.0f, 0.0f }, (b3Vec3){ 1.0f, 0.0f, 0.0f },
 						   1.0f / 4.0f, 1e-5f ) )
 			return 1;
@@ -498,7 +498,7 @@ static int RayCastCapsuleCapTest( void )
 	// Off-axis ray through the c2 cap center, approaching from outside the cylinder.
 	{
 		b3RayCastInput input = { { 4.0f, 2.0f, 0.0f }, { -4.0f, -4.0f, 0.0f }, 1.0f };
-		b3CastOutput out = b3RayCastCapsule( &rayCapsule, &input );
+		b3CastOutput out = b3CastRayCapsule( &rayCapsule, &input );
 		if ( CheckCastHit( out, input.origin, input.translation, (b3Vec3){ 2.0f + k, k, 0.0f }, (b3Vec3){ k, k, 0.0f }, 0.323223f,
 						   1e-4f ) )
 			return 1;
@@ -506,7 +506,7 @@ static int RayCastCapsuleCapTest( void )
 	// Mirror through the c1 cap center.
 	{
 		b3RayCastInput input = { { -4.0f, 2.0f, 0.0f }, { 4.0f, -4.0f, 0.0f }, 1.0f };
-		b3CastOutput out = b3RayCastCapsule( &rayCapsule, &input );
+		b3CastOutput out = b3CastRayCapsule( &rayCapsule, &input );
 		if ( CheckCastHit( out, input.origin, input.translation, (b3Vec3){ -2.0f - k, k, 0.0f }, (b3Vec3){ -k, k, 0.0f },
 						   0.323223f, 1e-4f ) )
 			return 1;
@@ -519,27 +519,27 @@ static int RayCastCapsuleMissTest( void )
 	// Pointing away.
 	{
 		b3RayCastInput input = { { 0.0f, 3.0f, 0.0f }, { 0.0f, 4.0f, 0.0f }, 1.0f };
-		ENSURE( b3RayCastCapsule( &rayCapsule, &input ).hit == false );
+		ENSURE( b3CastRayCapsule( &rayCapsule, &input ).hit == false );
 	}
 	// Crosses above the axis more than a radius away.
 	{
 		b3RayCastInput input = { { 0.0f, 4.0f, 2.0f }, { 0.0f, -8.0f, 0.0f }, 1.0f };
-		ENSURE( b3RayCastCapsule( &rayCapsule, &input ).hit == false );
+		ENSURE( b3CastRayCapsule( &rayCapsule, &input ).hit == false );
 	}
 	// Aimed at the side but the translation stops short.
 	{
 		b3RayCastInput input = { { 0.0f, 5.0f, 0.0f }, { 0.0f, -1.0f, 0.0f }, 1.0f };
-		ENSURE( b3RayCastCapsule( &rayCapsule, &input ).hit == false );
+		ENSURE( b3CastRayCapsule( &rayCapsule, &input ).hit == false );
 	}
 	// Parallel to the axis and outside the cylinder.
 	{
 		b3RayCastInput input = { { 0.0f, 3.0f, 0.0f }, { 8.0f, 0.0f, 0.0f }, 1.0f };
-		ENSURE( b3RayCastCapsule( &rayCapsule, &input ).hit == false );
+		ENSURE( b3CastRayCapsule( &rayCapsule, &input ).hit == false );
 	}
 	// Descends past the rounded c2 end, beyond cap reach.
 	{
 		b3RayCastInput input = { { 4.0f, 3.0f, 0.0f }, { 0.0f, -6.0f, 0.0f }, 1.0f };
-		ENSURE( b3RayCastCapsule( &rayCapsule, &input ).hit == false );
+		ENSURE( b3CastRayCapsule( &rayCapsule, &input ).hit == false );
 	}
 	return 0;
 }
@@ -549,7 +549,7 @@ static int RayCastCapsuleInteriorTest( void )
 	// Origin on the axis between the caps.
 	{
 		b3RayCastInput input = { { 0.0f, 0.0f, 0.0f }, { 0.0f, -5.0f, 0.0f }, 1.0f };
-		b3CastOutput out = b3RayCastCapsule( &rayCapsule, &input );
+		b3CastOutput out = b3CastRayCapsule( &rayCapsule, &input );
 		ENSURE( out.hit );
 		ENSURE( out.fraction == 0.0f );
 		ENSURE_SMALL( b3Distance( out.point, input.origin ), FLT_EPSILON );
@@ -557,7 +557,7 @@ static int RayCastCapsuleInteriorTest( void )
 	// Origin inside the c2 hemisphere, past the cylinder end.
 	{
 		b3RayCastInput input = { { 2.5f, 0.0f, 0.0f }, { 0.0f, 0.0f, 5.0f }, 1.0f };
-		b3CastOutput out = b3RayCastCapsule( &rayCapsule, &input );
+		b3CastOutput out = b3CastRayCapsule( &rayCapsule, &input );
 		ENSURE( out.hit );
 		ENSURE( out.fraction == 0.0f );
 		ENSURE_SMALL( b3Distance( out.point, input.origin ), FLT_EPSILON );
@@ -565,14 +565,14 @@ static int RayCastCapsuleInteriorTest( void )
 	// Zero length ray inside.
 	{
 		b3RayCastInput input = { { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, 1.0f };
-		b3CastOutput out = b3RayCastCapsule( &rayCapsule, &input );
+		b3CastOutput out = b3CastRayCapsule( &rayCapsule, &input );
 		ENSURE( out.hit );
 		ENSURE_SMALL( b3Distance( out.point, input.origin ), FLT_EPSILON );
 	}
 	// Zero length ray outside.
 	{
 		b3RayCastInput input = { { 0.0f, 3.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, 1.0f };
-		ENSURE( b3RayCastCapsule( &rayCapsule, &input ).hit == false );
+		ENSURE( b3CastRayCapsule( &rayCapsule, &input ).hit == false );
 	}
 	return 0;
 }
@@ -582,7 +582,7 @@ static int RayCastCapsuleDegenerateTest( void )
 	// Coincident centers collapse to a sphere.
 	b3Capsule c = { { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, 1.0f };
 	b3RayCastInput input = { { -4.0f, 0.0f, 0.0f }, { 8.0f, 0.0f, 0.0f }, 1.0f };
-	b3CastOutput out = b3RayCastCapsule( &c, &input );
+	b3CastOutput out = b3CastRayCapsule( &c, &input );
 	return CheckCastHit( out, input.origin, input.translation, (b3Vec3){ -1.0f, 0.0f, 0.0f }, (b3Vec3){ -1.0f, 0.0f, 0.0f },
 						 3.0f / 8.0f, 1e-5f );
 }
@@ -592,11 +592,11 @@ static int RayCastCapsuleClipTest( void )
 	// The side hit occurs at fraction 1/3. Straddle it with maxFraction.
 	{
 		b3RayCastInput input = { { 0.0f, 3.0f, 0.0f }, { 0.0f, -6.0f, 0.0f }, 0.3f };
-		ENSURE( b3RayCastCapsule( &rayCapsule, &input ).hit == false );
+		ENSURE( b3CastRayCapsule( &rayCapsule, &input ).hit == false );
 	}
 	{
 		b3RayCastInput input = { { 0.0f, 3.0f, 0.0f }, { 0.0f, -6.0f, 0.0f }, 0.5f };
-		b3CastOutput out = b3RayCastCapsule( &rayCapsule, &input );
+		b3CastOutput out = b3CastRayCapsule( &rayCapsule, &input );
 		ENSURE( out.hit );
 		ENSURE_SMALL( out.fraction - 1.0f / 3.0f, 1e-5f );
 	}
@@ -613,7 +613,7 @@ static int RayCastCapsuleParallelTest( void )
 	b3Capsule axisY = { { 0.0f, 0.0f, 0.0f }, { 0.0f, 10.0f, 0.0f }, 1.0f };
 	{
 		b3RayCastInput input = { { 1.0001f, 100.0f, 0.0f }, { -0.001f, -200.0f, 0.0f }, 1.0f };
-		b3CastOutput out = b3RayCastCapsule( &axisY, &input );
+		b3CastOutput out = b3CastRayCapsule( &axisY, &input );
 		ENSURE( out.hit );
 
 		// The hit lands on the capsule surface and on the ray.
@@ -626,7 +626,7 @@ static int RayCastCapsuleParallelTest( void )
 	// Near parallel ray converging onto the x-axis capsule from far away.
 	{
 		b3RayCastInput input = { { -1000.0f, 1.0001f, 0.0f }, { 2000.0f, -0.001f, 0.0f }, 1.0f };
-		b3CastOutput out = b3RayCastCapsule( &rayCapsule, &input );
+		b3CastOutput out = b3CastRayCapsule( &rayCapsule, &input );
 		ENSURE( out.hit );
 		b3Vec3 onSeg = b3PointToSegmentDistance( rayCapsule.center1, rayCapsule.center2, out.point );
 		ENSURE_SMALL( b3Distance( out.point, onSeg ) - rayCapsule.radius, 1e-3f );
@@ -635,7 +635,7 @@ static int RayCastCapsuleParallelTest( void )
 	// Exactly parallel and outside the cylinder still misses.
 	{
 		b3RayCastInput input = { { 0.0f, 3.0f, 0.0f }, { 8.0f, 0.0f, 0.0f }, 1.0f };
-		ENSURE( b3RayCastCapsule( &rayCapsule, &input ).hit == false );
+		ENSURE( b3CastRayCapsule( &rayCapsule, &input ).hit == false );
 	}
 
 	return 0;
@@ -657,11 +657,11 @@ static int RayCastOverlapConventionTest( void )
 		b3RayCastInput moving = { inside, ray, 1.0f };
 		b3RayCastInput pointInside = { inside, zero, 1.0f };
 		b3RayCastInput pointOutside = { outside, zero, 1.0f };
-		if ( CheckInitialOverlap( b3RayCastSphere( &s, &moving ), inside ) )
+		if ( CheckInitialOverlap( b3CastRaySphere( &s, &moving ), inside ) )
 			return 1;
-		if ( CheckInitialOverlap( b3RayCastSphere( &s, &pointInside ), inside ) )
+		if ( CheckInitialOverlap( b3CastRaySphere( &s, &pointInside ), inside ) )
 			return 1;
-		ENSURE( b3RayCastSphere( &s, &pointOutside ).hit == false );
+		ENSURE( b3CastRaySphere( &s, &pointOutside ).hit == false );
 	}
 
 	// Capsule
@@ -671,11 +671,11 @@ static int RayCastOverlapConventionTest( void )
 		b3RayCastInput moving = { inside, ray, 1.0f };
 		b3RayCastInput pointInside = { inside, zero, 1.0f };
 		b3RayCastInput pointOutside = { outside, zero, 1.0f };
-		if ( CheckInitialOverlap( b3RayCastCapsule( &rayCapsule, &moving ), inside ) )
+		if ( CheckInitialOverlap( b3CastRayCapsule( &rayCapsule, &moving ), inside ) )
 			return 1;
-		if ( CheckInitialOverlap( b3RayCastCapsule( &rayCapsule, &pointInside ), inside ) )
+		if ( CheckInitialOverlap( b3CastRayCapsule( &rayCapsule, &pointInside ), inside ) )
 			return 1;
-		ENSURE( b3RayCastCapsule( &rayCapsule, &pointOutside ).hit == false );
+		ENSURE( b3CastRayCapsule( &rayCapsule, &pointOutside ).hit == false );
 	}
 
 	// Hull
@@ -685,11 +685,11 @@ static int RayCastOverlapConventionTest( void )
 		b3RayCastInput moving = { inside, ray, 1.0f };
 		b3RayCastInput pointInside = { inside, zero, 1.0f };
 		b3RayCastInput pointOutside = { outside, zero, 1.0f };
-		if ( CheckInitialOverlap( b3RayCastHull( &box.base, &moving ), inside ) )
+		if ( CheckInitialOverlap( b3CastRayHull( &box.base, &moving ), inside ) )
 			return 1;
-		if ( CheckInitialOverlap( b3RayCastHull( &box.base, &pointInside ), inside ) )
+		if ( CheckInitialOverlap( b3CastRayHull( &box.base, &pointInside ), inside ) )
 			return 1;
-		ENSURE( b3RayCastHull( &box.base, &pointOutside ).hit == false );
+		ENSURE( b3CastRayHull( &box.base, &pointOutside ).hit == false );
 	}
 
 	return 0;
@@ -781,8 +781,8 @@ static int RayCastFarOriginTest( void )
 				b3Vec3 translation = b3MulSV( -2.0f * d, u );
 				b3RayCastInput input = { origin, translation, 1.0f };
 
-				b3CastOutput os = b3RayCastSphere( &s, &input );
-				b3CastOutput oc = b3RayCastCapsule( &c, &input );
+				b3CastOutput os = b3CastRaySphere( &s, &input );
+				b3CastOutput oc = b3CastRayCapsule( &c, &input );
 
 				double errS = os.hit ? SphereHitError( s, input, os.point ) : RAY_MISS;
 				double errC = oc.hit ? CapsuleHitError( c, input, oc.point ) : RAY_MISS;
@@ -827,7 +827,7 @@ static int RayCastShapeTest( void )
 	};
 
 	{
-		b3CastOutput output = b3RayCastSphere( &sphere, &input );
+		b3CastOutput output = b3CastRaySphere( &sphere, &input );
 		ENSURE( output.hit );
 		ENSURE_SMALL( output.normal.x + 1.0f, FLT_EPSILON );
 		ENSURE_SMALL( output.normal.y, FLT_EPSILON );
@@ -836,7 +836,7 @@ static int RayCastShapeTest( void )
 	}
 
 	{
-		b3CastOutput output = b3RayCastCapsule( &capsule, &input );
+		b3CastOutput output = b3CastRayCapsule( &capsule, &input );
 		ENSURE( output.hit );
 		ENSURE_SMALL( output.normal.x + 1.0f, FLT_EPSILON );
 		ENSURE_SMALL( output.normal.y, FLT_EPSILON );
@@ -845,7 +845,7 @@ static int RayCastShapeTest( void )
 	}
 
 	{
-		b3CastOutput output = b3RayCastHull( &box.base, &input );
+		b3CastOutput output = b3CastRayHull( &box.base, &input );
 		ENSURE( output.hit );
 		ENSURE_SMALL( output.normal.x + 1.0f, FLT_EPSILON );
 		ENSURE_SMALL( output.normal.y, FLT_EPSILON );
@@ -937,21 +937,18 @@ static int ShapeFlagsTest( void )
 	shapeDef.enableSensorEvents = true;
 	shapeDef.enableContactEvents = true;
 	shapeDef.enableHitEvents = true;
-	shapeDef.enablePreSolveEvents = true;
 	b3ShapeId shapeId = b3CreateSphereShape( bodyId, &shapeDef, &s );
 
 	// The def carries every enable through to the shape.
 	ENSURE( b3Shape_AreSensorEventsEnabled( shapeId ) );
 	ENSURE( b3Shape_AreContactEventsEnabled( shapeId ) );
 	ENSURE( b3Shape_AreHitEventsEnabled( shapeId ) );
-	ENSURE( b3Shape_ArePreSolveEventsEnabled( shapeId ) );
 
 	// Clearing one leaves the rest set.
 	b3Shape_EnableSensorEvents( shapeId, false );
 	ENSURE( b3Shape_AreSensorEventsEnabled( shapeId ) == false );
 	ENSURE( b3Shape_AreContactEventsEnabled( shapeId ) );
 	ENSURE( b3Shape_AreHitEventsEnabled( shapeId ) );
-	ENSURE( b3Shape_ArePreSolveEventsEnabled( shapeId ) );
 
 	// Setting it back does not disturb the others.
 	b3Shape_EnableSensorEvents( shapeId, true );
@@ -959,15 +956,12 @@ static int ShapeFlagsTest( void )
 	ENSURE( b3Shape_AreSensorEventsEnabled( shapeId ) );
 	ENSURE( b3Shape_AreContactEventsEnabled( shapeId ) );
 	ENSURE( b3Shape_AreHitEventsEnabled( shapeId ) == false );
-	ENSURE( b3Shape_ArePreSolveEventsEnabled( shapeId ) );
 
-	// Clear two more and confirm only the remaining bit stays set.
+	// Clear another and confirm only the remaining bit stays set.
 	b3Shape_EnableContactEvents( shapeId, false );
-	b3Shape_EnablePreSolveEvents( shapeId, false );
 	ENSURE( b3Shape_AreSensorEventsEnabled( shapeId ) );
 	ENSURE( b3Shape_AreContactEventsEnabled( shapeId ) == false );
 	ENSURE( b3Shape_AreHitEventsEnabled( shapeId ) == false );
-	ENSURE( b3Shape_ArePreSolveEventsEnabled( shapeId ) == false );
 
 	b3DestroyWorld( worldId );
 	return 0;
@@ -1348,7 +1342,7 @@ static int ShapeApplyBuoyancyTest( void )
 	ENSURE( b3Body_IsAwake( boxBodyId ) );
 
 	// A disabled body is ignored rather than woken
-	b3Body_Disable( boxBodyId );
+	b3Body_SetEnabled( boxBodyId, false );
 	b3Shape_ApplyBuoyancy( boxShapeId, up, waterPosition, 2.0f, b3Vec3_zero, 2.0f, 1.0f, true );
 	b3Shape_ApplyWind( boxShapeId, (b3Vec3){ 10.0f, 0.0f, 0.0f }, 1.0f, 1.0f, true );
 	ENSURE( b3Body_IsEnabled( boxBodyId ) == false );
@@ -1609,7 +1603,10 @@ static int ShapeMaterialRecycleTest( void )
 
 	b3SurfaceMaterial material = b3Shape_GetSurfaceMaterial( groundShapeId );
 	material.tangentVelocity = (b3Vec3){ 1.0f, 0.0f, 0.0f };
-	b3Shape_SetSurfaceMaterial( groundShapeId, material );
+	b3Shape_SetSurfaceMaterial( groundShapeId, &material );
+
+	b3Shape_SetUserMaterial( groundShapeId, 12345u );
+	ENSURE( b3Shape_GetUserMaterial( groundShapeId ) == 12345u );
 
 	for ( int i = 0; i < 60; ++i )
 	{

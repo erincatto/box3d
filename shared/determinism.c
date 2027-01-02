@@ -295,7 +295,7 @@ static void QuerySpawnOnce( b3WorldId worldId, QuerySpawnData* data )
 	aabb.upperBound = (b3Vec3){ center.x + extent, center.y + extent, center.z + extent };
 
 	QuerySpawnOverlapContext overlap = { data, 0 };
-	b3World_OverlapAABB( worldId, aabb, filter, QuerySpawnOverlapCallback, &overlap );
+	b3World_OverlapAABB( worldId, b3Pos_zero, aabb, filter, QuerySpawnOverlapCallback, &overlap );
 
 	data->overlapBounds = aabb;
 	data->overlapCount = overlap.count;

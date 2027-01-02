@@ -47,10 +47,10 @@ typedef struct b3World b3World;
 #define B3_REC_MAGIC 0x43523342u
 
 // Major recording version is bumped when writers change.
-#define B3_REC_VERSION_MAJOR 9 // buoyancy
+#define B3_REC_VERSION_MAJOR 12
 
 // Minor tracks op-stream additions that keep the 48 byte header shape.
-#define B3_REC_VERSION_MINOR 11 // maxSpringTorque
+#define B3_REC_VERSION_MINOR 0
 
 // File header, fixed 48 bytes. Contains the registry locator so the player
 // can load geometry before replaying any ops.
@@ -183,7 +183,7 @@ typedef b3ShapeId b3RecCType_SHAPEID;
 typedef b3JointId b3RecCType_JOINTID;
 typedef b3BodyDef b3RecCType_BODYDEF;
 typedef b3ShapeDef b3RecCType_SHAPEDEF;
-typedef b3ExplosionDef b3RecCType_EXPLOSIONDEF;
+typedef b3Explosion b3RecCType_EXPLOSION;
 typedef b3ParallelJointDef b3RecCType_PARALLELJOINTDEF;
 typedef b3MotionLockJointDef b3RecCType_MOTIONLOCKJOINTDEF;
 typedef b3DistanceJointDef b3RecCType_DISTANCEJOINTDEF;
@@ -241,7 +241,6 @@ void b3RecW_MATRIX3( b3RecBuffer* buf, b3Matrix3 v );
 void b3RecW_AABB( b3RecBuffer* buf, b3AABB v );
 void b3RecW_QUERYFILTER( b3RecBuffer* buf, b3QueryFilter v );
 void b3RecW_SHAPEPROXY( b3RecBuffer* buf, b3ShapeProxy v );
-void b3RecW_TREESTATS( b3RecBuffer* buf, b3TreeStats v );
 void b3RecW_RAYRESULT( b3RecBuffer* buf, b3RayResult v );
 void b3RecW_PLANERESULT( b3RecBuffer* buf, b3PlaneResult v );
 void b3RecW_WORLDID( b3RecBuffer* buf, b3WorldId v );
@@ -254,7 +253,7 @@ void b3RecW_GEOMID( b3RecBuffer* buf, uint32_t v );
 void b3RecW_FILTER( b3RecBuffer* buf, b3Filter v );
 void b3RecW_MATERIAL( b3RecBuffer* buf, b3SurfaceMaterial v );
 void b3RecW_MASSDATA( b3RecBuffer* buf, b3MassData v );
-void b3RecW_EXPLOSIONDEF( b3RecBuffer* buf, b3ExplosionDef v );
+void b3RecW_EXPLOSION( b3RecBuffer* buf, b3Explosion v );
 void b3RecW_BODYDEF( b3RecBuffer* buf, b3BodyDef v );
 void b3RecW_SHAPEDEF( b3RecBuffer* buf, b3ShapeDef v );
 void b3RecW_PARALLELJOINTDEF( b3RecBuffer* buf, b3ParallelJointDef v );
@@ -350,7 +349,7 @@ void b3RecQueryCommit( b3Recording* rec, uint8_t opcode, b3RecQueryWriter* w );
 // Recording trampolines: replace the user fcn so hits are captured before dispatch. The overlap
 // trampoline doubles for the mover filter, which has the same bool(shapeId, ctx) shape.
 bool b3RecOverlapTrampoline( b3ShapeId id, void* ctx );
-float b3RecCastTrampoline( b3ShapeId id, b3Pos point, b3Vec3 normal, float fraction, uint64_t userMaterialId, int triangleIndex,
+float b3RecCastTrampoline( b3ShapeId id, b3Pos point, b3Vec3 normal, float fraction, uint64_t userMaterial, int triangleIndex,
 						   int childIndex, void* ctx );
 bool b3RecPlaneTrampoline( b3ShapeId id, const b3PlaneResult* planes, int planeCount, void* ctx );
 

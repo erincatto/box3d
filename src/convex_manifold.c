@@ -326,7 +326,7 @@ void b3CollideHullAndSphere( b3LocalManifold* manifold, int capacity, const b3Hu
 	float radiusB = sphereB->radius;
 	float radius = radiusA + radiusB;
 
-	b3DistanceOutput distanceOutput = b3ShapeDistance( &distanceInput, cache, NULL, 0 );
+	b3DistanceOutput distanceOutput = b3ComputeShapeDistance( &distanceInput, cache, NULL, 0 );
 
 	if ( distanceOutput.distance > radius + speculativeDistance )
 	{
@@ -417,7 +417,7 @@ void b3CollideCapsules( b3LocalManifold* manifold, int capacity, const b3Capsule
 	float radius = capsuleA->radius + capsuleB->radius;
 	float maxDistance = radius + B3_SPECULATIVE_DISTANCE;
 
-	b3SegmentDistanceResult result = b3SegmentDistance( centerA1, centerA2, centerB1, centerB2 );
+	b3SegmentDistanceResult result = b3ComputeSegmentDistance( centerA1, centerA2, centerB1, centerB2 );
 	b3Vec3 offset = b3Sub( result.point2, result.point1 );
 	float distanceSquared = b3LengthSquared( offset );
 	float linearSlop = B3_LINEAR_SLOP;
@@ -431,7 +431,7 @@ void b3CollideCapsules( b3LocalManifold* manifold, int capacity, const b3Capsule
 
 	float lengthA;
 	b3Vec3 segmentA = b3Sub( centerA2, centerA1 );
-	b3Vec3 edgeA = b3GetLengthAndNormalize( &lengthA, segmentA );
+	b3Vec3 edgeA = b3GetLengthAndNormalize( segmentA, &lengthA );
 	if ( lengthA < B3_MIN_CAPSULE_LENGTH )
 	{
 		return;
@@ -439,7 +439,7 @@ void b3CollideCapsules( b3LocalManifold* manifold, int capacity, const b3Capsule
 
 	float lengthB;
 	b3Vec3 segmentB = b3Sub( centerB2, centerB1 );
-	b3Vec3 edgeB = b3GetLengthAndNormalize( &lengthB, segmentB );
+	b3Vec3 edgeB = b3GetLengthAndNormalize( segmentB, &lengthB );
 	if ( lengthB < B3_MIN_CAPSULE_LENGTH )
 	{
 		return;
@@ -527,7 +527,7 @@ void b3CollideCapsules( b3LocalManifold* manifold, int capacity, const b3Capsule
 	}
 
 	float distance;
-	b3Vec3 normal = b3GetLengthAndNormalize( &distance, offset );
+	b3Vec3 normal = b3GetLengthAndNormalize( offset, &distance );
 	// Contact at the midpoint 0.5 * (((p1 + rA*n) + p2) - rB*n)
 	b3Vec3 point = b3MulSV(
 		0.5f, b3MulSub( b3Add( b3MulAdd( result.point1, capsuleA->radius, normal ), result.point2 ), capsuleB->radius, normal ) );
@@ -661,7 +661,7 @@ void b3CollideHullAndCapsule( b3LocalManifold* manifold, int capacity, const b3H
 	distanceInput.transform = transformBtoA;
 	distanceInput.useRadii = false;
 
-	b3DistanceOutput distanceOutput = b3ShapeDistance( &distanceInput, cache, NULL, 0 );
+	b3DistanceOutput distanceOutput = b3ComputeShapeDistance( &distanceInput, cache, NULL, 0 );
 	const float speculativeDistance = B3_SPECULATIVE_DISTANCE;
 
 	if ( distanceOutput.distance > capsuleB->radius + speculativeDistance )

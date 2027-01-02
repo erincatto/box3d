@@ -1,6 +1,6 @@
 # Ray vs capsule: the near-parallel branch
 
-This note explains the `det < FLT_EPSILON` block inside `b3RayCastCapsule`
+This note explains the `det < FLT_EPSILON` block inside `b3CastRayCapsule`
 (`src/capsule.c`). That block is the fallback used when the ray is almost parallel
 to the capsule axis, where the normal closest-point solve falls apart numerically.
 
@@ -29,7 +29,7 @@ if ( det < FLT_EPSILON )
 
 ## 1. What is already known when we reach this block
 
-`b3RayCastCapsule` casts a ray against a capsule (a cylinder capped by two
+`b3CastRayCapsule` casts a ray against a capsule (a cylinder capped by two
 hemispheres). By the time we reach line 232, several things are settled:
 
 | symbol | meaning | code |
@@ -223,7 +223,7 @@ Now the denominator is a **sum of two positive quantities** (`−beta > 0` and
 expression — no division by the tiny determinant. Because `gamma ≥ 0` and the
 denominator is `> 0`, the result satisfies `tr ≥ 0` automatically.
 
-This mirrors the same trick used elsewhere in the file: `b3RayCastSphere` and the
+This mirrors the same trick used elsewhere in the file: `b3CastRaySphere` and the
 `else` branch here both intersect relative to the closest point precisely to dodge
 this kind of round-off.
 

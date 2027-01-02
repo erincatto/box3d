@@ -8,7 +8,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-typedef struct b3RecPlayer b3RecPlayer;
+typedef struct b3Replay b3Replay;
 
 // A single recorded callback hit, used both as reader scratch during a query replay and as the
 // per-frame draw store. For collide-mover, one hit is one plane, with planeCount and userReturnB
@@ -19,7 +19,7 @@ typedef struct b3RecRecordedHit
 	b3Pos point;
 	b3Vec3 normal;
 	float fraction;
-	uint64_t userMaterialId;
+	uint64_t userMaterial;
 	int triangleIndex;
 	int childIndex;
 	b3PlaneResult plane; // collide-mover: this plane
@@ -28,7 +28,7 @@ typedef struct b3RecRecordedHit
 	bool userReturnB;	 // overlap / collide-mover (per shape, replicated)
 } b3RecRecordedHit;
 
-// Recorded query kind, matching the public b3RecQueryType order.
+// Recorded query kind, matching the public b3ReplayQueryType order.
 typedef enum b3RecQueryKind
 {
 	B3_RECQ_OVERLAP_AABB,
@@ -41,8 +41,7 @@ typedef enum b3RecQueryKind
 } b3RecQueryKind;
 
 // Per-frame draw record for one query call. Self-contained (no aliased pointers) so the player's
-// frameQueries array can grow with a plain memcpy. Geometry is origin relative except the overlap
-// AABB, which is world space in 3D.
+// frameQueries array can grow with a plain memcpy.
 typedef struct b3RecDrawQuery
 {
 	int kind;
@@ -85,9 +84,9 @@ typedef struct b3RecReader
 	bool ok;	   // false on read overrun or id mismatch, fatal stop
 	bool diverged; // a StateHash failed, non-fatal
 
-	// Player that owns this reader, or NULL during a headless b3ValidateReplay. Body
+	// Player that owns this reader, or NULL during a headless b3ValidateRecording. Body
 	// create/destroy and the bounds record fold back into it for the outliner and camera framing.
-	b3RecPlayer* owner;
+	b3Replay* owner;
 
 	// Scratch for per-triangle materials in shape defs (grown on demand, freed at teardown)
 	b3SurfaceMaterial* matScratch;
@@ -137,7 +136,7 @@ typedef struct b3RecKeyframe
 	int bodyIdCount;
 } b3RecKeyframe;
 
-typedef struct b3RecPlayer
+typedef struct b3Replay
 {
 	uint8_t* data; // owned copy of recording bytes
 	int size;
@@ -167,7 +166,7 @@ typedef struct b3RecPlayer
 	int frame0BodyIdCount;
 
 	// Per-frame query store, reset at the top of each StepFrame and filled by the query dispatchers.
-	// Drawn by b3RecPlayer_DrawFrameQueries and inspected via the public GetFrameQuery API.
+	// Drawn by b3Replay_DrawFrameQueries and inspected via the public GetFrameQuery API.
 	b3RecDrawQuery* frameQueries;
 	int frameQueryCount;
 	int frameQueryCap;
@@ -177,10 +176,10 @@ typedef struct b3RecPlayer
 
 	// Host debug-shape callbacks applied to every world the player creates. The 3D
 	// sample renderer builds GPU meshes here, so a replay world without them draws
-	// nothing. Set once via b3RecPlayer_SetDebugShapeCallbacks; persisted so a world
+	// nothing. Set once via b3Replay_SetDebugShapeCallbacks; persisted so a world
 	// rebuilt under new callbacks keeps drawing.
-	b3CreateDebugShapeCallback* createDebugShape;
-	b3DestroyDebugShapeCallback* destroyDebugShape;
+	b3CreateDebugShapeFcn* createDebugShape;
+	b3DestroyDebugShapeFcn* destroyDebugShape;
 	void* debugShapeContext;
 
 	b3RecReader rdr;
@@ -203,7 +202,7 @@ typedef struct b3RecPlayer
 	// Pre-populated recording used by b3SerializeWorld during keyframe capture.
 	// Its registry mirrors rdr.slots so geometry ids stay stable.
 	b3Recording* keyframeRec;
-} b3RecPlayer;
+} b3Replay;
 
 // Read primitives
 uint8_t b3RecR_U8( b3RecReader* rdr );
@@ -233,7 +232,7 @@ b3Filter b3RecR_FILTER( b3RecReader* rdr );
 b3SurfaceMaterial b3RecR_MATERIAL( b3RecReader* rdr );
 b3MassData b3RecR_MASSDATA( b3RecReader* rdr );
 const char* b3RecR_STR( b3RecReader* rdr );
-b3ExplosionDef b3RecR_EXPLOSIONDEF( b3RecReader* rdr );
+b3Explosion b3RecR_EXPLOSION( b3RecReader* rdr );
 b3BodyDef b3RecR_BODYDEF( b3RecReader* rdr );
 b3ShapeDef b3RecR_SHAPEDEF( b3RecReader* rdr );
 b3ParallelJointDef b3RecR_PARALLELJOINTDEF( b3RecReader* rdr );
@@ -251,7 +250,6 @@ b3PogoJointDef b3RecR_POGOJOINTDEF( b3RecReader* rdr );
 b3TireJointDef b3RecR_TIREJOINTDEF( b3RecReader* rdr );
 b3QueryFilter b3RecR_QUERYFILTER( b3RecReader* rdr );
 b3ShapeProxy b3RecR_SHAPEPROXY( b3RecReader* rdr );
-b3TreeStats b3RecR_TREESTATS( b3RecReader* rdr );
 b3RayResult b3RecR_RAYRESULT( b3RecReader* rdr );
 b3PlaneResult b3RecR_PLANERESULT( b3RecReader* rdr );
 

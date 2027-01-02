@@ -12,22 +12,22 @@
 // needed for dll export
 #include "box3d/box3d.h"
 
-void b3DistanceJoint_SetLength( b3JointId jointId, float length )
+void b3DistanceJoint_SetRestLength( b3JointId jointId, float restLength )
 {
-	B3_CHECK_INPUT( b3IsValidFloat( length ) );
+	B3_CHECK_INPUT( b3IsValidFloat( restLength ) );
 
 	b3World* world = b3GetWorld( jointId.world0 );
-	B3_REC( world, DistanceJointSetLength, jointId, length );
+	B3_REC( world, DistanceJointSetRestLength, jointId, restLength );
 	b3JointSim* base = b3GetJointSimCheckType( jointId, b3_distanceJoint );
 	b3DistanceJoint* joint = &base->distanceJoint;
 
-	joint->length = b3ClampFloat( length, B3_LINEAR_SLOP, B3_HUGE );
+	joint->length = b3ClampFloat( restLength, B3_LINEAR_SLOP, B3_HUGE );
 	joint->impulse = 0.0f;
 	joint->lowerImpulse = 0.0f;
 	joint->upperImpulse = 0.0f;
 }
 
-float b3DistanceJoint_GetLength( b3JointId jointId )
+float b3DistanceJoint_GetRestLength( b3JointId jointId )
 {
 	b3JointSim* base = b3GetJointSimCheckType( jointId, b3_distanceJoint );
 	b3DistanceJoint* joint = &base->distanceJoint;
@@ -49,40 +49,40 @@ bool b3DistanceJoint_IsLimitEnabled( b3JointId jointId )
 	return joint->distanceJoint.enableLimit;
 }
 
-void b3DistanceJoint_SetLengthRange( b3JointId jointId, float minLength, float maxLength )
+void b3DistanceJoint_SetLimits( b3JointId jointId, float lowerLength, float upperLength )
 {
-	B3_CHECK_INPUT( b3IsValidFloat( minLength ) );
-	B3_CHECK_INPUT( b3IsValidFloat( maxLength ) );
+	B3_CHECK_INPUT( b3IsValidFloat( lowerLength ) );
+	B3_CHECK_INPUT( b3IsValidFloat( upperLength ) );
 
 	b3World* world = b3GetWorld( jointId.world0 );
-	B3_REC( world, DistanceJointSetLengthRange, jointId, minLength, maxLength );
+	B3_REC( world, DistanceJointSetLimits, jointId, lowerLength, upperLength );
 	b3JointSim* base = b3GetJointSimCheckType( jointId, b3_distanceJoint );
 	b3DistanceJoint* joint = &base->distanceJoint;
 
-	minLength = b3ClampFloat( minLength, B3_LINEAR_SLOP, B3_HUGE );
-	maxLength = b3ClampFloat( maxLength, B3_LINEAR_SLOP, B3_HUGE );
-	joint->minLength = b3MinFloat( minLength, maxLength );
-	joint->maxLength = b3MaxFloat( minLength, maxLength );
+	lowerLength = b3ClampFloat( lowerLength, B3_LINEAR_SLOP, B3_HUGE );
+	upperLength = b3ClampFloat( upperLength, B3_LINEAR_SLOP, B3_HUGE );
+	joint->minLength = b3MinFloat( lowerLength, upperLength );
+	joint->maxLength = b3MaxFloat( lowerLength, upperLength );
 	joint->impulse = 0.0f;
 	joint->lowerImpulse = 0.0f;
 	joint->upperImpulse = 0.0f;
 }
 
-float b3DistanceJoint_GetMinLength( b3JointId jointId )
+float b3DistanceJoint_GetLowerLimit( b3JointId jointId )
 {
 	b3JointSim* base = b3GetJointSimCheckType( jointId, b3_distanceJoint );
 	b3DistanceJoint* joint = &base->distanceJoint;
 	return joint->minLength;
 }
 
-float b3DistanceJoint_GetMaxLength( b3JointId jointId )
+float b3DistanceJoint_GetUpperLimit( b3JointId jointId )
 {
 	b3JointSim* base = b3GetJointSimCheckType( jointId, b3_distanceJoint );
 	b3DistanceJoint* joint = &base->distanceJoint;
 	return joint->maxLength;
 }
 
-float b3DistanceJoint_GetCurrentLength( b3JointId jointId )
+float b3DistanceJoint_GetLength( b3JointId jointId )
 {
 	b3JointSim* base = b3GetJointSimCheckType( jointId, b3_distanceJoint );
 
@@ -171,6 +171,19 @@ float b3DistanceJoint_GetSpringDampingRatio( b3JointId jointId )
 	return joint->dampingRatio;
 }
 
+float b3DistanceJoint_GetSpringForce( b3JointId jointId )
+{
+	b3World* world = b3GetWorld( jointId.world0 );
+	b3JointSim* base = b3GetJointSimCheckType( jointId, b3_distanceJoint );
+	b3DistanceJoint* joint = &base->distanceJoint;
+	if ( joint->enableSpring )
+	{
+		return joint->impulse * world->inv_h;
+	}
+
+	return 0.0f;
+}
+
 void b3DistanceJoint_EnableMotor( b3JointId jointId, bool enableMotor )
 {
 	b3World* world = b3GetWorld( jointId.world0 );
@@ -189,17 +202,17 @@ bool b3DistanceJoint_IsMotorEnabled( b3JointId jointId )
 	return joint->distanceJoint.enableMotor;
 }
 
-void b3DistanceJoint_SetMotorSpeed( b3JointId jointId, float motorSpeed )
+void b3DistanceJoint_SetMotorVelocity( b3JointId jointId, float motorVelocity )
 {
-	B3_CHECK_INPUT( b3IsValidFloat( motorSpeed ) );
+	B3_CHECK_INPUT( b3IsValidFloat( motorVelocity ) );
 
 	b3World* world = b3GetWorld( jointId.world0 );
-	B3_REC( world, DistanceJointSetMotorSpeed, jointId, motorSpeed );
+	B3_REC( world, DistanceJointSetMotorVelocity, jointId, motorVelocity );
 	b3JointSim* joint = b3GetJointSimCheckType( jointId, b3_distanceJoint );
-	joint->distanceJoint.motorSpeed = motorSpeed;
+	joint->distanceJoint.motorSpeed = motorVelocity;
 }
 
-float b3DistanceJoint_GetMotorSpeed( b3JointId jointId )
+float b3DistanceJoint_GetMotorVelocity( b3JointId jointId )
 {
 	b3JointSim* joint = b3GetJointSimCheckType( jointId, b3_distanceJoint );
 	return joint->distanceJoint.motorSpeed;
@@ -590,27 +603,27 @@ void b3DrawDistanceJoint( b3DebugDraw* draw, b3JointSim* base, b3WorldTransform 
 
 		if ( joint->minLength > B3_LINEAR_SLOP )
 		{
-			draw->DrawPointFcn( pMin, 6.0f, b3_colorLightGreen, draw->context );
+			draw->drawPointFcn( pMin, 6.0f, b3_colorLightGreen, draw->context );
 		}
 
 		if ( joint->maxLength < B3_HUGE )
 		{
-			draw->DrawPointFcn(pMax, 6.0f, b3_colorRed, draw->context);
+			draw->drawPointFcn(pMax, 6.0f, b3_colorRed, draw->context);
 		}
 
 		if ( joint->minLength > B3_LINEAR_SLOP && joint->maxLength < B3_HUGE )
 		{
-			draw->DrawSegmentFcn( pMin, pMax, b3_colorGray, draw->context );
+			draw->drawSegmentFcn( pMin, pMax, b3_colorGray, draw->context );
 		}
 	}
 
-	draw->DrawSegmentFcn( pA, pB, b3_colorWhite, draw->context );
-	draw->DrawPointFcn( pA, 4.0f, b3_colorWhite, draw->context );
-	draw->DrawPointFcn( pB, 4.0f, b3_colorWhite, draw->context );
+	draw->drawSegmentFcn( pA, pB, b3_colorWhite, draw->context );
+	draw->drawPointFcn( pA, 4.0f, b3_colorWhite, draw->context );
+	draw->drawPointFcn( pB, 4.0f, b3_colorWhite, draw->context );
 
 	if ( joint->hertz > 0.0f && joint->enableSpring )
 	{
 		b3Pos pRest = b3OffsetPos( pA, b3MulSV( joint->length, axis ) );
-		draw->DrawPointFcn( pRest, 4.0f, b3_colorBlue, draw->context );
+		draw->drawPointFcn( pRest, 4.0f, b3_colorBlue, draw->context );
 	}
 }

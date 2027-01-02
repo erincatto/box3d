@@ -23,7 +23,7 @@ enum b3SchedulerTaskStatus
 
 typedef struct b3SchedulerTask
 {
-	b3TaskCallback* callback;
+	b3TaskFcn* callback;
 	void* taskContext;
 	b3AtomicInt status;
 } b3SchedulerTask;
@@ -155,7 +155,7 @@ void b3ResetScheduler( b3Scheduler* scheduler )
 	b3AtomicStoreInt( &scheduler->nextSlot, 0 );
 }
 
-void* b3SchedulerEnqueueTask( b3TaskCallback* task, void* taskContext, void* userContext, b3TaskType taskType )
+void* b3SchedulerEnqueueTask( b3TaskFcn* task, void* taskContext, void* userContext, b3TaskType taskType )
 {
 	B3_UNUSED( taskType );
 	b3Scheduler* scheduler = userContext;

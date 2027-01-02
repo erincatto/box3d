@@ -28,12 +28,13 @@ b3MassData b3ComputeSphereMass( const b3Sphere* shape, float density )
 	return out;
 }
 
-b3AABB b3ComputeSphereAABB( const b3Sphere* shape, b3Transform transform )
+b3AABB b3ComputeSphereBounds( const b3Sphere* shape, b3WorldTransform transform )
 {
-	b3Vec3 center = b3TransformPoint( transform, shape->center );
+	b3Vec3 center = b3RotateVector( transform.q, shape->center );
 	float radius = shape->radius;
 	b3Vec3 extent = { radius, radius, radius };
-	return ( b3AABB ){ b3Sub( center, extent ), b3Add( center, extent ) };
+	b3AABB localBox = { b3Sub( center, extent ), b3Add( center, extent ) };
+	return b3OffsetAABB( localBox, transform.p );
 }
 
 b3AABB b3ComputeSweptSphereAABB( const b3Sphere* shape, b3Transform xf1, b3Transform xf2 )
@@ -53,15 +54,15 @@ bool b3OverlapSphere( const b3Sphere* shape, b3Transform shapeTransform, const b
 	input.useRadii = true;
 
 	b3SimplexCache cache = { 0 };
-	b3DistanceOutput output = b3ShapeDistance( &input, &cache, NULL, 0 );
+	b3DistanceOutput output = b3ComputeShapeDistance( &input, &cache, NULL, 0 );
 	return output.distance < B3_OVERLAP_SLOP;
 }
 
 // Precision Improvements for Ray / Sphere Intersection - Ray Tracing Gems 2019
 // http://www.codercorner.com/blog/?p=321
-b3CastOutput b3RayCastSphere(const b3Sphere* shape, const b3RayCastInput* input )
+b3CastOutput b3CastRaySphere(const b3Sphere* shape, const b3RayCastInput* input )
 {
-	B3_ASSERT( b3IsValidRay( input ) );
+	B3_ASSERT( b3IsValidRayCastInput( input ) );
 	b3CastOutput output = { 0 };
 
 	b3Vec3 p = shape->center;
@@ -73,7 +74,7 @@ b3CastOutput b3RayCastSphere(const b3Sphere* shape, const b3RayCastInput* input 
 	float rr = r * r;
 
 	float length;
-	b3Vec3 d = b3GetLengthAndNormalize( &length, input->translation );
+	b3Vec3 d = b3GetLengthAndNormalize( input->translation, &length );
 	if ( length == 0.0f )
 	{
 		// zero length ray
@@ -143,7 +144,7 @@ b3CastOutput b3RayCastSphere(const b3Sphere* shape, const b3RayCastInput* input 
 // Precision Improvements for Ray / Sphere Intersection - Ray Tracing Gems 2019
 // http://www.codercorner.com/blog/?p=321
 // This will do interior hits.
-b3CastOutput b3RayCastHollowSphere( const b3Sphere* sphere, const b3RayCastInput* input )
+b3CastOutput b3CastRayHollowSphere( const b3Sphere* sphere, const b3RayCastInput* input )
 {
 	b3Vec3 p = sphere->center;
 
@@ -202,7 +203,7 @@ b3CastOutput b3RayCastHollowSphere( const b3Sphere* sphere, const b3RayCastInput
 	return output;
 }
 
-b3CastOutput b3ShapeCastSphere( const b3Sphere* sphere, const b3ShapeCastInput* input )
+b3CastOutput b3CastShapeSphere( const b3Sphere* sphere, const b3ShapeCastInput* input )
 {
 	b3ShapeCastPairInput pairInput;
 	pairInput.proxyA = ( b3ShapeProxy ){ &sphere->center, 1, sphere->radius };
@@ -212,7 +213,7 @@ b3CastOutput b3ShapeCastSphere( const b3Sphere* sphere, const b3ShapeCastInput* 
 	pairInput.maxFraction = input->maxFraction;
 	pairInput.canEncroach = input->canEncroach;
 
-	b3CastOutput output = b3ShapeCast( &pairInput );
+	b3CastOutput output = b3CastShape( &pairInput );
 	return output;
 }
 
@@ -223,7 +224,7 @@ int b3CollideMoverAndSphere( b3PlaneResult* result, const b3Sphere* shape, const
 
 	// The normal points from the sphere toward the mover.
 	float distance;
-	b3Vec3 normal = b3GetLengthAndNormalize( &distance, b3Sub( closest, shape->center ) );
+	b3Vec3 normal = b3GetLengthAndNormalize( b3Sub( closest, shape->center ), &distance );
 
 	if ( distance > totalRadius )
 	{
@@ -236,7 +237,7 @@ int b3CollideMoverAndSphere( b3PlaneResult* result, const b3Sphere* shape, const
 		// Deep overlap: the mover axis passes through the sphere center, so no
 		// direction is preferred. Push perpendicular to the mover axis.
 		float length;
-		b3Vec3 axis = b3GetLengthAndNormalize( &length, b3Sub( mover->center2, mover->center1 ) );
+		b3Vec3 axis = b3GetLengthAndNormalize( b3Sub( mover->center2, mover->center1 ), &length );
 		normal = length > linearSlop ? b3Perp( axis ) : b3Vec3_axisY;
 		distance = 0.0f;
 	}

@@ -666,7 +666,7 @@ static b3Split b3SplitBinnedSah( int count, b3Primitive* primitives )
 	int bestBucket = -1;
 	float bestCost = FLT_MAX;
 
-	b3Vec3 extent = b3AABB_Extents( bounds );
+	b3Vec3 extent = b3AABB_GetExtents( bounds );
 	bool binAxis[3];
 	float factors[3];
 	b3Bucket axisBuckets[3][B3_BIN_COUNT];
@@ -757,7 +757,7 @@ static b3Split b3SplitBinnedSah( int count, b3Primitive* primitives )
 			B3_ASSERT( leftCount + rightCount == count );
 			if ( leftCount > 0 && rightCount > 0 )
 			{
-				float cost = leftCount * b3AABB_Area( leftBounds ) + rightCount * b3AABB_Area( rightBounds );
+				float cost = leftCount * b3AABB_GetArea( leftBounds ) + rightCount * b3AABB_GetArea( rightBounds );
 
 				if ( cost < bestCost )
 				{
@@ -806,7 +806,7 @@ static b3Split b3SplitHalf( int count, b3Primitive* primitives )
 	b3AABB rightBounds = b3PrimitiveBounds( primitives + splitIndex, count - splitIndex );
 
 	b3AABB bounds = b3AABB_Union( leftBounds, rightBounds );
-	int axis = b3MajorAxis( b3AABB_Extents( bounds ) );
+	int axis = b3MajorAxis( b3AABB_GetExtents( bounds ) );
 
 	b3Split split;
 	split.axis = axis;
@@ -2647,7 +2647,7 @@ b3MeshData* b3CreateMesh( const b3MeshDef* def, int* degenerateTriangleIndices, 
 			.upperBound = b3Max( vertex1, b3Max( vertex2, vertex3 ) ),
 		};
 
-		b3Vec3 center = b3AABB_Center( box );
+		b3Vec3 center = b3AABB_GetCenter( box );
 
 		b3Primitive primitive = {
 			.aabb = box,
@@ -2874,7 +2874,7 @@ bool b3OverlapMesh( const b3Mesh* shape, b3Transform shapeTransform, const b3Sha
 						cache.count = 0;
 
 						// get distance between triangle and query shape
-						b3DistanceOutput output = b3ShapeDistance( &input, &cache, NULL, 0 );
+						b3DistanceOutput output = b3ComputeShapeDistance( &input, &cache, NULL, 0 );
 
 						float tolerance = 0.1f * B3_LINEAR_SLOP;
 						if ( output.distance < tolerance )
@@ -2906,15 +2906,16 @@ bool b3OverlapMesh( const b3Mesh* shape, b3Transform shapeTransform, const b3Sha
 	return false;
 }
 
-b3AABB b3ComputeMeshAABB( const b3MeshData* shape, b3Transform transform, b3Vec3 scale )
+b3AABB b3ComputeMeshBounds( const b3MeshData* shape, b3WorldTransform transform, b3Vec3 scale )
 {
 	b3Vec3 scaledLower = b3Mul( scale, shape->bounds.lowerBound );
 	b3Vec3 scaledUpper = b3Mul( scale, shape->bounds.upperBound );
 	b3AABB bounds = { b3Min( scaledLower, scaledUpper ), b3Max( scaledLower, scaledUpper ) };
-	return b3AABB_Transform( transform, bounds );
+	b3Transform localXf = { b3Vec3_zero, transform.q };
+	return b3OffsetAABB( b3AABB_Transform( localXf, bounds ), transform.p );
 }
 
-b3CastOutput b3RayCastMesh( const b3Mesh* mesh, const b3RayCastInput* input )
+b3CastOutput b3CastRayMesh( const b3Mesh* mesh, const b3RayCastInput* input )
 {
 	const b3MeshData* data = mesh->data;
 	b3Vec3 meshScale = mesh->scale;
@@ -3039,7 +3040,7 @@ b3CastOutput b3RayCastMesh( const b3Mesh* mesh, const b3RayCastInput* input )
 	return bestOutput;
 }
 
-b3CastOutput b3ShapeCastMesh( const b3Mesh* mesh, const b3ShapeCastInput* input )
+b3CastOutput b3CastShapeMesh( const b3Mesh* mesh, const b3ShapeCastInput* input )
 {
 	const b3MeshData* data = mesh->data;
 	b3Vec3 meshScale = mesh->scale;
@@ -3051,8 +3052,8 @@ b3CastOutput b3ShapeCastMesh( const b3Mesh* mesh, const b3ShapeCastInput* input 
 	b3V32 lambda = b3SplatV( input->maxFraction );
 
 	b3AABB shapeBounds = b3MakeAABB( input->proxy.points, input->proxy.count, input->proxy.radius );
-	b3Vec3 center = b3AABB_Center( shapeBounds );
-	b3Vec3 extents = b3AABB_Extents( shapeBounds );
+	b3Vec3 center = b3AABB_GetCenter( shapeBounds );
+	b3Vec3 extents = b3AABB_GetExtents( shapeBounds );
 	b3V32 shapeExtent = b3LoadV( &extents.x );
 
 	b3V32 rayStart = b3LoadV( &center.x );
@@ -3152,7 +3153,7 @@ b3CastOutput b3ShapeCastMesh( const b3Mesh* mesh, const b3ShapeCastInput* input 
 					pairInput.translationB = input->translation;
 					pairInput.canEncroach = input->canEncroach;
 
-					b3CastOutput pairOutput = b3ShapeCast( &pairInput );
+					b3CastOutput pairOutput = b3CastShape( &pairInput );
 
 					if ( pairOutput.hit )
 					{
@@ -3299,7 +3300,7 @@ int b3CollideMoverAndMesh( b3PlaneResult* planes, int capacity, const b3Mesh* sh
 						cache.count = 0;
 
 						// get distance between triangle and query shape
-						b3DistanceOutput distanceOutput = b3ShapeDistance( &distanceInput, &cache, NULL, 0 );
+						b3DistanceOutput distanceOutput = b3ComputeShapeDistance( &distanceInput, &cache, NULL, 0 );
 
 						if ( distanceOutput.distance == 0.0f )
 						{

@@ -57,8 +57,8 @@ b3DistanceJointDef b3DefaultDistanceJointDef( void )
 	def.base = b3DefaultJointDef();
 	def.lowerSpringForce = -FLT_MAX;
 	def.upperSpringForce = FLT_MAX;
-	def.length = 1.0f;
-	def.maxLength = B3_HUGE;
+	def.restLength = 1.0f;
+	def.upperLength = B3_HUGE;
 	return def;
 }
 
@@ -152,9 +152,9 @@ b3WheelJointDef b3DefaultWheelJointDef( void )
 	return def;
 }
 
-b3ExplosionDef b3DefaultExplosionDef( void )
+b3Explosion b3DefaultExplosion( void )
 {
-	b3ExplosionDef def = { 0 };
+	b3Explosion def = { 0 };
 	def.maskBits = B3_DEFAULT_MASK_BITS;
 	return def;
 }
@@ -260,7 +260,7 @@ static b3JointPair b3CreateJoint( b3World* world, const b3JointDef* def, b3Joint
 
 	// If the joint prevents collisions, then destroy all contacts between attached bodies.
 	// Do this first so world arrays are not disturbed in the following code.
-	if ( def->collideConnected == false )
+	if ( def->enableCollision == false )
 	{
 		b3DestroyContactsBetweenBodies( world, bodyA, bodyB );
 	}
@@ -287,7 +287,7 @@ static b3JointPair b3CreateJoint( b3World* world, const b3JointDef* def, b3Joint
 	joint->islandIndex = B3_NULL_INDEX;
 	joint->drawScale = def->drawScale;
 	joint->type = type;
-	joint->collideConnected = def->collideConnected;
+	joint->collideConnected = def->enableCollision;
 
 	// Doubly linked list on bodyA
 	joint->edges[0].bodyId = bodyIdA;
@@ -499,13 +499,13 @@ b3JointId b3CreateDistanceJoint( b3WorldId worldId, const b3DistanceJointDef* de
 {
 	B3_CHECK_JOINT_DEF( def );
 	B3_CHECK_INPUT_RETURN( b3IsValidJointDef( &def->base ), (b3JointId){ 0 } );
-	B3_CHECK_INPUT_RETURN( b3IsValidFloat( def->length ) && def->length > 0.0f, (b3JointId){ 0 } );
+	B3_CHECK_INPUT_RETURN( b3IsValidFloat( def->restLength ) && def->restLength > 0.0f, (b3JointId){ 0 } );
 	B3_CHECK_INPUT_RETURN( b3IsValidFloat( def->hertz ), (b3JointId){ 0 } );
 	B3_CHECK_INPUT_RETURN( b3IsValidFloat( def->dampingRatio ), (b3JointId){ 0 } );
-	B3_CHECK_INPUT_RETURN( b3IsValidFloat( def->minLength ), (b3JointId){ 0 } );
-	B3_CHECK_INPUT_RETURN( b3IsValidFloat( def->maxLength ), (b3JointId){ 0 } );
+	B3_CHECK_INPUT_RETURN( b3IsValidFloat( def->lowerLength ), (b3JointId){ 0 } );
+	B3_CHECK_INPUT_RETURN( b3IsValidFloat( def->upperLength ), (b3JointId){ 0 } );
 	B3_CHECK_INPUT_RETURN( b3IsValidFloat( def->maxMotorForce ), (b3JointId){ 0 } );
-	B3_CHECK_INPUT_RETURN( b3IsValidFloat( def->motorSpeed ), (b3JointId){ 0 } );
+	B3_CHECK_INPUT_RETURN( b3IsValidFloat( def->motorVelocity ), (b3JointId){ 0 } );
 	B3_CHECK_INPUT_RETURN( b3IsValidFloat( def->lowerSpringForce ), (b3JointId){ 0 } );
 	B3_CHECK_INPUT_RETURN( b3IsValidFloat( def->upperSpringForce ), (b3JointId){ 0 } );
 	B3_CHECK_INPUT_RETURN( def->lowerSpringForce <= def->upperSpringForce, (b3JointId){ 0 } );
@@ -521,15 +521,15 @@ b3JointId b3CreateDistanceJoint( b3WorldId worldId, const b3DistanceJointDef* de
 	b3JointSim* joint = pair.jointSim;
 
 	joint->distanceJoint = (b3DistanceJoint){ 0 };
-	joint->distanceJoint.length = b3MaxFloat( def->length, B3_LINEAR_SLOP );
+	joint->distanceJoint.length = b3MaxFloat( def->restLength, B3_LINEAR_SLOP );
 	joint->distanceJoint.hertz = def->hertz;
 	joint->distanceJoint.dampingRatio = def->dampingRatio;
 	joint->distanceJoint.lowerSpringForce = def->lowerSpringForce;
 	joint->distanceJoint.upperSpringForce = def->upperSpringForce;
-	joint->distanceJoint.minLength = b3MaxFloat( def->minLength, B3_LINEAR_SLOP );
-	joint->distanceJoint.maxLength = b3MaxFloat( def->minLength, def->maxLength );
+	joint->distanceJoint.minLength = b3MaxFloat( def->lowerLength, B3_LINEAR_SLOP );
+	joint->distanceJoint.maxLength = b3MaxFloat( def->lowerLength, def->upperLength );
 	joint->distanceJoint.maxMotorForce = def->maxMotorForce;
-	joint->distanceJoint.motorSpeed = def->motorSpeed;
+	joint->distanceJoint.motorSpeed = def->motorVelocity;
 	joint->distanceJoint.enableSpring = def->enableSpring;
 	joint->distanceJoint.enableLimit = def->enableLimit;
 	joint->distanceJoint.enableMotor = def->enableMotor;
@@ -589,7 +589,7 @@ b3JointId b3CreateMoverJoint( b3WorldId worldId, const b3MoverJointDef* def )
 	B3_CHECK_JOINT_DEF( def );
 	B3_CHECK_INPUT_RETURN( b3IsValidJointDef( &def->base ), (b3JointId){ 0 } );
 	B3_CHECK_INPUT_RETURN( b3IsValidVec3( def->linearVelocity ), (b3JointId){ 0 } );
-	B3_CHECK_INPUT_RETURN( b3IsValidFloat( def->maxForce ) && def->maxForce >= 0.0f, (b3JointId){ 0 } );
+	B3_CHECK_INPUT_RETURN( b3IsValidFloat( def->maxVelocityForce ) && def->maxVelocityForce >= 0.0f, (b3JointId){ 0 } );
 
 	b3World* world = b3GetUnlockedWorldFromId( worldId );
 	if ( world == NULL )
@@ -602,7 +602,7 @@ b3JointId b3CreateMoverJoint( b3WorldId worldId, const b3MoverJointDef* def )
 
 	joint->moverJoint = (b3MoverJoint){ 0 };
 	joint->moverJoint.linearVelocity = def->linearVelocity;
-	joint->moverJoint.maxForce = def->maxForce;
+	joint->moverJoint.maxForce = def->maxVelocityForce;
 
 	b3JointId jointId = { joint->jointId + 1, world->worldId, pair.joint->generation };
 	B3_REC_CREATE( world, CreateMoverJoint, jointId, worldId, *def );
@@ -802,7 +802,7 @@ b3JointId b3CreatePrismaticJoint( b3WorldId worldId, const b3PrismaticJointDef* 
 	B3_CHECK_INPUT_RETURN( b3IsValidFloat( def->lowerTranslation ), (b3JointId){ 0 } );
 	B3_CHECK_INPUT_RETURN( b3IsValidFloat( def->upperTranslation ), (b3JointId){ 0 } );
 	B3_CHECK_INPUT_RETURN( b3IsValidFloat( def->maxMotorForce ), (b3JointId){ 0 } );
-	B3_CHECK_INPUT_RETURN( b3IsValidFloat( def->motorSpeed ), (b3JointId){ 0 } );
+	B3_CHECK_INPUT_RETURN( b3IsValidFloat( def->motorVelocity ), (b3JointId){ 0 } );
 	B3_CHECK_INPUT_RETURN( def->lowerTranslation <= def->upperTranslation, (b3JointId){ 0 } );
 
 	b3World* world = b3GetUnlockedWorldFromId( worldId );
@@ -822,7 +822,7 @@ b3JointId b3CreatePrismaticJoint( b3WorldId worldId, const b3PrismaticJointDef* 
 	joint->prismaticJoint.lowerTranslation = def->lowerTranslation;
 	joint->prismaticJoint.upperTranslation = def->upperTranslation;
 	joint->prismaticJoint.maxMotorForce = def->maxMotorForce;
-	joint->prismaticJoint.motorSpeed = def->motorSpeed;
+	joint->prismaticJoint.motorSpeed = def->motorVelocity;
 	joint->prismaticJoint.enableSpring = def->enableSpring;
 	joint->prismaticJoint.enableLimit = def->enableLimit;
 	joint->prismaticJoint.enableMotor = def->enableMotor;
@@ -843,7 +843,7 @@ b3JointId b3CreateRevoluteJoint( b3WorldId worldId, const b3RevoluteJointDef* de
 	B3_CHECK_INPUT_RETURN( b3IsValidFloat( def->lowerAngle ), (b3JointId){ 0 } );
 	B3_CHECK_INPUT_RETURN( b3IsValidFloat( def->upperAngle ), (b3JointId){ 0 } );
 	B3_CHECK_INPUT_RETURN( b3IsValidFloat( def->maxMotorTorque ), (b3JointId){ 0 } );
-	B3_CHECK_INPUT_RETURN( b3IsValidFloat( def->motorSpeed ), (b3JointId){ 0 } );
+	B3_CHECK_INPUT_RETURN( b3IsValidFloat( def->motorVelocity ), (b3JointId){ 0 } );
 
 	b3World* world = b3GetUnlockedWorldFromId( worldId );
 	if ( world == NULL )
@@ -867,7 +867,7 @@ b3JointId b3CreateRevoluteJoint( b3WorldId worldId, const b3RevoluteJointDef* de
 	joint->revoluteJoint.upperAngle = b3ClampFloat( upperAngle, -0.99f * B3_PI, 0.99f * B3_PI );
 
 	joint->revoluteJoint.maxMotorTorque = def->maxMotorTorque;
-	joint->revoluteJoint.motorSpeed = def->motorSpeed;
+	joint->revoluteJoint.motorSpeed = def->motorVelocity;
 	joint->revoluteJoint.enableSpring = def->enableSpring;
 	joint->revoluteJoint.enableLimit = def->enableLimit;
 	joint->revoluteJoint.enableMotor = def->enableMotor;
@@ -966,7 +966,7 @@ b3JointId b3CreateWheelJoint( b3WorldId worldId, const b3WheelJointDef* def )
 	B3_CHECK_INPUT_RETURN( b3IsValidFloat( def->lowerSuspensionLimit ), (b3JointId){ 0 } );
 	B3_CHECK_INPUT_RETURN( b3IsValidFloat( def->upperSuspensionLimit ), (b3JointId){ 0 } );
 	B3_CHECK_INPUT_RETURN( b3IsValidFloat( def->maxSpinTorque ), (b3JointId){ 0 } );
-	B3_CHECK_INPUT_RETURN( b3IsValidFloat( def->spinSpeed ), (b3JointId){ 0 } );
+	B3_CHECK_INPUT_RETURN( b3IsValidFloat( def->spinVelocity ), (b3JointId){ 0 } );
 	B3_CHECK_INPUT_RETURN( b3IsValidFloat( def->steeringHertz ), (b3JointId){ 0 } );
 	B3_CHECK_INPUT_RETURN( b3IsValidFloat( def->steeringDampingRatio ), (b3JointId){ 0 } );
 	B3_CHECK_INPUT_RETURN( b3IsValidFloat( def->targetSteeringAngle ), (b3JointId){ 0 } );
@@ -994,7 +994,7 @@ b3JointId b3CreateWheelJoint( b3WorldId worldId, const b3WheelJointDef* def )
 	joint->wheelJoint.upperSuspensionLimit = def->upperSuspensionLimit;
 	joint->wheelJoint.enableSpinMotor = def->enableSpinMotor;
 	joint->wheelJoint.maxSpinTorque = def->maxSpinTorque;
-	joint->wheelJoint.spinSpeed = def->spinSpeed;
+	joint->wheelJoint.spinSpeed = def->spinVelocity;
 
 	joint->wheelJoint.enableSteering = def->enableSteering;
 	joint->wheelJoint.steeringHertz = def->steeringHertz;
@@ -1197,7 +1197,7 @@ b3Transform b3Joint_GetLocalFrameB( b3JointId jointId )
 	return jointSim->localFrameB;
 }
 
-void b3Joint_SetCollideConnected( b3JointId jointId, bool shouldCollide )
+void b3Joint_EnableCollision( b3JointId jointId, bool enableCollision )
 {
 	b3World* world = b3GetUnlockedWorld( jointId.world0 );
 	if ( world == NULL )
@@ -1205,20 +1205,20 @@ void b3Joint_SetCollideConnected( b3JointId jointId, bool shouldCollide )
 		return;
 	}
 
-	B3_REC( world, JointSetCollideConnected, jointId, shouldCollide );
+	B3_REC( world, JointEnableCollision, jointId, enableCollision );
 
 	b3Joint* joint = b3GetJointFullId( world, jointId );
-	if ( joint->collideConnected == shouldCollide )
+	if ( joint->collideConnected == enableCollision )
 	{
 		return;
 	}
 
-	joint->collideConnected = shouldCollide;
+	joint->collideConnected = enableCollision;
 
 	b3Body* bodyA = b3Array_Get( world->bodies, joint->edges[0].bodyId );
 	b3Body* bodyB = b3Array_Get( world->bodies, joint->edges[1].bodyId );
 
-	if ( shouldCollide )
+	if ( enableCollision )
 	{
 		// need to tell the broad-phase to look for new pairs for one of the
 		// two bodies. Pick the one with the fewest shapes.
@@ -1244,7 +1244,7 @@ void b3Joint_SetCollideConnected( b3JointId jointId, bool shouldCollide )
 	}
 }
 
-bool b3Joint_GetCollideConnected( b3JointId jointId )
+bool b3Joint_IsCollisionEnabled( b3JointId jointId )
 {
 	b3World* world = b3GetWorld( jointId.world0 );
 	b3Joint* joint = b3GetJointFullId( world, jointId );
@@ -2068,13 +2068,13 @@ void b3DrawJoint( b3DebugDraw* draw, b3World* world, b3Joint* joint )
 			break;
 
 		case b3_filterJoint:
-			draw->DrawSegmentFcn( pA, pB, b3_colorGold, draw->context );
+			draw->drawSegmentFcn( pA, pB, b3_colorGold, draw->context );
 			break;
 
 		case b3_motorJoint:
-			draw->DrawSegmentFcn( pA, pB, b3_colorPlum, draw->context );
-			draw->DrawPointFcn( pA, 8.0f, b3_colorYellowGreen, draw->context );
-			draw->DrawPointFcn( pB, 8.0f, b3_colorPlum, draw->context );
+			draw->drawSegmentFcn( pA, pB, b3_colorPlum, draw->context );
+			draw->drawPointFcn( pA, 8.0f, b3_colorYellowGreen, draw->context );
+			draw->drawPointFcn( pB, 8.0f, b3_colorPlum, draw->context );
 			break;
 
 		case b3_prismaticJoint:
@@ -2114,9 +2114,9 @@ void b3DrawJoint( b3DebugDraw* draw, b3World* world, b3Joint* joint )
 			break;
 
 		default:
-			draw->DrawSegmentFcn( transformA.p, pA, color, draw->context );
-			draw->DrawSegmentFcn( pA, pB, color, draw->context );
-			draw->DrawSegmentFcn( transformB.p, pB, color, draw->context );
+			draw->drawSegmentFcn( transformA.p, pA, color, draw->context );
+			draw->drawSegmentFcn( pA, pB, color, draw->context );
+			draw->drawSegmentFcn( transformB.p, pB, color, draw->context );
 			break;
 	}
 
@@ -2132,8 +2132,8 @@ void b3DrawJoint( b3DebugDraw* draw, b3World* world, b3Joint* joint )
 		int colorIndex = joint->colorIndex;
 		if ( colorIndex != B3_NULL_INDEX )
 		{
-			b3Pos p = b3LerpPosition( pA, pB, 0.5f );
-			draw->DrawPointFcn( p, 5.0f, graphColors[colorIndex], draw->context );
+			b3Pos p = b3LerpPos( pA, pB, 0.5f );
+			draw->drawPointFcn( p, 5.0f, graphColors[colorIndex], draw->context );
 		}
 	}
 
@@ -2142,12 +2142,12 @@ void b3DrawJoint( b3DebugDraw* draw, b3World* world, b3Joint* joint )
 	{
 		b3Vec3 force = b3GetJointConstraintForce( world, joint );
 		b3Vec3 torque = b3GetJointConstraintTorque( world, joint );
-		b3Pos p = b3LerpPosition( pA, pB, 0.5f );
+		b3Pos p = b3LerpPos( pA, pB, 0.5f );
 
-		draw->DrawSegmentFcn( p, b3OffsetPos( p, b3MulSV( draw->forceScale, force ) ), b3_colorAzure, draw->context );
+		draw->drawSegmentFcn( p, b3OffsetPos( p, b3MulSV( draw->forceScale, force ) ), b3_colorAzure, draw->context );
 
 		char buffer[64];
 		snprintf( buffer, 64, "f = %g, t = %g", b3Length( force ), b3Length( torque ) );
-		draw->DrawStringFcn( p, buffer, b3_colorAzure, draw->context );
+		draw->drawStringFcn( p, buffer, b3_colorAzure, draw->context );
 	}
 }

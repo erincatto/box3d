@@ -148,7 +148,7 @@ public:
 	{
 		Sample::Render();
 		b3Transform t = { { 0.0f, 0.1f, 0.0f }, b3Quat_identity };
-		DrawAxes( b3MakeWorldTransform( t ), 2.0f );
+		DrawAxes( b3ToWorldTransform( t ), 2.0f );
 	}
 
 	static Sample* Create( SampleContext* context )
@@ -227,7 +227,7 @@ public:
 	{
 		Sample::Render();
 		b3Transform t = { { 0.0f, 0.1f, 0.0f }, b3Quat_identity };
-		DrawAxes( b3MakeWorldTransform( t ), 4.0f );
+		DrawAxes( b3ToWorldTransform( t ), 4.0f );
 
 		// transform.p.y = 0.0f;
 		// transform.p.z = -5.0f;
@@ -461,7 +461,7 @@ public:
 
 	void Explode()
 	{
-		b3ExplosionDef def = b3DefaultExplosionDef();
+		b3Explosion def = b3DefaultExplosion();
 		def.radius = 16.0f;
 		def.position = { 0.0f, -4.0f, 0.0f };
 		def.impulsePerArea = m_impulse;
@@ -1007,7 +1007,7 @@ public:
 				// Modify color while overlapped with a sensor
 				b3SurfaceMaterial surfaceMaterial = b3Shape_GetSurfaceMaterial( event->visitorShapeId );
 				surfaceMaterial.customColor = b3_colorLime;
-				b3Shape_SetSurfaceMaterial( event->visitorShapeId, surfaceMaterial );
+				b3Shape_SetSurfaceMaterial( event->visitorShapeId, &surfaceMaterial );
 			}
 		}
 
@@ -1023,7 +1023,7 @@ public:
 			// Restore color to default
 			b3SurfaceMaterial surfaceMaterial = b3Shape_GetSurfaceMaterial( event->visitorShapeId );
 			surfaceMaterial.customColor = 0;
-			b3Shape_SetSurfaceMaterial( event->visitorShapeId, surfaceMaterial );
+			b3Shape_SetSurfaceMaterial( event->visitorShapeId, &surfaceMaterial );
 		}
 
 		for ( b3BodyId bodyId : zombies )
@@ -1182,8 +1182,8 @@ public:
 		b3Transform t1 = { { -2.0f, 0.0f, 0.0f }, b3Quat_identity };
 		b3Transform t2 = { { 2.0f, 0.0f, 0.0f }, b3Quat_identity };
 
-		DrawHull( b3MakeWorldTransform( t1 ), m_hull, MakeColor( b3_colorGreen ) );
-		DrawHull( b3MakeWorldTransform( t2 ), m_transformedHull, MakeColor( b3_colorYellow ) );
+		DrawHull( b3ToWorldTransform( t1 ), m_hull, MakeColor( b3_colorGreen ) );
+		DrawHull( b3ToWorldTransform( t2 ), m_transformedHull, MakeColor( b3_colorYellow ) );
 
 		Sample::Render();
 	}
@@ -1320,7 +1320,7 @@ public:
 	{
 		b3Vec3 baseWind = { 20.0f, 0.0f, 0.0f };
 		float speed;
-		b3Vec3 direction = b3GetLengthAndNormalize( &speed, baseWind );
+		b3Vec3 direction = b3GetLengthAndNormalize( baseWind, &speed );
 		b3Vec3 wind = b3MulSV( speed, b3Add( direction, m_noise ) );
 
 		for ( int i = 0; i < m_gridCount * m_gridCount; ++i )
@@ -1422,7 +1422,7 @@ public:
 		memset( m_bodyIds, 0, bodyCapacity * sizeof( b3BodyId ) );
 		m_bodyCount = 0;
 
-		m_explosionDef = b3DefaultExplosionDef();
+		m_explosionDef = b3DefaultExplosion();
 		m_explosionDef.radius = m_extent;
 		m_explosionDef.falloff = 0.5f * m_extent;
 		m_explosionDef.position = { 0.0f, 2.0f * m_extent, 0.0f };
@@ -1533,7 +1533,7 @@ public:
 
 	b3BodyId* m_bodyIds;
 	int m_bodyCount;
-	b3ExplosionDef m_explosionDef;
+	b3Explosion m_explosionDef;
 	b3MeshData* m_gridMesh;
 	float m_spawnMilliseconds;
 	float m_destroyMilliseconds;
@@ -1792,8 +1792,8 @@ public:
 	void Render() override
 	{
 		b3Transform transformB = m_data->transforms[m_pairIndex];
-		b3WorldTransform worldA = b3MakeWorldTransform( b3Transform_identity );
-		b3WorldTransform worldB = b3MakeWorldTransform( transformB );
+		b3WorldTransform worldA = b3ToWorldTransform( b3Transform_identity );
+		b3WorldTransform worldB = b3ToWorldTransform( transformB );
 
 		DrawHull( worldA, m_data->hullA, MakeColor( b3_colorGreen ) );
 		DrawHull( worldB, m_data->hullB, MakeColor( b3_colorCyan ) );
@@ -1805,7 +1805,7 @@ public:
 		input.useRadii = false;
 
 		b3SimplexCache cache = {};
-		b3DistanceOutput output = b3ShapeDistance( &input, &cache, nullptr, 0 );
+		b3DistanceOutput output = b3ComputeShapeDistance( &input, &cache, nullptr, 0 );
 
 		b3Pos pA = b3TransformWorldPoint( worldA, output.pointA );
 		b3Pos pB = b3TransformWorldPoint( worldA, output.pointB );

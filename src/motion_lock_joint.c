@@ -373,7 +373,7 @@ void b3SolveMotionLockJoint( b3JointSim* base, b3StepContext* context, bool useB
 					{ kd[0][1], kd[1][1], kd[2][1] },
 					{ kd[0][2], kd[1][2], kd[2][2] },
 				};
-				b3Vec3 s = b3Solve3( k, (b3Vec3){ rhs[0], rhs[1], rhs[2] } );
+				b3Vec3 s = b3SolveMatrix3( k, (b3Vec3){ rhs[0], rhs[1], rhs[2] } );
 				solution[0] = s.x;
 				solution[1] = s.y;
 				solution[2] = s.z;
@@ -433,7 +433,7 @@ static void b3DrawRing( b3DebugDraw* draw, b3WorldTransform frame, float radius,
 	{
 		float alpha = 2.0f * B3_PI * (float)index / kSliceCount;
 		b3Vec3 v2 = { radius * b3Cos( alpha ), radius * b3Sin( alpha ), 0.0f };
-		draw->DrawSegmentFcn( b3TransformWorldPoint( frame, v1 ), b3TransformWorldPoint( frame, v2 ), color,
+		draw->drawSegmentFcn( b3TransformWorldPoint( frame, v1 ), b3TransformWorldPoint( frame, v2 ), color,
 							  draw->context );
 		v1 = v2;
 	}
@@ -479,7 +479,7 @@ void b3DrawMotionLockJoint( b3DebugDraw* draw, b3JointSim* base, b3WorldTransfor
 	{
 		b3Pos p1 = b3OffsetPos( frameA.p, b3MulSV( lower[0], freeAxes[0] ) );
 		b3Pos p2 = b3OffsetPos( frameA.p, b3MulSV( upper[0], freeAxes[0] ) );
-		draw->DrawSegmentFcn( p1, p2, lockColor, draw->context );
+		draw->drawSegmentFcn( p1, p2, lockColor, draw->context );
 	}
 	else if ( freeCount == 2 )
 	{
@@ -492,26 +492,26 @@ void b3DrawMotionLockJoint( b3DebugDraw* draw, b3JointSim* base, b3WorldTransfor
 
 		for ( int i = 0; i < 4; ++i )
 		{
-			draw->DrawSegmentFcn( corners[i], corners[( i + 1 ) % 4], lockColor, draw->context );
+			draw->drawSegmentFcn( corners[i], corners[( i + 1 ) % 4], lockColor, draw->context );
 		}
 	}
 
 	if ( freeCount < 3 )
 	{
-		draw->DrawPointFcn( frameA.p, 6.0f, lockColor, draw->context );
-		draw->DrawSegmentFcn( b3OffsetPos( frameA.p, freeDelta ), frameB.p, b3_colorRed, draw->context );
+		draw->drawPointFcn( frameA.p, 6.0f, lockColor, draw->context );
+		draw->drawSegmentFcn( b3OffsetPos( frameA.p, freeDelta ), frameB.p, b3_colorRed, draw->context );
 	}
 
 	if ( joint->lockRotationXY )
 	{
 		float length = 0.2f * scale;
 		b3Vec3 axisB = b3RotateVector( frameB.q, b3Vec3_axisZ );
-		draw->DrawSegmentFcn( frameA.p, b3OffsetPos( frameA.p, b3MulSV( length, axes[2] ) ), b3_colorYellow,
+		draw->drawSegmentFcn( frameA.p, b3OffsetPos( frameA.p, b3MulSV( length, axes[2] ) ), b3_colorYellow,
 							  draw->context );
 		b3DrawRing( draw, frameA, 0.5f * length, b3_colorYellow );
-		draw->DrawSegmentFcn( frameB.p, b3OffsetPos( frameB.p, b3MulSV( length, axisB ) ), b3_colorViolet,
+		draw->drawSegmentFcn( frameB.p, b3OffsetPos( frameB.p, b3MulSV( length, axisB ) ), b3_colorViolet,
 							  draw->context );
 	}
 
-	draw->DrawPointFcn( frameB.p, 8.0f, b3_colorViolet, draw->context );
+	draw->drawPointFcn( frameB.p, 8.0f, b3_colorViolet, draw->context );
 }

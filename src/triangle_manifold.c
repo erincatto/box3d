@@ -391,7 +391,7 @@ void b3CollideTriangleAndCapsule( b3LocalManifold* manifold, int capacity, const
 	distanceInput.transform = b3Transform_identity;
 	distanceInput.useRadii = false;
 
-	b3DistanceOutput distanceOutput = b3ShapeDistance( &distanceInput, cache, NULL, 0 );
+	b3DistanceOutput distanceOutput = b3ComputeShapeDistance( &distanceInput, cache, NULL, 0 );
 	float speculativeDistance = B3_SPECULATIVE_DISTANCE;
 	float radius = capsuleB->radius;
 	if ( distanceOutput.distance > radius + speculativeDistance )
@@ -1346,7 +1346,7 @@ void b3CollideTriangleAndHull( b3LocalManifold* manifold, int capacity, b3Vec3 v
 		input.useRadii = false;
 
 		b3SimplexCache simplexCache = { 0 };
-		b3DistanceOutput output = b3ShapeDistance( &input, &simplexCache, NULL, 0 );
+		b3DistanceOutput output = b3ComputeShapeDistance( &input, &simplexCache, NULL, 0 );
 
 		if ( 0.0f < output.distance && output.distance <= speculativeDistance )
 		{

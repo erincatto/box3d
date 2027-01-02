@@ -391,7 +391,7 @@ static void CreateHorse( Wagon* wagon, float horseMass )
 	shaftDef.base.bodyIdB = wagon->horseId;
 	shaftDef.base.localFrameA = (b3Transform){ wagon->kingbolt, b3Quat_identity };
 	shaftDef.base.localFrameB = frames.shaftB;
-	shaftDef.base.collideConnected = false;
+	shaftDef.base.enableCollision = false;
 	shaftDef.lockLinearX = true;
 	shaftDef.lockLinearZ = true;
 	wagon->shaftJointId = b3CreateMotionLockJoint( wagon->worldId, &shaftDef );
@@ -404,7 +404,7 @@ static void CreateHorse( Wagon* wagon, float horseMass )
 	tugDef.base.bodyIdB = wagon->horseId;
 	tugDef.base.localFrameA = frames.tugA;
 	tugDef.base.localFrameB = frames.tugB;
-	tugDef.base.collideConnected = false;
+	tugDef.base.enableCollision = false;
 	tugDef.lockLinearZ = true;
 	wagon->tugJointId = b3CreateMotionLockJoint( wagon->worldId, &tugDef );
 }
@@ -698,7 +698,7 @@ static WheelContact CastWheel( const Wagon* wagon, const WagonWheel* wheel, b3Wo
 		b3Vec3 toHub = b3SubPos( hub, point );
 		toHub = b3MulSub( toHub, b3Dot( toHub, axle ), axle );
 		float distance;
-		b3Vec3 inPlane = b3GetLengthAndNormalize( &distance, toHub );
+		b3Vec3 inPlane = b3GetLengthAndNormalize( toHub, &distance );
 		float lean = b3Dot( normal, axle );
 		float upright = sqrtf( b3MaxFloat( 0.0f, 1.0f - lean * lean ) );
 		if ( distance > 0.5f * wheel->radius )
@@ -792,7 +792,7 @@ static void UpdateWheelJoint( Wagon* wagon, WagonWheel* wheel, WheelContact cont
 	def.base.localFrameB = (b3Transform){ GetWheelMount( wagon, wheel, steer ), MakeWheelFrame( steer ) };
 
 	// The chassis still collides with the ground under it
-	def.base.collideConnected = true;
+	def.base.enableCollision = true;
 	def.normal = contact.normal;
 	def.radius = wheel->radius;
 	def.halfWidth = wheel->halfWidth;
@@ -845,7 +845,7 @@ static void UpdateRollJoint( Wagon* wagon, b3WorldTransform transform )
 
 	b3Vec3 forward = b3RotateVector( transform.q, b3Vec3_axisX );
 	float length;
-	b3Vec3 up = b3GetLengthAndNormalize( &length, b3MulSub( groundUp, b3Dot( groundUp, forward ), forward ) );
+	b3Vec3 up = b3GetLengthAndNormalize( b3MulSub( groundUp, b3Dot( groundUp, forward ), forward ), &length );
 	if ( length < 0.1f )
 	{
 		// Pointing straight up or down a cliff, roll is undefined
@@ -913,7 +913,7 @@ static void UpdateHorseJoints( Wagon* wagon )
 	b3Pos anchor = b3Body_GetPosition( wagon->horseAnchorId );
 	if ( b3Length( b3SubPos( wagon->horseTransform.p, anchor ) ) > 10.0f )
 	{
-		b3Body_SetTransform( wagon->horseAnchorId, wagon->horseTransform.p, b3Quat_identity );
+		b3Body_SetTransform( wagon->horseAnchorId, (b3WorldTransform){ wagon->horseTransform.p, b3Quat_identity } );
 	}
 
 	HorseFrames frames = ComputeHorseFrames( wagon );

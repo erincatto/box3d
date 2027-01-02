@@ -214,7 +214,7 @@ void GeometricMover::Update( float timeStep, b3Vec3 forward, b3Vec3 right, b3Vec
 
 	b3Vec3 desiredVelocity = maxSpeed * throttle.x * forward + maxSpeed * throttle.y * right;
 	float desiredSpeed;
-	b3Vec3 desiredDirection = b3GetLengthAndNormalize( &desiredSpeed, desiredVelocity );
+	b3Vec3 desiredDirection = b3GetLengthAndNormalize( desiredVelocity, &desiredSpeed );
 
 	if ( desiredSpeed > maxSpeed )
 	{

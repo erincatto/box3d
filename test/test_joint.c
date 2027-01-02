@@ -98,10 +98,10 @@ static int ExerciseJointBase( b3JointId jointId, b3WorldId worldId, b3BodyId bod
 	b3Transform gotB = b3Joint_GetLocalFrameB( jointId );
 	ENSURE( gotB.p.x == frameB.p.x && gotB.p.y == frameB.p.y && gotB.p.z == frameB.p.z );
 
-	b3Joint_SetCollideConnected( jointId, true );
-	ENSURE( b3Joint_GetCollideConnected( jointId ) == true );
-	b3Joint_SetCollideConnected( jointId, false );
-	ENSURE( b3Joint_GetCollideConnected( jointId ) == false );
+	b3Joint_EnableCollision( jointId, true );
+	ENSURE( b3Joint_IsCollisionEnabled( jointId ) == true );
+	b3Joint_EnableCollision( jointId, false );
+	ENSURE( b3Joint_IsCollisionEnabled( jointId ) == false );
 
 	int userData = 0;
 	b3Joint_SetUserData( jointId, &userData );
@@ -475,7 +475,7 @@ static int TestDistanceJoint( void )
 
 	b3DistanceJointDef def = b3DefaultDistanceJointDef();
 	SetCommonFrames( &def.base, &f );
-	def.length = 2.0f;
+	def.restLength = 2.0f;
 	b3JointId jointId = b3CreateDistanceJoint( f.worldId, &def );
 
 	if ( ExerciseJointBase( jointId, f.worldId, f.groundId, f.bodyId, b3_distanceJoint ) != 0 )
@@ -483,8 +483,8 @@ static int TestDistanceJoint( void )
 		return 1;
 	}
 
-	b3DistanceJoint_SetLength( jointId, 3.0f );
-	ENSURE( b3DistanceJoint_GetLength( jointId ) == 3.0f );
+	b3DistanceJoint_SetRestLength( jointId, 3.0f );
+	ENSURE( b3DistanceJoint_GetRestLength( jointId ) == 3.0f );
 
 	b3DistanceJoint_EnableSpring( jointId, true );
 	ENSURE( b3DistanceJoint_IsSpringEnabled( jointId ) == true );
@@ -501,21 +501,24 @@ static int TestDistanceJoint( void )
 	b3DistanceJoint_SetSpringDampingRatio( jointId, 0.6f );
 	ENSURE( b3DistanceJoint_GetSpringDampingRatio( jointId ) == 0.6f );
 
+	float springForce = b3DistanceJoint_GetSpringForce( jointId );
+	MAYBE_UNUSED( springForce );
+
 	b3DistanceJoint_EnableLimit( jointId, true );
 	ENSURE( b3DistanceJoint_IsLimitEnabled( jointId ) == true );
 
-	b3DistanceJoint_SetLengthRange( jointId, 1.0f, 5.0f );
-	ENSURE( b3DistanceJoint_GetMinLength( jointId ) == 1.0f );
-	ENSURE( b3DistanceJoint_GetMaxLength( jointId ) == 5.0f );
+	b3DistanceJoint_SetLimits( jointId, 1.0f, 5.0f );
+	ENSURE( b3DistanceJoint_GetLowerLimit( jointId ) == 1.0f );
+	ENSURE( b3DistanceJoint_GetUpperLimit( jointId ) == 5.0f );
 
-	float currentLength = b3DistanceJoint_GetCurrentLength( jointId );
+	float currentLength = b3DistanceJoint_GetLength( jointId );
 	MAYBE_UNUSED( currentLength );
 
 	b3DistanceJoint_EnableMotor( jointId, true );
 	ENSURE( b3DistanceJoint_IsMotorEnabled( jointId ) == true );
 
-	b3DistanceJoint_SetMotorSpeed( jointId, 1.5f );
-	ENSURE( b3DistanceJoint_GetMotorSpeed( jointId ) == 1.5f );
+	b3DistanceJoint_SetMotorVelocity( jointId, 1.5f );
+	ENSURE( b3DistanceJoint_GetMotorVelocity( jointId ) == 1.5f );
 
 	b3DistanceJoint_SetMaxMotorForce( jointId, 25.0f );
 	ENSURE( b3DistanceJoint_GetMaxMotorForce( jointId ) == 25.0f );
@@ -686,14 +689,14 @@ static int TestPogoJoint( void )
 	b3PogoJoint_SetNormal( jointId, b3Vec3_axisY );
 
 	// Starts stretched by one meter
-	ENSURE_SMALL( b3PogoJoint_GetCurrentLength( jointId ) - 3.0f, 1.0e-5f );
+	ENSURE_SMALL( b3PogoJoint_GetLength( jointId ) - 3.0f, 1.0e-5f );
 
 	for ( int i = 0; i < 300; ++i )
 	{
 		b3World_Step( f.worldId, 1.0f / 60.0f, 4 );
 	}
 
-	ENSURE_SMALL( b3PogoJoint_GetCurrentLength( jointId ) - restLength, 0.01f );
+	ENSURE_SMALL( b3PogoJoint_GetLength( jointId ) - restLength, 0.01f );
 	ENSURE_SMALL( b3Body_GetLinearVelocity( f.bodyId ).y, 0.01f );
 
 	// Holding the weight takes an impulse of m * g * h each sub-step
@@ -740,15 +743,15 @@ static int TestPrismaticJoint( void )
 	b3PrismaticJoint_EnableMotor( jointId, true );
 	ENSURE( b3PrismaticJoint_IsMotorEnabled( jointId ) == true );
 
-	b3PrismaticJoint_SetMotorSpeed( jointId, 1.5f );
-	ENSURE( b3PrismaticJoint_GetMotorSpeed( jointId ) == 1.5f );
+	b3PrismaticJoint_SetMotorVelocity( jointId, 1.5f );
+	ENSURE( b3PrismaticJoint_GetMotorVelocity( jointId ) == 1.5f );
 
 	b3PrismaticJoint_SetMaxMotorForce( jointId, 30.0f );
 	ENSURE( b3PrismaticJoint_GetMaxMotorForce( jointId ) == 30.0f );
 
 	float motorForce = b3PrismaticJoint_GetMotorForce( jointId );
 	float translation = b3PrismaticJoint_GetTranslation( jointId );
-	float speed = b3PrismaticJoint_GetSpeed( jointId );
+	float speed = b3PrismaticJoint_GetVelocity( jointId );
 	MAYBE_UNUSED( motorForce );
 	MAYBE_UNUSED( translation );
 	MAYBE_UNUSED( speed );
@@ -782,7 +785,9 @@ static int TestRevoluteJoint( void )
 	ENSURE( b3RevoluteJoint_GetTargetAngle( jointId ) == 0.5f );
 
 	float angle = b3RevoluteJoint_GetAngle( jointId );
+	float velocity = b3RevoluteJoint_GetVelocity( jointId );
 	MAYBE_UNUSED( angle );
+	MAYBE_UNUSED( velocity );
 
 	b3RevoluteJoint_EnableLimit( jointId, true );
 	ENSURE( b3RevoluteJoint_IsLimitEnabled( jointId ) == true );
@@ -794,8 +799,8 @@ static int TestRevoluteJoint( void )
 	b3RevoluteJoint_EnableMotor( jointId, true );
 	ENSURE( b3RevoluteJoint_IsMotorEnabled( jointId ) == true );
 
-	b3RevoluteJoint_SetMotorSpeed( jointId, 2.0f );
-	ENSURE( b3RevoluteJoint_GetMotorSpeed( jointId ) == 2.0f );
+	b3RevoluteJoint_SetMotorVelocity( jointId, 2.0f );
+	ENSURE( b3RevoluteJoint_GetMotorVelocity( jointId ) == 2.0f );
 
 	b3RevoluteJoint_SetMaxMotorTorque( jointId, 40.0f );
 	ENSURE( b3RevoluteJoint_GetMaxMotorTorque( jointId ) == 40.0f );
@@ -977,13 +982,13 @@ static int TestWheelJoint( void )
 	b3WheelJoint_EnableSpinMotor( jointId, true );
 	ENSURE( b3WheelJoint_IsSpinMotorEnabled( jointId ) == true );
 
-	b3WheelJoint_SetSpinMotorSpeed( jointId, 6.0f );
-	ENSURE( b3WheelJoint_GetSpinMotorSpeed( jointId ) == 6.0f );
+	b3WheelJoint_SetSpinMotorVelocity( jointId, 6.0f );
+	ENSURE( b3WheelJoint_GetSpinMotorVelocity( jointId ) == 6.0f );
 
 	b3WheelJoint_SetMaxSpinTorque( jointId, 35.0f );
 	ENSURE( b3WheelJoint_GetMaxSpinTorque( jointId ) == 35.0f );
 
-	float spinSpeed = b3WheelJoint_GetSpinSpeed( jointId );
+	float spinSpeed = b3WheelJoint_GetSpinVelocity( jointId );
 	float spinTorque = b3WheelJoint_GetSpinTorque( jointId );
 	MAYBE_UNUSED( spinSpeed );
 	MAYBE_UNUSED( spinTorque );
@@ -1204,20 +1209,20 @@ static int CheckHeldWeight( b3JointType type, float anchorOffset )
 	b3Joint_SetForceThreshold( jointId, FLT_MAX );
 	b3Joint_SetTorqueThreshold( jointId, 1.1f * torqueLength + 0.05f * weight );
 	b3World_Step( worldId, 1.0f / 60.0f, 4 );
-	ENSURE( b3World_GetJointEvents( worldId ).count == 0 );
+	ENSURE( b3World_GetJointEvents( worldId ).jointCount == 0 );
 
 	if ( torqueLength > 0.1f * weight )
 	{
 		b3Joint_SetTorqueThreshold( jointId, 0.9f * torqueLength );
 		b3World_Step( worldId, 1.0f / 60.0f, 4 );
 		b3JointEvents events = b3World_GetJointEvents( worldId );
-		ENSURE( events.count == 1 && B3_ID_EQUALS( events.jointEvents[0].jointId, jointId ) );
+		ENSURE( events.jointCount == 1 && B3_ID_EQUALS( events.jointEvents[0].jointId, jointId ) );
 	}
 
 	b3Joint_SetTorqueThreshold( jointId, FLT_MAX );
 
 	// A body that cannot rotate needs no angular impulse, so none may linger for warm starting
-	b3Body_SetFixedRotation( bodyId, true );
+	b3Body_SetRotationFixed( bodyId, true );
 	b3World_Step( worldId, 1.0f / 60.0f, 4 );
 
 	force = b3Joint_GetConstraintForce( jointId );
@@ -1278,7 +1283,7 @@ static int TestCreateJointClearsContacts( void )
 	b3RevoluteJointDef jointDef = b3DefaultRevoluteJointDef();
 	jointDef.base.bodyIdA = bodyIdA;
 	jointDef.base.bodyIdB = bodyIdB;
-	jointDef.base.collideConnected = false;
+	jointDef.base.enableCollision = false;
 	b3CreateRevoluteJoint( worldId, &jointDef );
 
 	ENSURE( b3Body_GetContactCapacity( bodyIdA ) == 0 );
@@ -1320,9 +1325,9 @@ static int TestNonDynamicJointDisable( void )
 	b3Body_SetType( bodyIdB, b3_kinematicBody );
 	b3World_Step( worldId, 1.0f / 60.0f, 4 );
 
-	b3Body_Disable( bodyIdB );
+	b3Body_SetEnabled( bodyIdB, false );
 	b3World_Step( worldId, 1.0f / 60.0f, 4 );
-	b3Body_Enable( bodyIdB );
+	b3Body_SetEnabled( bodyIdB, true );
 	b3World_Step( worldId, 1.0f / 60.0f, 4 );
 	ENSURE( b3Joint_IsValid( weldId ) );
 
@@ -1341,8 +1346,8 @@ static int TestNonDynamicJointDisable( void )
 	revoluteDef.base.bodyIdB = bodyIdC;
 	b3JointId revoluteId = b3CreateRevoluteJoint( worldId, &revoluteDef );
 
-	b3Body_Disable( bodyIdC );
-	b3Body_Enable( bodyIdC );
+	b3Body_SetEnabled( bodyIdC, false );
+	b3Body_SetEnabled( bodyIdC, true );
 	b3World_Step( worldId, 1.0f / 60.0f, 4 );
 	ENSURE( b3Joint_IsAwake( revoluteId ) == false );
 
@@ -1413,7 +1418,7 @@ static b3JointId CreateReleaseJoint( JointFixture* f, int releaseCase )
 			def.base.bodyIdA = f->groundId;
 			def.base.bodyIdB = f->bodyId;
 			def.base.localFrameA.p = (b3Vec3){ 0.0f, 6.0f, 0.0f };
-			def.length = 2.0f;
+			def.restLength = 2.0f;
 			def.enableSpring = true;
 			if ( releaseCase == e_distanceHertz )
 			{
@@ -1423,7 +1428,7 @@ static b3JointId CreateReleaseJoint( JointFixture* f, int releaseCase )
 			else
 			{
 				def.enableLimit = true;
-				def.maxLength = 2.0f;
+				def.upperLength = 2.0f;
 			}
 			return b3CreateDistanceJoint( f->worldId, &def );
 		}
@@ -1598,7 +1603,7 @@ static int TestKinematicJointFan( void )
 				def.base.bodyIdA = anchorId;
 				def.base.bodyIdB = bodyId;
 				def.base.localFrameA.p = p;
-				def.length = 0.5f;
+				def.restLength = 0.5f;
 				def.enableSpring = true;
 				def.hertz = 2.0f;
 				def.dampingRatio = 0.5f;

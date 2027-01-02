@@ -392,11 +392,6 @@ void b3CreateContact( b3World* world, b3Shape* shapeA, b3Shape* shapeB, int chil
 	contact->rollingResistance =
 		b3MaxFloat( b3GetShapeMaterials( shapeA )[0].rollingResistance, b3GetShapeMaterials( shapeB )[0].rollingResistance ) *
 		maxRadius;
-
-	if ( ( shapeA->flags & b3_enablePreSolveEvents ) || ( shapeB->flags & b3_enablePreSolveEvents ) )
-	{
-		contact->flags |= b3_simEnablePreSolveEvents;
-	}
 }
 
 // A contact is destroyed when:
@@ -721,9 +716,9 @@ static bool b3UpdateConvexContact( b3World* world, int workerIndex, b3Contact* c
 
 	// Keep these updated in case the values on the shapes are modified
 	contact->friction =
-		world->frictionCallback( materialA->friction, materialA->userMaterialId, materialB->friction, materialB->userMaterialId );
-	contact->restitution = world->restitutionCallback( materialA->restitution, materialA->userMaterialId, materialB->restitution,
-													   materialB->userMaterialId );
+		world->frictionCallback( materialA->friction, materialA->userMaterial, materialB->friction, materialB->userMaterial );
+	contact->restitution = world->restitutionCallback( materialA->restitution, materialA->userMaterial, materialB->restitution,
+													   materialB->userMaterial );
 
 	if ( materialA->rollingResistance > 0.0f || materialB->rollingResistance > 0.0f )
 	{
@@ -769,27 +764,6 @@ static bool b3UpdateConvexContact( b3World* world, int workerIndex, b3Contact* c
 	b3Vec3 tangentVelocityA = b3RotateVector( xfA->q, materialA->tangentVelocity );
 	b3Vec3 tangentVelocityB = b3RotateVector( xfB->q, materialB->tangentVelocity );
 	contact->tangentVelocity = b3Sub( tangentVelocityA, tangentVelocityB );
-
-	if ( world->preSolveFcn && ( contact->flags & b3_simEnablePreSolveEvents ) != 0 )
-	{
-		b3ShapeId shapeIdA = { shapeA->id + 1, world->worldId, shapeA->generation };
-		b3ShapeId shapeIdB = { shapeB->id + 1, world->worldId, shapeB->generation };
-
-		// this call assumes thread safety
-		const b3Manifold* manifold = contact->manifolds;
-		b3Pos point = b3OffsetPos( xfA->p, manifold->points[0].anchorA );
-		b3Vec3 normal = manifold->normal;
-		touching = world->preSolveFcn( shapeIdA, shapeIdB, point, normal, world->preSolveContext );
-		if ( touching == false )
-		{
-			// disable contact
-			b3ResizeContactManifolds( world, contact, 0 );
-
-			// Invalidate recycling cache.
-			contact->flags &= ~b3_relativeTransformValid;
-			return false;
-		}
-	}
 
 	if ( ( shapeA->flags & b3_enableHitEvents ) || ( shapeB->flags & b3_enableHitEvents ) )
 	{

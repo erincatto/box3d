@@ -89,7 +89,7 @@ static int TreeQueryBruteForce( void )
 {
 	s_seed = 12345;
 
-	b3DynamicTree tree = b3DynamicTree_Create( 16 );
+	b3DynamicTree* tree = b3CreateDynamicTree( 16 );
 
 	b3AABB boxes[PROXY_COUNT];
 	int proxies[PROXY_COUNT];
@@ -97,12 +97,12 @@ static int TreeQueryBruteForce( void )
 	for ( int i = 0; i < PROXY_COUNT; ++i )
 	{
 		boxes[i] = RandomBox( 6.0f, 1.5f );
-		proxies[i] = b3DynamicTree_CreateProxy( &tree, boxes[i], B3_DEFAULT_CATEGORY_BITS, (uint64_t)i );
+		proxies[i] = b3DynamicTree_CreateProxy( tree, boxes[i], B3_DEFAULT_CATEGORY_BITS, (uint64_t)i );
 		ENSURE( proxies[i] == i );
 	}
 
-	b3DynamicTree_Validate( &tree );
-	ENSURE( b3DynamicTree_GetProxyCount( &tree ) == PROXY_COUNT );
+	b3DynamicTree_Validate( tree );
+	ENSURE( b3DynamicTree_GetProxyCount( tree ) == PROXY_COUNT );
 
 	int totalHits = 0;
 	for ( int round = 0; round < 200; ++round )
@@ -110,7 +110,7 @@ static int TreeQueryBruteForce( void )
 		b3AABB queryBox = RandomBox( 7.0f, 3.0f );
 
 		HitSet treeHits = { 0 };
-		b3DynamicTree_Query( &tree, queryBox, B3_DEFAULT_MASK_BITS, false, CollectCallback, &treeHits );
+		b3DynamicTree_OverlapAABB( tree, queryBox, B3_DEFAULT_MASK_BITS, false, CollectCallback, &treeHits );
 
 		HitSet bruteHits = { 0 };
 		for ( int i = 0; i < PROXY_COUNT; ++i )
@@ -129,7 +129,7 @@ static int TreeQueryBruteForce( void )
 	// Guard against the comparison above agreeing on nothing
 	ENSURE( totalHits > 1000 );
 
-	b3DynamicTree_Destroy( &tree );
+	b3DestroyDynamicTree( tree );
 	return 0;
 }
 
@@ -139,7 +139,7 @@ static int TreeMoveRefitRebuild( void )
 {
 	s_seed = 777;
 
-	b3DynamicTree tree = b3DynamicTree_Create( 16 );
+	b3DynamicTree* tree = b3CreateDynamicTree( 16 );
 
 	b3AABB boxes[PROXY_COUNT];
 	int proxies[PROXY_COUNT];
@@ -147,12 +147,12 @@ static int TreeMoveRefitRebuild( void )
 	for ( int i = 0; i < PROXY_COUNT; ++i )
 	{
 		boxes[i] = RandomBox( 6.0f, 1.0f );
-		proxies[i] = b3DynamicTree_CreateProxy( &tree, boxes[i], B3_DEFAULT_CATEGORY_BITS, (uint64_t)i );
+		proxies[i] = b3DynamicTree_CreateProxy( tree, boxes[i], B3_DEFAULT_CATEGORY_BITS, (uint64_t)i );
 	}
 
-	b3DynamicTree_Rebuild( &tree, true );
-	b3DynamicTree_Validate( &tree );
-	ENSURE( tree.dfsOrdered );
+	b3DynamicTree_Rebuild( tree, true );
+	b3DynamicTree_Validate( tree );
+	ENSURE( tree->dfsOrdered );
 
 	int totalHits = 0;
 	for ( int round = 0; round < 8; ++round )
@@ -163,37 +163,37 @@ static int TreeMoveRefitRebuild( void )
 			if ( ( i & 1 ) == 0 )
 			{
 				boxes[i] = RandomBox( 6.0f, 1.0f );
-				b3DynamicTree_MoveProxy( &tree, proxies[i], boxes[i] );
+				b3DynamicTree_MoveProxy( tree, proxies[i], boxes[i] );
 			}
 			else
 			{
 				b3AABB grown = b3AABB_Inflate( boxes[i], 0.35f );
 				boxes[i] = grown;
-				b3DynamicTree_EnlargeProxy( &tree, proxies[i], grown );
+				b3DynamicTree_EnlargeProxy( tree, proxies[i], grown );
 			}
 		}
 
-		b3DynamicTree_Refit( &tree );
-		b3DynamicTree_Validate( &tree );
+		b3DynamicTree_Refit( tree );
+		b3DynamicTree_Validate( tree );
 
-		b3DynamicTree_Rebuild( &tree, false );
-		b3DynamicTree_Validate( &tree );
-		b3DynamicTree_ValidateNoMoved( &tree );
-		ENSURE( tree.dfsOrdered );
+		b3DynamicTree_Rebuild( tree, false );
+		b3DynamicTree_Validate( tree );
+		b3DynamicTree_ValidateNoMoved( tree );
+		ENSURE( tree->dfsOrdered );
 
 		// Every stored box must still be inside its leaf and inside the root
-		b3AABB rootBounds = b3DynamicTree_GetRootBounds( &tree );
+		b3AABB rootBounds = b3DynamicTree_GetRootBounds( tree );
 		for ( int i = 0; i < PROXY_COUNT; ++i )
 		{
-			ENSURE( b3AABB_Contains( b3DynamicTree_GetAABB( &tree, proxies[i] ), boxes[i] ) );
+			ENSURE( b3AABB_Contains( b3DynamicTree_GetProxyBounds( tree, proxies[i] ), boxes[i] ) );
 			ENSURE( b3AABB_Contains( rootBounds, boxes[i] ) );
-			ENSURE( (int)b3DynamicTree_GetUserData( &tree, proxies[i] ) == i );
+			ENSURE( (int)b3DynamicTree_GetUserData( tree, proxies[i] ) == i );
 		}
 
 		b3AABB queryBox = RandomBox( 7.0f, 3.0f );
 
 		HitSet treeHits = { 0 };
-		b3DynamicTree_Query( &tree, queryBox, B3_DEFAULT_MASK_BITS, false, CollectCallback, &treeHits );
+		b3DynamicTree_OverlapAABB( tree, queryBox, B3_DEFAULT_MASK_BITS, false, CollectCallback, &treeHits );
 
 		HitSet bruteHits = { 0 };
 		for ( int i = 0; i < PROXY_COUNT; ++i )
@@ -212,7 +212,7 @@ static int TreeMoveRefitRebuild( void )
 	// Guard against the comparison above agreeing on nothing
 	ENSURE( totalHits > 50 );
 
-	b3DynamicTree_Destroy( &tree );
+	b3DestroyDynamicTree( tree );
 	return 0;
 }
 
@@ -222,7 +222,7 @@ static int TreeDestroyScrambled( void )
 {
 	s_seed = 4242;
 
-	b3DynamicTree tree = b3DynamicTree_Create( 16 );
+	b3DynamicTree* tree = b3CreateDynamicTree( 16 );
 
 	b3AABB boxes[PROXY_COUNT];
 	int proxies[PROXY_COUNT];
@@ -231,40 +231,40 @@ static int TreeDestroyScrambled( void )
 	for ( int i = 0; i < PROXY_COUNT; ++i )
 	{
 		boxes[i] = RandomBox( 10.0f, 0.8f );
-		proxies[i] = b3DynamicTree_CreateProxy( &tree, boxes[i], B3_DEFAULT_CATEGORY_BITS, (uint64_t)i );
+		proxies[i] = b3DynamicTree_CreateProxy( tree, boxes[i], B3_DEFAULT_CATEGORY_BITS, (uint64_t)i );
 		alive[i] = true;
 	}
 
 	for ( int i = 0; i < PROXY_COUNT; i += 3 )
 	{
-		b3DynamicTree_DestroyProxy( &tree, proxies[i] );
+		b3DynamicTree_DestroyProxy( tree, proxies[i] );
 		alive[i] = false;
 	}
 
-	b3DynamicTree_Validate( &tree );
+	b3DynamicTree_Validate( tree );
 
 	// Re-create into the holes
 	for ( int i = 0; i < PROXY_COUNT; i += 3 )
 	{
 		boxes[i] = RandomBox( 10.0f, 0.8f );
-		proxies[i] = b3DynamicTree_CreateProxy( &tree, boxes[i], B3_DEFAULT_CATEGORY_BITS, (uint64_t)i );
+		proxies[i] = b3DynamicTree_CreateProxy( tree, boxes[i], B3_DEFAULT_CATEGORY_BITS, (uint64_t)i );
 		alive[i] = true;
 	}
 
-	b3DynamicTree_Validate( &tree );
-	ENSURE( b3DynamicTree_GetProxyCount( &tree ) == PROXY_COUNT );
+	b3DynamicTree_Validate( tree );
+	ENSURE( b3DynamicTree_GetProxyCount( tree ) == PROXY_COUNT );
 
 	// The user data has to have followed each proxy through the churn
 	for ( int i = 0; i < PROXY_COUNT; ++i )
 	{
 		ENSURE( alive[i] );
-		ENSURE( (int)b3DynamicTree_GetUserData( &tree, proxies[i] ) == i );
-		ENSURE( b3AABB_Contains( b3DynamicTree_GetAABB( &tree, proxies[i] ), boxes[i] ) );
+		ENSURE( (int)b3DynamicTree_GetUserData( tree, proxies[i] ) == i );
+		ENSURE( b3AABB_Contains( b3DynamicTree_GetProxyBounds( tree, proxies[i] ), boxes[i] ) );
 	}
 
 	b3AABB queryBox = { { -10.0f, -10.0f, -10.0f }, { 10.0f, 10.0f, 10.0f } };
 	HitSet treeHits = { 0 };
-	b3DynamicTree_Query( &tree, queryBox, B3_DEFAULT_MASK_BITS, false, CollectCallback, &treeHits );
+	b3DynamicTree_OverlapAABB( tree, queryBox, B3_DEFAULT_MASK_BITS, false, CollectCallback, &treeHits );
 
 	HitSet bruteHits = { 0 };
 	for ( int i = 0; i < PROXY_COUNT; ++i )
@@ -282,19 +282,19 @@ static int TreeDestroyScrambled( void )
 	// Empty the tree
 	for ( int i = 0; i < PROXY_COUNT; ++i )
 	{
-		b3DynamicTree_DestroyProxy( &tree, proxies[i] );
+		b3DynamicTree_DestroyProxy( tree, proxies[i] );
 	}
 
-	b3DynamicTree_Validate( &tree );
-	ENSURE( b3DynamicTree_GetProxyCount( &tree ) == 0 );
-	ENSURE( b3DynamicTree_GetHeight( &tree ) == 0 );
+	b3DynamicTree_Validate( tree );
+	ENSURE( b3DynamicTree_GetProxyCount( tree ) == 0 );
+	ENSURE( b3DynamicTree_GetHeight( tree ) == 0 );
 
 	// Queries on an empty tree must be silent
 	HitSet emptyHits = { 0 };
-	b3DynamicTree_Query( &tree, queryBox, B3_DEFAULT_MASK_BITS, false, CollectCallback, &emptyHits );
+	b3DynamicTree_OverlapAABB( tree, queryBox, B3_DEFAULT_MASK_BITS, false, CollectCallback, &emptyHits );
 	ENSURE( emptyHits.count == 0 );
 
-	b3DynamicTree_Destroy( &tree );
+	b3DestroyDynamicTree( tree );
 	return 0;
 }
 
@@ -318,41 +318,43 @@ static bool LeafRootCallback( int proxyId, uint64_t userData, void* context )
 // has to survive.
 static int TreeLeafRoot( void )
 {
-	b3DynamicTree tree = b3DynamicTree_Create( 16 );
+	b3DestroyDynamicTree( NULL );
+
+	b3DynamicTree* tree = b3CreateDynamicTree( 16 );
 
 	b3AABB box = { { -1.0f, -1.0f, -1.0f }, { 1.0f, 1.0f, 1.0f } };
-	int proxyId = b3DynamicTree_CreateProxy( &tree, box, B3_DEFAULT_CATEGORY_BITS, 7 );
+	int proxyId = b3DynamicTree_CreateProxy( tree, box, B3_DEFAULT_CATEGORY_BITS, 7 );
 
-	b3DynamicTree_Validate( &tree );
-	ENSURE( b3DynamicTree_GetProxyCount( &tree ) == 1 );
-	ENSURE( b3DynamicTree_GetHeight( &tree ) == 0 );
-	ENSURE( b3DynamicTree_GetAreaRatio( &tree ) == 0.0f );
-	ENSURE( b3DynamicTree_GetUserData( &tree, proxyId ) == 7 );
+	b3DynamicTree_Validate( tree );
+	ENSURE( b3DynamicTree_GetProxyCount( tree ) == 1 );
+	ENSURE( b3DynamicTree_GetHeight( tree ) == 0 );
+	ENSURE( b3DynamicTree_GetAreaRatio( tree ) == 0.0f );
+	ENSURE( b3DynamicTree_GetUserData( tree, proxyId ) == 7 );
 
 	LeafRootHit hit = { 0 };
 	b3AABB hitBox = { { 0.5f, 0.5f, 0.5f }, { 2.0f, 2.0f, 2.0f } };
-	b3DynamicTree_Query( &tree, hitBox, B3_DEFAULT_MASK_BITS, false, LeafRootCallback, &hit );
+	b3DynamicTree_OverlapAABB( tree, hitBox, B3_DEFAULT_MASK_BITS, false, LeafRootCallback, &hit );
 	ENSURE( hit.count == 1 );
 	ENSURE( hit.proxyId == proxyId );
 	ENSURE( hit.userData == 7 );
 
 	hit.count = 0;
 	b3AABB missBox = { { 4.0f, 4.0f, 4.0f }, { 5.0f, 5.0f, 5.0f } };
-	b3DynamicTree_Query( &tree, missBox, B3_DEFAULT_MASK_BITS, false, LeafRootCallback, &hit );
+	b3DynamicTree_OverlapAABB( tree, missBox, B3_DEFAULT_MASK_BITS, false, LeafRootCallback, &hit );
 	ENSURE( hit.count == 0 );
 
 	// The rebuild has one build leaf and the refit has nothing above it
-	b3DynamicTree_Rebuild( &tree, true );
-	b3DynamicTree_Validate( &tree );
-	b3DynamicTree_Refit( &tree );
-	b3DynamicTree_Validate( &tree );
-	ENSURE( b3DynamicTree_GetProxyCount( &tree ) == 1 );
+	b3DynamicTree_Rebuild( tree, true );
+	b3DynamicTree_Validate( tree );
+	b3DynamicTree_Refit( tree );
+	b3DynamicTree_Validate( tree );
+	ENSURE( b3DynamicTree_GetProxyCount( tree ) == 1 );
 
 	b3AABB grown = b3AABB_Inflate( box, 1.0f );
-	b3DynamicTree_EnlargeProxy( &tree, proxyId, grown );
-	ENSURE( b3AABB_Contains( b3DynamicTree_GetAABB( &tree, proxyId ), grown ) );
+	b3DynamicTree_EnlargeProxy( tree, proxyId, grown );
+	ENSURE( b3AABB_Contains( b3DynamicTree_GetProxyBounds( tree, proxyId ), grown ) );
 
-	b3DynamicTree_Destroy( &tree );
+	b3DestroyDynamicTree( tree );
 	return 0;
 }
 
@@ -361,7 +363,7 @@ static int TreeCategoryFilter( void )
 {
 	s_seed = 99;
 
-	b3DynamicTree tree = b3DynamicTree_Create( 16 );
+	b3DynamicTree* tree = b3CreateDynamicTree( 16 );
 
 	b3AABB boxes[PROXY_COUNT];
 	uint64_t bits[PROXY_COUNT];
@@ -371,8 +373,8 @@ static int TreeCategoryFilter( void )
 	{
 		boxes[i] = RandomBox( 8.0f, 0.6f );
 		bits[i] = 1ull << ( i % 3 );
-		proxies[i] = b3DynamicTree_CreateProxy( &tree, boxes[i], bits[i], (uint64_t)i );
-		ENSURE( b3DynamicTree_GetCategoryBits( &tree, proxies[i] ) == bits[i] );
+		proxies[i] = b3DynamicTree_CreateProxy( tree, boxes[i], bits[i], (uint64_t)i );
+		ENSURE( b3DynamicTree_GetCategoryBits( tree, proxies[i] ) == bits[i] );
 	}
 
 	b3AABB queryBox = { { -8.0f, -8.0f, -8.0f }, { 8.0f, 8.0f, 8.0f } };
@@ -388,7 +390,7 @@ static int TreeCategoryFilter( void )
 		bool requireAll = requireAlls[pass];
 
 		HitSet treeHits = { 0 };
-		b3DynamicTree_Query( &tree, queryBox, mask, requireAll, CollectCallback, &treeHits );
+		b3DynamicTree_OverlapAABB( tree, queryBox, mask, requireAll, CollectCallback, &treeHits );
 
 		HitSet bruteHits = { 0 };
 		for ( int i = 0; i < PROXY_COUNT; ++i )
@@ -407,20 +409,36 @@ static int TreeCategoryFilter( void )
 
 	// requireAll with two bits can never match a single bit proxy
 	HitSet noHits = { 0 };
-	b3DynamicTree_Query( &tree, queryBox, 0x5ull, true, CollectCallback, &noHits );
+	b3DynamicTree_OverlapAABB( tree, queryBox, 0x5ull, true, CollectCallback, &noHits );
 	ENSURE( noHits.count == 0 );
 
 	// Changing the bits has to change the filter without touching the structure
-	b3DynamicTree_SetCategoryBits( &tree, proxies[0], 0x8ull );
-	ENSURE( b3DynamicTree_GetCategoryBits( &tree, proxies[0] ) == 0x8ull );
-	b3DynamicTree_Validate( &tree );
+	b3DynamicTree_SetCategoryBits( tree, proxies[0], 0x8ull );
+	ENSURE( b3DynamicTree_GetCategoryBits( tree, proxies[0] ) == 0x8ull );
+	b3DynamicTree_Validate( tree );
 
 	HitSet oneHit = { 0 };
-	b3DynamicTree_Query( &tree, queryBox, 0x8ull, false, CollectCallback, &oneHit );
+	b3DynamicTree_OverlapAABB( tree, queryBox, 0x8ull, false, CollectCallback, &oneHit );
 	ENSURE( oneHit.count == 1 );
 	ENSURE( oneHit.ids[0] == 0 );
 
-	b3DynamicTree_Destroy( &tree );
+	// OverlapAABBAll ignores category bits, even zero category bits
+	b3DynamicTree_SetCategoryBits( tree, proxies[0], 0 );
+	HitSet allHits = { 0 };
+	b3DynamicTree_OverlapAABBAll( tree, queryBox, CollectCallback, &allHits );
+
+	HitSet bruteAll = { 0 };
+	for ( int i = 0; i < PROXY_COUNT; ++i )
+	{
+		if ( b3AABB_Overlaps( boxes[i], queryBox ) )
+		{
+			bruteAll.ids[bruteAll.count] = i;
+			bruteAll.count += 1;
+		}
+	}
+	ENSURE( SameSet( &allHits, &bruteAll ) == 0 );
+
+	b3DestroyDynamicTree( tree );
 	return 0;
 }
 
@@ -464,7 +482,7 @@ static int TreeCastBruteForce( void )
 {
 	s_seed = 31337;
 
-	b3DynamicTree tree = b3DynamicTree_Create( 16 );
+	b3DynamicTree* tree = b3CreateDynamicTree( 16 );
 
 	b3AABB boxes[PROXY_COUNT];
 	int proxies[PROXY_COUNT];
@@ -472,11 +490,11 @@ static int TreeCastBruteForce( void )
 	for ( int i = 0; i < PROXY_COUNT; ++i )
 	{
 		boxes[i] = RandomBox( 6.0f, 1.0f );
-		proxies[i] = b3DynamicTree_CreateProxy( &tree, boxes[i], B3_DEFAULT_CATEGORY_BITS, (uint64_t)i );
+		proxies[i] = b3DynamicTree_CreateProxy( tree, boxes[i], B3_DEFAULT_CATEGORY_BITS, (uint64_t)i );
 	}
 
-	b3DynamicTree_Rebuild( &tree, true );
-	b3DynamicTree_Validate( &tree );
+	b3DynamicTree_Rebuild( tree, true );
+	b3DynamicTree_Validate( tree );
 
 	int totalCrossings = 0;
 	for ( int round = 0; round < 100; ++round )
@@ -487,7 +505,7 @@ static int TreeCastBruteForce( void )
 		b3RayCastInput rayInput = { .origin = origin, .translation = translation, .maxFraction = 1.0f };
 
 		HitSet treeHits = { 0 };
-		b3DynamicTree_RayCast( &tree, &rayInput, B3_DEFAULT_MASK_BITS, false, RayCastCollectCallback, &treeHits );
+		b3DynamicTree_CastRay( tree, &rayInput, B3_DEFAULT_MASK_BITS, false, RayCastCollectCallback, &treeHits );
 		ENSURE( treeHits.bad == false );
 
 		// The tree may report a superset because it tests the node box, not the shape. Every
@@ -528,7 +546,7 @@ static int TreeCastBruteForce( void )
 		b3BoxCastInput boxInput = { .box = castBox, .translation = translation, .maxFraction = 1.0f };
 
 		HitSet boxHits = { 0 };
-		b3DynamicTree_BoxCast( &tree, &boxInput, B3_DEFAULT_MASK_BITS, false, BoxCastCollectCallback, &boxHits );
+		b3DynamicTree_CastBox( tree, &boxInput, B3_DEFAULT_MASK_BITS, false, BoxCastCollectCallback, &boxHits );
 		ENSURE( boxHits.bad == false );
 
 		for ( int j = 0; j < treeHits.count; ++j )
@@ -550,7 +568,7 @@ static int TreeCastBruteForce( void )
 	// Guard against the comparisons above agreeing on nothing
 	ENSURE( totalCrossings > 100 );
 
-	b3DynamicTree_Destroy( &tree );
+	b3DestroyDynamicTree( tree );
 	return 0;
 }
 
@@ -586,13 +604,13 @@ static int TreeQueryClosest( void )
 {
 	s_seed = 5150;
 
-	b3DynamicTree tree = b3DynamicTree_Create( 16 );
+	b3DynamicTree* tree = b3CreateDynamicTree( 16 );
 
 	b3AABB boxes[PROXY_COUNT];
 	for ( int i = 0; i < PROXY_COUNT; ++i )
 	{
 		boxes[i] = RandomBox( 6.0f, 0.9f );
-		int proxyId = b3DynamicTree_CreateProxy( &tree, boxes[i], B3_DEFAULT_CATEGORY_BITS, (uint64_t)i );
+		int proxyId = b3DynamicTree_CreateProxy( tree, boxes[i], B3_DEFAULT_CATEGORY_BITS, (uint64_t)i );
 		ENSURE( proxyId == i );
 	}
 
@@ -614,14 +632,14 @@ static int TreeQueryClosest( void )
 		// same minimum as the scan. Same arithmetic both ways, so this is an exact compare.
 		ClosestResult result = { .boxes = boxes, .point = point };
 		float minDistanceSqr = FLT_MAX;
-		b3DynamicTree_QueryClosest( &tree, point, B3_DEFAULT_MASK_BITS, false, ClosestCollectCallback, &result,
+		b3DynamicTree_QueryClosest( tree, point, B3_DEFAULT_MASK_BITS, false, ClosestCollectCallback, &result,
 									&minDistanceSqr );
 
 		ENSURE( result.bad == false );
 		ENSURE( minDistanceSqr == bruteBest );
 	}
 
-	b3DynamicTree_Destroy( &tree );
+	b3DestroyDynamicTree( tree );
 	return 0;
 }
 
@@ -630,7 +648,7 @@ static int TreeSaveLoadRoundtrip( void )
 {
 	s_seed = 4242;
 
-	b3DynamicTree tree = b3DynamicTree_Create( 16 );
+	b3DynamicTree* tree = b3CreateDynamicTree( 16 );
 
 	b3AABB boxes[PROXY_COUNT];
 	int proxies[PROXY_COUNT];
@@ -638,34 +656,35 @@ static int TreeSaveLoadRoundtrip( void )
 	for ( int i = 0; i < PROXY_COUNT; ++i )
 	{
 		boxes[i] = RandomBox( 6.0f, 1.0f );
-		proxies[i] = b3DynamicTree_CreateProxy( &tree, boxes[i], B3_DEFAULT_CATEGORY_BITS, (uint64_t)i );
+		proxies[i] = b3DynamicTree_CreateProxy( tree, boxes[i], B3_DEFAULT_CATEGORY_BITS, (uint64_t)i );
 	}
 
 	// Destroy a few so the pair free list is populated and the node tail is stale
 	for ( int i = 0; i < PROXY_COUNT; i += 37 )
 	{
-		b3DynamicTree_DestroyProxy( &tree, proxies[i] );
+		b3DynamicTree_DestroyProxy( tree, proxies[i] );
 	}
 
-	b3DynamicTree_Rebuild( &tree, true );
-	b3DynamicTree_Validate( &tree );
+	b3DynamicTree_Rebuild( tree, true );
+	b3DynamicTree_Validate( tree );
 
 	const char* treePath = "test_dynamic_tree_roundtrip.dat";
-	b3DynamicTree_Save( &tree, treePath );
+	b3DynamicTree_Save( tree, treePath );
 
-	b3DynamicTree loaded = b3DynamicTree_Load( treePath, 1.0f );
+	b3DynamicTree* loaded = b3DynamicTree_Load( treePath, 1.0f );
 	remove( treePath );
 
-	ENSURE( loaded.nodes != NULL );
-	ENSURE( loaded.nodeEnd == tree.nodeEnd );
-	ENSURE( loaded.nodeCapacity == tree.nodeEnd );
-	ENSURE( b3DynamicTree_GetProxyCount( &loaded ) == b3DynamicTree_GetProxyCount( &tree ) );
-	ENSURE( memcmp( loaded.nodes, tree.nodes, (size_t)tree.nodeEnd * sizeof( b3TreeNode ) ) == 0 );
-	ENSURE( memcmp( loaded.parents, tree.parents, (size_t)tree.nodeEnd * sizeof( int32_t ) ) == 0 );
-	b3DynamicTree_Validate( &loaded );
+	ENSURE( loaded != NULL );
+	ENSURE( loaded->nodes != NULL );
+	ENSURE( loaded->nodeEnd == tree->nodeEnd );
+	ENSURE( loaded->nodeCapacity == tree->nodeEnd );
+	ENSURE( b3DynamicTree_GetProxyCount( loaded ) == b3DynamicTree_GetProxyCount( tree ) );
+	ENSURE( memcmp( loaded->nodes, tree->nodes, (size_t)tree->nodeEnd * sizeof( b3TreeNode ) ) == 0 );
+	ENSURE( memcmp( loaded->parents, tree->parents, (size_t)tree->nodeEnd * sizeof( int32_t ) ) == 0 );
+	b3DynamicTree_Validate( loaded );
 
-	b3DynamicTree_Destroy( &loaded );
-	b3DynamicTree_Destroy( &tree );
+	b3DestroyDynamicTree( loaded );
+	b3DestroyDynamicTree( tree );
 	return 0;
 }
 

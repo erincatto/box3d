@@ -260,27 +260,32 @@ static bool CustomFilter( b3ShapeId shapeIdA, b3ShapeId shapeIdB, void* context 
 	return true;
 }
 
-static bool PreSolveStatic( b3ShapeId shapeIdA, b3ShapeId shapeIdB, b3Pos point, b3Vec3 normal, void* context )
-{
-	(void)shapeIdA;
-	(void)shapeIdB;
-	(void)point;
-	(void)normal;
-	ENSURE( context == NULL );
-	return false;
-}
-
 // This test is here to ensure all API functions link correctly.
 int TestWorldCoverage( void )
 {
 	b3WorldDef worldDef = b3DefaultWorldDef();
+	worldDef.capacity.arenaByteCount = 4096;
 
 	b3WorldId worldId = b3CreateWorld( &worldDef );
 	ENSURE( b3World_IsValid( worldId ) );
 
-	b3World_EnableSleeping( worldId, true );
-	b3World_EnableSleeping( worldId, false );
-	bool flag = b3World_IsSleepingEnabled( worldId );
+	b3Filter filterA = b3DefaultFilter();
+	b3Filter filterB = b3DefaultFilter();
+	ENSURE( filterA.categoryBits == 1 );
+	ENSURE( b3ShouldFiltersCollide( filterA, filterB ) );
+	filterB.categoryBits = 2;
+	filterB.maskBits = 2;
+	ENSURE( b3ShouldFiltersCollide( filterA, filterB ) == false );
+	filterA.groupIndex = 5;
+	filterB.groupIndex = 5;
+	ENSURE( b3ShouldFiltersCollide( filterA, filterB ) );
+	filterA.groupIndex = -5;
+	filterB.groupIndex = -5;
+	ENSURE( b3ShouldFiltersCollide( filterA, filterB ) == false );
+
+	b3World_EnableSleep( worldId, true );
+	b3World_EnableSleep( worldId, false );
+	bool flag = b3World_IsSleepEnabled( worldId );
 	ENSURE( flag == false );
 
 	b3World_EnableContinuous( worldId, false );
@@ -299,7 +304,6 @@ int TestWorldCoverage( void )
 	ENSURE( value == 100.0f );
 
 	b3World_SetCustomFilterCallback( worldId, CustomFilter, NULL );
-	b3World_SetPreSolveCallback( worldId, PreSolveStatic, NULL );
 
 	b3Vec3 g = { 1.0f, 2.0f };
 	b3World_SetGravity( worldId, g );
@@ -307,13 +311,24 @@ int TestWorldCoverage( void )
 	ENSURE( v.x == g.x );
 	ENSURE( v.y == g.y );
 
-	b3ExplosionDef explosionDef = b3DefaultExplosionDef();
+	b3Explosion explosionDef = b3DefaultExplosion();
 	b3World_Explode( worldId, &explosionDef );
 
 	b3World_SetContactTuning( worldId, 10.0f, 2.0f, 4.0f );
+	float contactHertz = 0.0f;
+	float contactDamping = 0.0f;
+	float contactPushSpeed = 0.0f;
+	b3World_GetContactTuning( worldId, &contactHertz, &contactDamping, &contactPushSpeed );
+	ENSURE( contactHertz == 10.0f );
+	ENSURE( contactDamping == 2.0f );
+	ENSURE( contactPushSpeed == 4.0f );
+	b3World_EnableSSE2Fallback( worldId, true );
+	ENSURE( b3World_IsSSE2FallbackEnabled( worldId ) == true );
+	b3World_EnableSSE2Fallback( worldId, false );
+	ENSURE( b3World_IsSSE2FallbackEnabled( worldId ) == false );
 
-	b3World_SetMaximumLinearSpeed( worldId, 10.0f );
-	value = b3World_GetMaximumLinearSpeed( worldId );
+	b3World_SetMaxLinearSpeed( worldId, 10.0f );
+	value = b3World_GetMaxLinearSpeed( worldId );
 	ENSURE( value == 10.0f );
 
 	b3World_SetIsotropicInertiaTolerance( worldId, 0.5f );
@@ -336,6 +351,12 @@ int TestWorldCoverage( void )
 	ENSURE( userData == &value );
 
 	b3World_Step( worldId, 1.0f, 1 );
+
+	uint64_t hash = b3World_GetStateHash( worldId );
+	ENSURE( hash != 0 );
+
+	b3Capacity cap = b3World_GetMaxCapacity( worldId );
+	ENSURE( cap.arenaByteCount >= 0 );
 
 	b3DestroyWorld( worldId );
 
@@ -496,7 +517,7 @@ static int TestHitEvents( void )
 	b3ShapeDef shapeDef = b3DefaultShapeDef();
 	shapeDef.density = 1.0f;
 	shapeDef.enableHitEvents = true;
-	shapeDef.baseMaterial.userMaterialId = 7;
+	shapeDef.baseMaterial.userMaterial = 7;
 	b3Sphere sphere = { { 0.0f, 0.0f, 0.0f }, 0.5f };
 	b3CreateSphereShape( sphereBodyId, &shapeDef, &sphere );
 
@@ -519,8 +540,8 @@ static int TestHitEvents( void )
 			b3ContactHitEvent hit = events.hitEvents[0];
 			capturedSpeed = hit.approachSpeed;
 			capturedNormal = hit.normal;
-			capturedMaterialA = hit.userMaterialIdA;
-			capturedMaterialB = hit.userMaterialIdB;
+			capturedMaterialA = hit.userMaterialA;
+			capturedMaterialB = hit.userMaterialB;
 			bool sphereIsA = B3_ID_EQUALS( b3Shape_GetBody( hit.shapeIdA ), sphereBodyId );
 			sphereLinearVelocity = sphereIsA ? hit.linearVelocityA : hit.linearVelocityB;
 			sphereAngularVelocity = sphereIsA ? hit.angularVelocityA : hit.angularVelocityB;
@@ -572,10 +593,10 @@ static int TestCompoundHitEvents( void )
 		b3BoxHull boxB = b3MakeBoxHull( 1.0f, 1.0f, 1.0f );
 
 		b3SurfaceMaterial matA = b3DefaultSurfaceMaterial();
-		matA.userMaterialId = kHullMaterialA;
+		matA.userMaterial = kHullMaterialA;
 
 		b3SurfaceMaterial matB = b3DefaultSurfaceMaterial();
-		matB.userMaterialId = kHullMaterialB;
+		matB.userMaterial = kHullMaterialB;
 
 		b3CompoundHullDef hulls[2];
 		hulls[0].hull = &boxA.base;
@@ -608,7 +629,7 @@ static int TestCompoundHitEvents( void )
 		b3ShapeDef sphereShapeDef = b3DefaultShapeDef();
 		sphereShapeDef.density = 1.0f;
 		sphereShapeDef.enableHitEvents = true;
-		sphereShapeDef.baseMaterial.userMaterialId = kSphereMaterial;
+		sphereShapeDef.baseMaterial.userMaterial = kSphereMaterial;
 		b3Sphere sphere = { { 0.0f, 0.0f, 0.0f }, 0.5f };
 		b3CreateSphereShape( sphereBodyId, &sphereShapeDef, &sphere );
 
@@ -624,8 +645,8 @@ static int TestCompoundHitEvents( void )
 			if ( events.hitCount > 0 && hitCount == 0 )
 			{
 				b3ContactHitEvent hit = events.hitEvents[0];
-				capturedMaterialA = hit.userMaterialIdA;
-				capturedMaterialB = hit.userMaterialIdB;
+				capturedMaterialA = hit.userMaterialA;
+				capturedMaterialB = hit.userMaterialB;
 			}
 			hitCount += events.hitCount;
 		}
@@ -686,11 +707,11 @@ static int TestCompoundContactMaterials( void )
 {
 	b3SurfaceMaterial mat0 = b3DefaultSurfaceMaterial();
 	mat0.friction = 0.04f;
-	mat0.userMaterialId = kChild0MaterialId;
+	mat0.userMaterial = kChild0MaterialId;
 
 	b3SurfaceMaterial mat1 = b3DefaultSurfaceMaterial();
 	mat1.friction = 0.81f;
-	mat1.userMaterialId = kChild1MaterialId;
+	mat1.userMaterial = kChild1MaterialId;
 
 	b3BoxHull box = b3MakeBoxHull( 0.5f, 0.5f, 0.5f );
 
@@ -754,7 +775,7 @@ static int TestCompoundContactMaterials( void )
 		b3ShapeDef sphereShapeDef = b3DefaultShapeDef();
 		sphereShapeDef.density = 1.0f;
 		sphereShapeDef.baseMaterial.friction = 1.0f;
-		sphereShapeDef.baseMaterial.userMaterialId = kProbeMaterialId;
+		sphereShapeDef.baseMaterial.userMaterial = kProbeMaterialId;
 		b3Sphere sphere = { { 0.0f, 0.0f, 0.0f }, 0.5f };
 		b3CreateSphereShape( sphereBodyId, &sphereShapeDef, &sphere );
 
@@ -888,7 +909,7 @@ static int TestOverflowColorLarge( void )
 			b3CreateSphereShape( bedId, &shapeDef, &sphere );
 		}
 	}
-	b3Body_ApplyMassFromShapes( bedId );
+	b3Body_UpdateMassFromShapes( bedId );
 
 	for ( int i = 0; i < 2; ++i )
 	{
@@ -935,7 +956,7 @@ static int EnableSleepFlagSyncTest( void )
 
 // Exposes that b3Body_SetBullet writes only bodySim->flags without
 // touching body->flags, while b3SyncBodyFlags overwrites bodySim from
-// body->flags. Any subsequent b3Body_SetFixedRotation or b3Body_SetType
+// body->flags. Any subsequent b3Body_SetRotationFixed or b3Body_SetType
 // silently wipes (or re-asserts) the bullet bit.
 //
 // Reproducer A: create with isBullet=false, SetBullet(true), then
@@ -961,7 +982,7 @@ static int SetBulletDriftTest( void )
 		b3Body_SetBullet( bodyId, true );
 		ENSURE( b3Body_IsBullet( bodyId ) == true );
 
-		b3Body_SetFixedRotation( bodyId, true );
+		b3Body_SetRotationFixed( bodyId, true );
 
 		ENSURE( b3Body_IsBullet( bodyId ) == true );
 	}
@@ -977,7 +998,7 @@ static int SetBulletDriftTest( void )
 		b3Body_SetBullet( bodyId, false );
 		ENSURE( b3Body_IsBullet( bodyId ) == false );
 
-		b3Body_SetFixedRotation( bodyId, true );
+		b3Body_SetRotationFixed( bodyId, true );
 
 		ENSURE( b3Body_IsBullet( bodyId ) == false );
 	}
@@ -1102,65 +1123,6 @@ static int RecycledSphereApproachTest( void )
 {
 	ENSURE( RunRecycledApproach( false ) == 0 );
 	ENSURE( RunRecycledApproach( true ) == 0 );
-	return 0;
-}
-
-static bool PreSolveReject( b3ShapeId shapeIdA, b3ShapeId shapeIdB, b3Pos point, b3Vec3 normal, void* context )
-{
-	(void)shapeIdA;
-	(void)shapeIdB;
-	(void)point;
-	(void)normal;
-	bool* reject = context;
-	return *reject == false;
-}
-
-// A rejected pre-solve frees the manifold while the shapes may already touch. The next step must
-// rebuild the contact and ask again instead of recycling the empty pair.
-static int PreSolveRejectRecycleTest( void )
-{
-	b3WorldDef worldDef = b3DefaultWorldDef();
-	worldDef.enableSleep = false;
-	b3WorldId worldId = b3CreateWorld( &worldDef );
-
-	bool reject = true;
-	b3World_SetPreSolveCallback( worldId, PreSolveReject, &reject );
-
-	b3BodyDef bodyDef = b3DefaultBodyDef();
-	bodyDef.type = b3_staticBody;
-	bodyDef.position = (b3Pos){ 0.0f, -0.5f, 0.0f };
-	b3BodyId groundId = b3CreateBody( worldId, &bodyDef );
-	b3BoxHull groundBox = b3MakeBoxHull( 10.0f, 0.5f, 10.0f );
-	b3ShapeDef shapeDef = b3DefaultShapeDef();
-	b3CreateHullShape( groundId, &shapeDef, &groundBox.base );
-
-	float radius = 0.25f;
-	bodyDef = b3DefaultBodyDef();
-	bodyDef.type = b3_dynamicBody;
-	bodyDef.position = (b3Pos){ 0.0f, radius, 0.0f };
-	b3BodyId bodyId = b3CreateBody( worldId, &bodyDef );
-
-	shapeDef.enablePreSolveEvents = true;
-	b3Sphere sphere = { b3Vec3_zero, radius };
-	b3CreateSphereShape( bodyId, &shapeDef, &sphere );
-
-	b3World_Step( worldId, 1.0f / 60.0f, 4 );
-
-	reject = false;
-
-	float minSeparation = FLT_MAX;
-	for ( int i = 0; i < 30; ++i )
-	{
-		b3World_Step( worldId, 1.0f / 60.0f, 4 );
-
-		b3Pos p = b3Body_GetPosition( bodyId );
-		minSeparation = b3MinFloat( minSeparation, (float)p.y - radius );
-	}
-
-	b3DestroyWorld( worldId );
-
-	ENSURE( minSeparation > -B3_LINEAR_SLOP );
-
 	return 0;
 }
 
@@ -1406,7 +1368,7 @@ static ExplosionResult RunExplosion( b3Pos base )
 	b3CreateSphereShape( bodyId, &shapeDef, &sphere );
 
 	// Blast sits 3 units along +x, so the body is pushed back along -x
-	b3ExplosionDef explosionDef = b3DefaultExplosionDef();
+	b3Explosion explosionDef = b3DefaultExplosion();
 	explosionDef.position = b3OffsetPos( base, (b3Vec3){ 3.0f, 0.0f, 0.0f } );
 	explosionDef.radius = 5.0f;
 	explosionDef.falloff = 0.0f;
@@ -1663,10 +1625,10 @@ static uint64_t LocatorAwakeNeighborScene( int workerCount, int* failed )
 	StepLocatorWorld( worldId, 10 );
 
 	// Leaving the awake set swaps a body that owns contacts into the spare's slot
-	b3Body_Disable( spareId );
+	b3Body_SetEnabled( spareId, false );
 	StepLocatorWorld( worldId, 10 );
 
-	b3Body_Enable( spareId );
+	b3Body_SetEnabled( spareId, true );
 	StepLocatorWorld( worldId, 10 );
 
 	uint64_t hash = b3HashWorldState( b3GetWorldFromId( worldId ) );
@@ -1761,9 +1723,9 @@ static uint64_t LocatorTransferScene( int workerCount, int* failed )
 	b3Body_SetType( boxId, b3_dynamicBody );
 	StepLocatorWorld( worldId, 5 );
 
-	b3Body_Disable( boxId );
+	b3Body_SetEnabled( boxId, false );
 	StepLocatorWorld( worldId, 5 );
-	b3Body_Enable( boxId );
+	b3Body_SetEnabled( boxId, true );
 	StepLocatorWorld( worldId, 30 );
 
 	// Two piles far enough apart to sleep in separate sets
@@ -1818,7 +1780,7 @@ static int LocatorFastFlagTest( void )
 
 	// Any public setter that syncs flags. The flag has to actually change or the setter
 	// returns early and never syncs.
-	b3Body_SetFixedRotation( bulletId, true );
+	b3Body_SetRotationFixed( bulletId, true );
 
 	sim = b3GetBodySim( world, b3GetBodyFullId( world, bulletId ) );
 	ENSURE( ( sim->flags & b3_isFast ) != 0 );
@@ -1972,7 +1934,7 @@ static void StaticQueryThread( void* context )
 		int expected = b3AtomicLoadInt( &shared->expectedCount );
 
 		StaticQueryHits hits = { shared->worldId, 0, false };
-		b3World_OverlapAABB_Static( shared->worldId, box, filter, StaticQueryFcn, &hits );
+		b3World_OverlapAABB_Static( shared->worldId, b3Pos_zero, box, filter, StaticQueryFcn, &hits );
 		bool castsPassed = CheckStaticQueries( shared->worldId, expected );
 		b3AtomicFetchAddInt( &shared->queryCount, 1 );
 
@@ -2063,7 +2025,7 @@ static int TestOverlapStaticDuringStep( void )
 	// The serial path agrees with the regular overlap filtered to static bodies.
 	StaticQueryHits hits = { worldId, 0, false };
 	b3AABB box = { { -100.0f, -10.0f, -100.0f }, { 100.0f, 10.0f, 100.0f } };
-	b3World_OverlapAABB_Static( worldId, box, b3DefaultQueryFilter(), StaticQueryFcn, &hits );
+	b3World_OverlapAABB_Static( worldId, b3Pos_zero, box, b3DefaultQueryFilter(), StaticQueryFcn, &hits );
 	ENSURE( hits.count == staticCount );
 	ENSURE( hits.nonStatic == false );
 	ENSURE( CheckStaticQueries( worldId, staticCount ) );
@@ -2094,7 +2056,6 @@ int WorldTest( void )
 	RUN_SUBTEST( EnableSleepNoopUnlockTest );
 	RUN_SUBTEST( EnableContactRecyclingTest );
 	RUN_SUBTEST( RecycledSphereApproachTest );
-	RUN_SUBTEST( PreSolveRejectRecycleTest );
 	RUN_SUBTEST( SpeculativeOffRecycleTest );
 	RUN_SUBTEST( TestSetWorkerCount );
 	RUN_SUBTEST( TestHullDatabase );

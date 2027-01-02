@@ -1525,7 +1525,7 @@ public:
 		if ( m_upright )
 		{
 			b3Quat tilt = b3MakeQuatFromAxisAngle( b3Vec3_axisX, 0.5f * B3_PI );
-			b3Body_SetTransform( m_probeId, b3ToPos( start ), b3MulQuat( tilt, b3Body_GetRotation( m_probeId ) ) );
+			b3Body_SetTransform( m_probeId, { b3ToPos( start ), b3MulQuat( tilt, b3Body_GetRotation( m_probeId ) ) } );
 		}
 
 		m_runSteps = 0;
@@ -1540,8 +1540,8 @@ public:
 		{
 			b3Vec3 position = b3ToVec3( b3Body_GetWorldCenter( m_probeId ) );
 
-			b3Vec3 closest;
-			float distance = b3Body_GetClosestPoint( m_probeId, &closest, m_hub );
+			b3Pos closest;
+			float distance = b3Body_GetClosestPoint( m_probeId, b3ToPos( m_hub ), &closest );
 			float gap = distance - GetCoreRadius();
 			if ( gap <= m_reach )
 			{
@@ -1588,9 +1588,9 @@ public:
 		}
 
 		// Direction from the hub to the nearest point of the probe core, straight up once the hub is inside
-		b3Vec3 closest;
-		float distance = b3Body_GetClosestPoint( m_probeId, &closest, m_hub );
-		b3Vec3 direction = distance > 0.0f ? b3Normalize( closest - m_hub ) : b3Vec3_axisY;
+		b3Pos closest;
+		float distance = b3Body_GetClosestPoint( m_probeId, b3ToPos( m_hub ), &closest );
+		b3Vec3 direction = distance > 0.0f ? b3Normalize( b3SubPos( closest, b3ToPos( m_hub ) ) ) : b3Vec3_axisY;
 		bool fanAdmits = FanAdmits( direction );
 		int edgeAdmitCount = 0;
 		for ( int k = 0; k < m_spokeCount; ++k )
@@ -3039,7 +3039,8 @@ public:
 	{
 		for ( int i = 1; i < m_materialCount; ++i )
 		{
-			b3Shape_SetMeshMaterial( m_shapeId, MakeMaterial( i ), i );
+			b3SurfaceMaterial material = MakeMaterial( i );
+			b3Shape_SetMeshSurfaceMaterial( m_shapeId, i, &material );
 		}
 	}
 
@@ -3483,7 +3484,7 @@ public:
 				// Off the belt and on the ground, so drop it back in at the start
 				if ( position.y < m_baseHeight - 0.5f )
 				{
-					b3Body_SetTransform( bodyId, GetSpawnPosition(), RandomQuat() );
+					b3Body_SetTransform( bodyId, { GetSpawnPosition(), RandomQuat() } );
 					b3Body_SetLinearVelocity( bodyId, b3Vec3_zero );
 					b3Body_SetAngularVelocity( bodyId, b3Vec3_zero );
 					m_bodyStations[i] = B3_NULL_INDEX;

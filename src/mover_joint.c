@@ -203,7 +203,7 @@ static b3HexColor b3LerpColor( b3HexColor a, b3HexColor b, float t )
 static void b3DrawArrow( b3DebugDraw* draw, b3Pos a, b3Pos b, b3Vec3 planeNormal, float size,
 						 b3HexColor color )
 {
-	draw->DrawSegmentFcn( a, b, color, draw->context );
+	draw->drawSegmentFcn( a, b, color, draw->context );
 
 	b3Vec3 shaft = b3SubPos( b, a );
 	float shaftLen = b3Length( shaft );
@@ -220,8 +220,8 @@ static void b3DrawArrow( b3DebugDraw* draw, b3Pos a, b3Pos b, b3Vec3 planeNormal
 	b3Vec3 sideStep = b3MulSV( headLen * 0.5f, perp );
 	b3Pos tip1 = b3OffsetPos( b, b3Add( backFromTip, sideStep ) );
 	b3Pos tip2 = b3OffsetPos( b, b3Sub( backFromTip, sideStep ) );
-	draw->DrawSegmentFcn( b, tip1, color, draw->context );
-	draw->DrawSegmentFcn( b, tip2, color, draw->context );
+	draw->drawSegmentFcn( b, tip1, color, draw->context );
+	draw->drawSegmentFcn( b, tip2, color, draw->context );
 }
 
 void b3DrawMoverJoint( b3DebugDraw* draw, b3World* world, b3JointSim* base,
@@ -270,7 +270,7 @@ void b3DrawMoverJoint( b3DebugDraw* draw, b3World* world, b3JointSim* base,
 		float x2 = cs.cosine * x1 - cs.sine * y1;
 		float y2 = cs.sine * x1 + cs.cosine * y1;
 		b3Pos p2 = b3OffsetPos( frameB.p, b3Blend2( x2, rx, y2, rz ) );
-		draw->DrawSegmentFcn( p1, p2, color, draw->context );
+		draw->drawSegmentFcn( p1, p2, color, draw->context );
 		x1 = x2;
 		y1 = y2;
 		p1 = p2;

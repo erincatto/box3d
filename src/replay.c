@@ -259,14 +259,6 @@ b3ShapeProxy b3RecR_SHAPEPROXY( b3RecReader* rdr )
 	return p;
 }
 
-b3TreeStats b3RecR_TREESTATS( b3RecReader* rdr )
-{
-	b3TreeStats v;
-	v.nodeVisits = b3RecR_I32( rdr );
-	v.leafVisits = b3RecR_I32( rdr );
-	return v;
-}
-
 b3RayResult b3RecR_RAYRESULT( b3RecReader* rdr )
 {
 	b3RayResult v = { 0 };
@@ -274,7 +266,7 @@ b3RayResult b3RecR_RAYRESULT( b3RecReader* rdr )
 	v.shapeId = b3RecR_SHAPEID( rdr );
 	v.point = b3RecR_POSITION( rdr );
 	v.normal = b3RecR_VEC3( rdr );
-	v.userMaterialId = b3RecR_U64( rdr );
+	v.userMaterial = b3RecR_U64( rdr );
 	v.fraction = b3RecR_F32( rdr );
 	v.triangleIndex = b3RecR_I32( rdr );
 	v.childIndex = b3RecR_I32( rdr );
@@ -349,7 +341,7 @@ b3SurfaceMaterial b3RecR_MATERIAL( b3RecReader* rdr )
 	m.restitution = b3RecR_F32( rdr );
 	m.rollingResistance = b3RecR_F32( rdr );
 	m.tangentVelocity = b3RecR_VEC3( rdr );
-	m.userMaterialId = b3RecR_U64( rdr );
+	m.userMaterial = b3RecR_U64( rdr );
 	m.customColor = b3RecR_U32( rdr );
 	return m;
 }
@@ -393,9 +385,9 @@ const char* b3RecR_STR( b3RecReader* rdr )
 // Def readers: start from b3Default*Def() then overlay each serialized field
 // in the exact order the writer produced them.
 
-b3ExplosionDef b3RecR_EXPLOSIONDEF( b3RecReader* rdr )
+b3Explosion b3RecR_EXPLOSION( b3RecReader* rdr )
 {
-	b3ExplosionDef def = b3DefaultExplosionDef();
+	b3Explosion def = b3DefaultExplosion();
 	def.maskBits = b3RecR_U64( rdr );
 	def.position = b3RecR_POSITION( rdr );
 	def.radius = b3RecR_F32( rdr );
@@ -419,7 +411,7 @@ b3BodyDef b3RecR_BODYDEF( b3RecReader* rdr )
 	def.safetyFactor = b3RecR_F32( rdr );
 	def.name = b3RecR_STR( rdr );
 	(void)b3RecR_U64( rdr ); // userData placeholder
-	def.fixedRotation = b3RecR_BOOL( rdr );
+	def.isRotationFixed = b3RecR_BOOL( rdr );
 	def.enableSleep = b3RecR_BOOL( rdr );
 	def.isAwake = b3RecR_BOOL( rdr );
 	def.isBullet = b3RecR_BOOL( rdr );
@@ -471,7 +463,6 @@ b3ShapeDef b3RecR_SHAPEDEF( b3RecReader* rdr )
 	def.enableSensorEvents = b3RecR_BOOL( rdr );
 	def.enableContactEvents = b3RecR_BOOL( rdr );
 	def.enableHitEvents = b3RecR_BOOL( rdr );
-	def.enablePreSolveEvents = b3RecR_BOOL( rdr );
 	def.invokeContactCreation = b3RecR_BOOL( rdr );
 	def.updateBodyMass = b3RecR_BOOL( rdr );
 	def.enableSpeculativeContact = b3RecR_BOOL( rdr );
@@ -492,7 +483,7 @@ static void b3RecR_JointBase( b3RecReader* rdr, b3JointDef* base )
 	base->constraintHertz = b3RecR_F32( rdr );
 	base->constraintDampingRatio = b3RecR_F32( rdr );
 	base->drawScale = b3RecR_F32( rdr );
-	base->collideConnected = b3RecR_BOOL( rdr );
+	base->enableCollision = b3RecR_BOOL( rdr );
 	base->userData = NULL;
 }
 
@@ -521,18 +512,18 @@ b3DistanceJointDef b3RecR_DISTANCEJOINTDEF( b3RecReader* rdr )
 {
 	b3DistanceJointDef def = b3DefaultDistanceJointDef();
 	b3RecR_JointBase( rdr, &def.base );
-	def.length = b3RecR_F32( rdr );
+	def.restLength = b3RecR_F32( rdr );
 	def.enableSpring = b3RecR_BOOL( rdr );
 	def.lowerSpringForce = b3RecR_F32( rdr );
 	def.upperSpringForce = b3RecR_F32( rdr );
 	def.hertz = b3RecR_F32( rdr );
 	def.dampingRatio = b3RecR_F32( rdr );
 	def.enableLimit = b3RecR_BOOL( rdr );
-	def.minLength = b3RecR_F32( rdr );
-	def.maxLength = b3RecR_F32( rdr );
+	def.lowerLength = b3RecR_F32( rdr );
+	def.upperLength = b3RecR_F32( rdr );
 	def.enableMotor = b3RecR_BOOL( rdr );
 	def.maxMotorForce = b3RecR_F32( rdr );
-	def.motorSpeed = b3RecR_F32( rdr );
+	def.motorVelocity = b3RecR_F32( rdr );
 	return def;
 }
 
@@ -573,7 +564,7 @@ b3PrismaticJointDef b3RecR_PRISMATICJOINTDEF( b3RecReader* rdr )
 	def.upperTranslation = b3RecR_F32( rdr );
 	def.enableMotor = b3RecR_BOOL( rdr );
 	def.maxMotorForce = b3RecR_F32( rdr );
-	def.motorSpeed = b3RecR_F32( rdr );
+	def.motorVelocity = b3RecR_F32( rdr );
 	return def;
 }
 
@@ -581,17 +572,17 @@ b3RevoluteJointDef b3RecR_REVOLUTEJOINTDEF( b3RecReader* rdr )
 {
 	b3RevoluteJointDef def = b3DefaultRevoluteJointDef();
 	b3RecR_JointBase( rdr, &def.base );
-	def.targetAngle = b3RecR_F32( rdr );
 	def.enableSpring = b3RecR_BOOL( rdr );
 	def.hertz = b3RecR_F32( rdr );
 	def.dampingRatio = b3RecR_F32( rdr );
 	def.maxSpringTorque = b3RecR_F32( rdr );
+	def.targetAngle = b3RecR_F32( rdr );
 	def.enableLimit = b3RecR_BOOL( rdr );
 	def.lowerAngle = b3RecR_F32( rdr );
 	def.upperAngle = b3RecR_F32( rdr );
 	def.enableMotor = b3RecR_BOOL( rdr );
 	def.maxMotorTorque = b3RecR_F32( rdr );
-	def.motorSpeed = b3RecR_F32( rdr );
+	def.motorVelocity = b3RecR_F32( rdr );
 	return def;
 }
 
@@ -619,8 +610,8 @@ b3WeldJointDef b3RecR_WELDJOINTDEF( b3RecReader* rdr )
 	b3WeldJointDef def = b3DefaultWeldJointDef();
 	b3RecR_JointBase( rdr, &def.base );
 	def.linearHertz = b3RecR_F32( rdr );
-	def.angularHertz = b3RecR_F32( rdr );
 	def.linearDampingRatio = b3RecR_F32( rdr );
+	def.angularHertz = b3RecR_F32( rdr );
 	def.angularDampingRatio = b3RecR_F32( rdr );
 	return def;
 }
@@ -637,7 +628,7 @@ b3WheelJointDef b3RecR_WHEELJOINTDEF( b3RecReader* rdr )
 	def.upperSuspensionLimit = b3RecR_F32( rdr );
 	def.enableSpinMotor = b3RecR_BOOL( rdr );
 	def.maxSpinTorque = b3RecR_F32( rdr );
-	def.spinSpeed = b3RecR_F32( rdr );
+	def.spinVelocity = b3RecR_F32( rdr );
 	def.enableSteering = b3RecR_BOOL( rdr );
 	def.steeringHertz = b3RecR_F32( rdr );
 	def.steeringDampingRatio = b3RecR_F32( rdr );
@@ -654,7 +645,7 @@ b3MoverJointDef b3RecR_MOVERJOINTDEF( b3RecReader* rdr )
 	b3MoverJointDef def = b3DefaultMoverJointDef();
 	b3RecR_JointBase( rdr, &def.base );
 	def.linearVelocity = b3RecR_VEC3( rdr );
-	def.maxForce = b3RecR_F32( rdr );
+	def.maxVelocityForce = b3RecR_F32( rdr );
 	return def;
 }
 
@@ -702,8 +693,8 @@ b3TireJointDef b3RecR_TIREJOINTDEF( b3RecReader* rdr )
 
 // Outliner body tracking. Defined after the player struct; forward declared here because the
 // create/destroy dispatch sits above that struct.
-static void b3RecTrackBodyCreate( b3RecPlayer* player, b3BodyId id );
-static void b3RecTrackBodyDestroy( b3RecPlayer* player, b3BodyId id );
+static void b3RecTrackBodyCreate( b3Replay* player, b3BodyId id );
+static void b3RecTrackBodyDestroy( b3Replay* player, b3BodyId id );
 
 // Id retargeting: replace world0 with the replay world's slot index.
 
@@ -776,7 +767,7 @@ static void b3RecDispatch_DestroyWorld( const b3RecArgs_DestroyWorld* a, b3RecRe
 {
 	(void)a;
 	(void)rdr;
-	// End-of-session marker. The replay world is torn down in b3ValidateReplay, not here.
+	// End-of-session marker. The replay world is torn down in b3ValidateRecording, not here.
 }
 
 static void b3RecDispatch_Step( const b3RecArgs_Step* a, b3RecReader* rdr )
@@ -785,9 +776,9 @@ static void b3RecDispatch_Step( const b3RecArgs_Step* a, b3RecReader* rdr )
 	b3World_Step( rdr->replayWorldId, a->dt, a->subStepCount );
 }
 
-static void b3RecDispatch_WorldEnableSleeping( const b3RecArgs_WorldEnableSleeping* a, b3RecReader* rdr )
+static void b3RecDispatch_WorldEnableSleep( const b3RecArgs_WorldEnableSleep* a, b3RecReader* rdr )
 {
-	b3World_EnableSleeping( rdr->replayWorldId, a->flag );
+	b3World_EnableSleep( rdr->replayWorldId, a->flag );
 }
 
 static void b3RecDispatch_WorldEnableContinuous( const b3RecArgs_WorldEnableContinuous* a, b3RecReader* rdr )
@@ -812,12 +803,12 @@ static void b3RecDispatch_WorldSetGravity( const b3RecArgs_WorldSetGravity* a, b
 
 static void b3RecDispatch_WorldExplode( const b3RecArgs_WorldExplode* a, b3RecReader* rdr )
 {
-	b3World_Explode( rdr->replayWorldId, &a->def );
+	b3World_Explode( rdr->replayWorldId, &a->explosion );
 }
 
 static void b3RecDispatch_WorldSetContactTuning( const b3RecArgs_WorldSetContactTuning* a, b3RecReader* rdr )
 {
-	b3World_SetContactTuning( rdr->replayWorldId, a->hertz, a->dampingRatio, a->contactSpeed );
+	b3World_SetContactTuning( rdr->replayWorldId, a->hertz, a->dampingRatio, a->pushSpeed );
 }
 
 static void b3RecDispatch_WorldSetContactRecycleDistance( const b3RecArgs_WorldSetContactRecycleDistance* a, b3RecReader* rdr )
@@ -825,9 +816,9 @@ static void b3RecDispatch_WorldSetContactRecycleDistance( const b3RecArgs_WorldS
 	b3World_SetContactRecycleDistance( rdr->replayWorldId, a->recycleDistance );
 }
 
-static void b3RecDispatch_WorldSetMaximumLinearSpeed( const b3RecArgs_WorldSetMaximumLinearSpeed* a, b3RecReader* rdr )
+static void b3RecDispatch_WorldSetMaxLinearSpeed( const b3RecArgs_WorldSetMaxLinearSpeed* a, b3RecReader* rdr )
 {
-	b3World_SetMaximumLinearSpeed( rdr->replayWorldId, a->maximumLinearSpeed );
+	b3World_SetMaxLinearSpeed( rdr->replayWorldId, a->maxLinearSpeed );
 }
 
 static void b3RecDispatch_WorldEnableWarmStarting( const b3RecArgs_WorldEnableWarmStarting* a, b3RecReader* rdr )
@@ -886,7 +877,7 @@ static void b3RecDispatch_DestroyBody( const b3RecArgs_DestroyBody* a, b3RecRead
 
 static void b3RecDispatch_BodySetTransform( const b3RecArgs_BodySetTransform* a, b3RecReader* rdr )
 {
-	b3Body_SetTransform( b3RecMakeBodyId( rdr, a->body ), a->position, a->rotation );
+	b3Body_SetTransform( b3RecMakeBodyId( rdr, a->body ), a->transform );
 }
 
 static void b3RecDispatch_BodySetLinearVelocity( const b3RecArgs_BodySetLinearVelocity* a, b3RecReader* rdr )
@@ -949,9 +940,9 @@ static void b3RecDispatch_BodySetMassData( const b3RecArgs_BodySetMassData* a, b
 	b3Body_SetMassData( b3RecMakeBodyId( rdr, a->body ), a->massData );
 }
 
-static void b3RecDispatch_BodyApplyMassFromShapes( const b3RecArgs_BodyApplyMassFromShapes* a, b3RecReader* rdr )
+static void b3RecDispatch_BodyUpdateMassFromShapes( const b3RecArgs_BodyUpdateMassFromShapes* a, b3RecReader* rdr )
 {
-	b3Body_ApplyMassFromShapes( b3RecMakeBodyId( rdr, a->body ) );
+	b3Body_UpdateMassFromShapes( b3RecMakeBodyId( rdr, a->body ) );
 }
 
 static void b3RecDispatch_BodySetLinearDamping( const b3RecArgs_BodySetLinearDamping* a, b3RecReader* rdr )
@@ -989,19 +980,14 @@ static void b3RecDispatch_BodySetSafetyFactor( const b3RecArgs_BodySetSafetyFact
 	b3Body_SetSafetyFactor( b3RecMakeBodyId( rdr, a->body ), a->value );
 }
 
-static void b3RecDispatch_BodyDisable( const b3RecArgs_BodyDisable* a, b3RecReader* rdr )
+static void b3RecDispatch_BodySetEnabled( const b3RecArgs_BodySetEnabled* a, b3RecReader* rdr )
 {
-	b3Body_Disable( b3RecMakeBodyId( rdr, a->body ) );
+	b3Body_SetEnabled( b3RecMakeBodyId( rdr, a->body ), a->flag );
 }
 
-static void b3RecDispatch_BodyEnable( const b3RecArgs_BodyEnable* a, b3RecReader* rdr )
+static void b3RecDispatch_BodySetRotationFixed( const b3RecArgs_BodySetRotationFixed* a, b3RecReader* rdr )
 {
-	b3Body_Enable( b3RecMakeBodyId( rdr, a->body ) );
-}
-
-static void b3RecDispatch_BodySetFixedRotation( const b3RecArgs_BodySetFixedRotation* a, b3RecReader* rdr )
-{
-	b3Body_SetFixedRotation( b3RecMakeBodyId( rdr, a->body ), a->flag );
+	b3Body_SetRotationFixed( b3RecMakeBodyId( rdr, a->body ), a->flag );
 }
 
 static void b3RecDispatch_BodySetBullet( const b3RecArgs_BodySetBullet* a, b3RecReader* rdr )
@@ -1017,6 +1003,21 @@ static void b3RecDispatch_BodyAllowFastRotation( const b3RecArgs_BodyAllowFastRo
 static void b3RecDispatch_BodyEnableContactRecycling( const b3RecArgs_BodyEnableContactRecycling* a, b3RecReader* rdr )
 {
 	b3Body_EnableContactRecycling( b3RecMakeBodyId( rdr, a->body ), a->flag );
+}
+
+static void b3RecDispatch_BodyEnableContactEvents( const b3RecArgs_BodyEnableContactEvents* a, b3RecReader* rdr )
+{
+	b3Body_EnableContactEvents( b3RecMakeBodyId( rdr, a->body ), a->flag );
+}
+
+static void b3RecDispatch_BodyClearForces( const b3RecArgs_BodyClearForces* a, b3RecReader* rdr )
+{
+	b3Body_ClearForces( b3RecMakeBodyId( rdr, a->body ) );
+}
+
+static void b3RecDispatch_BodyWakeTouching( const b3RecArgs_BodyWakeTouching* a, b3RecReader* rdr )
+{
+	b3Body_WakeTouching( b3RecMakeBodyId( rdr, a->body ) );
 }
 
 static void b3RecDispatch_BodyEnableHitEvents( const b3RecArgs_BodyEnableHitEvents* a, b3RecReader* rdr )
@@ -1120,9 +1121,7 @@ static void b3RecDispatch_CreateCompoundShape( const b3RecArgs_CreateCompoundSha
 	}
 	const b3CompoundData* compound = (const b3CompoundData*)slot->bytes;
 	b3BodyId bodyId = b3RecMakeBodyId( rdr, a->body );
-	// b3CreateCompoundShape takes a non-const def pointer; cast away const for the scratch def
-	b3ShapeDef shapeDef = a->def;
-	b3ShapeId gotId = b3CreateBakedCompoundShape( bodyId, &shapeDef, compound );
+	b3ShapeId gotId = b3CreateBakedCompoundShape( bodyId, &a->def, compound );
 	b3RecCheckShapeId( rdr, gotId, recId );
 }
 
@@ -1153,12 +1152,17 @@ static void b3RecDispatch_ShapeSetRestitution( const b3RecArgs_ShapeSetRestituti
 
 static void b3RecDispatch_ShapeSetSurfaceMaterial( const b3RecArgs_ShapeSetSurfaceMaterial* a, b3RecReader* rdr )
 {
-	b3Shape_SetSurfaceMaterial( b3RecMakeShapeId( rdr, a->shape ), a->material );
+	b3Shape_SetSurfaceMaterial( b3RecMakeShapeId( rdr, a->shape ), &a->material );
 }
 
-static void b3RecDispatch_ShapeSetMeshMaterial( const b3RecArgs_ShapeSetMeshMaterial* a, b3RecReader* rdr )
+static void b3RecDispatch_ShapeSetMeshSurfaceMaterial( const b3RecArgs_ShapeSetMeshSurfaceMaterial* a, b3RecReader* rdr )
 {
-	b3Shape_SetMeshMaterial( b3RecMakeShapeId( rdr, a->shape ), a->material, a->index );
+	b3Shape_SetMeshSurfaceMaterial( b3RecMakeShapeId( rdr, a->shape ), a->index, &a->material );
+}
+
+static void b3RecDispatch_ShapeSetUserMaterial( const b3RecArgs_ShapeSetUserMaterial* a, b3RecReader* rdr )
+{
+	b3Shape_SetUserMaterial( b3RecMakeShapeId( rdr, a->shape ), a->material );
 }
 
 static void b3RecDispatch_ShapeSetFilter( const b3RecArgs_ShapeSetFilter* a, b3RecReader* rdr )
@@ -1174,11 +1178,6 @@ static void b3RecDispatch_ShapeEnableSensorEvents( const b3RecArgs_ShapeEnableSe
 static void b3RecDispatch_ShapeEnableContactEvents( const b3RecArgs_ShapeEnableContactEvents* a, b3RecReader* rdr )
 {
 	b3Shape_EnableContactEvents( b3RecMakeShapeId( rdr, a->shape ), a->flag );
-}
-
-static void b3RecDispatch_ShapeEnablePreSolveEvents( const b3RecArgs_ShapeEnablePreSolveEvents* a, b3RecReader* rdr )
-{
-	b3Shape_EnablePreSolveEvents( b3RecMakeShapeId( rdr, a->shape ), a->flag );
 }
 
 static void b3RecDispatch_ShapeEnableHitEvents( const b3RecArgs_ShapeEnableHitEvents* a, b3RecReader* rdr )
@@ -1382,9 +1381,9 @@ static void b3RecDispatch_JointSetLocalFrameB( const b3RecArgs_JointSetLocalFram
 	b3Joint_SetLocalFrameB( b3RecMakeJointId( rdr, a->joint ), a->localFrame );
 }
 
-static void b3RecDispatch_JointSetCollideConnected( const b3RecArgs_JointSetCollideConnected* a, b3RecReader* rdr )
+static void b3RecDispatch_JointEnableCollision( const b3RecArgs_JointEnableCollision* a, b3RecReader* rdr )
 {
-	b3Joint_SetCollideConnected( b3RecMakeJointId( rdr, a->joint ), a->shouldCollide );
+	b3Joint_EnableCollision( b3RecMakeJointId( rdr, a->joint ), a->enableCollision );
 }
 
 static void b3RecDispatch_JointWakeBodies( const b3RecArgs_JointWakeBodies* a, b3RecReader* rdr )
@@ -1423,9 +1422,9 @@ static void b3RecDispatch_ParallelJointSetMaxTorque( const b3RecArgs_ParallelJoi
 	b3ParallelJoint_SetMaxTorque( b3RecMakeJointId( rdr, a->joint ), a->maxTorque );
 }
 
-static void b3RecDispatch_DistanceJointSetLength( const b3RecArgs_DistanceJointSetLength* a, b3RecReader* rdr )
+static void b3RecDispatch_DistanceJointSetRestLength( const b3RecArgs_DistanceJointSetRestLength* a, b3RecReader* rdr )
 {
-	b3DistanceJoint_SetLength( b3RecMakeJointId( rdr, a->joint ), a->length );
+	b3DistanceJoint_SetRestLength( b3RecMakeJointId( rdr, a->joint ), a->restLength );
 }
 
 static void b3RecDispatch_DistanceJointEnableSpring( const b3RecArgs_DistanceJointEnableSpring* a, b3RecReader* rdr )
@@ -1455,9 +1454,9 @@ static void b3RecDispatch_DistanceJointEnableLimit( const b3RecArgs_DistanceJoin
 	b3DistanceJoint_EnableLimit( b3RecMakeJointId( rdr, a->joint ), a->enableLimit );
 }
 
-static void b3RecDispatch_DistanceJointSetLengthRange( const b3RecArgs_DistanceJointSetLengthRange* a, b3RecReader* rdr )
+static void b3RecDispatch_DistanceJointSetLimits( const b3RecArgs_DistanceJointSetLimits* a, b3RecReader* rdr )
 {
-	b3DistanceJoint_SetLengthRange( b3RecMakeJointId( rdr, a->joint ), a->minLength, a->maxLength );
+	b3DistanceJoint_SetLimits( b3RecMakeJointId( rdr, a->joint ), a->lowerLength, a->upperLength );
 }
 
 static void b3RecDispatch_DistanceJointEnableMotor( const b3RecArgs_DistanceJointEnableMotor* a, b3RecReader* rdr )
@@ -1465,9 +1464,9 @@ static void b3RecDispatch_DistanceJointEnableMotor( const b3RecArgs_DistanceJoin
 	b3DistanceJoint_EnableMotor( b3RecMakeJointId( rdr, a->joint ), a->enableMotor );
 }
 
-static void b3RecDispatch_DistanceJointSetMotorSpeed( const b3RecArgs_DistanceJointSetMotorSpeed* a, b3RecReader* rdr )
+static void b3RecDispatch_DistanceJointSetMotorVelocity( const b3RecArgs_DistanceJointSetMotorVelocity* a, b3RecReader* rdr )
 {
-	b3DistanceJoint_SetMotorSpeed( b3RecMakeJointId( rdr, a->joint ), a->motorSpeed );
+	b3DistanceJoint_SetMotorVelocity( b3RecMakeJointId( rdr, a->joint ), a->motorVelocity );
 }
 
 static void b3RecDispatch_DistanceJointSetMaxMotorForce( const b3RecArgs_DistanceJointSetMaxMotorForce* a, b3RecReader* rdr )
@@ -1563,9 +1562,9 @@ static void b3RecDispatch_PrismaticJointEnableMotor( const b3RecArgs_PrismaticJo
 	b3PrismaticJoint_EnableMotor( b3RecMakeJointId( rdr, a->joint ), a->enableMotor );
 }
 
-static void b3RecDispatch_PrismaticJointSetMotorSpeed( const b3RecArgs_PrismaticJointSetMotorSpeed* a, b3RecReader* rdr )
+static void b3RecDispatch_PrismaticJointSetMotorVelocity( const b3RecArgs_PrismaticJointSetMotorVelocity* a, b3RecReader* rdr )
 {
-	b3PrismaticJoint_SetMotorSpeed( b3RecMakeJointId( rdr, a->joint ), a->motorSpeed );
+	b3PrismaticJoint_SetMotorVelocity( b3RecMakeJointId( rdr, a->joint ), a->motorVelocity );
 }
 
 static void b3RecDispatch_PrismaticJointSetMaxMotorForce( const b3RecArgs_PrismaticJointSetMaxMotorForce* a, b3RecReader* rdr )
@@ -1609,9 +1608,9 @@ static void b3RecDispatch_RevoluteJointEnableMotor( const b3RecArgs_RevoluteJoin
 	b3RevoluteJoint_EnableMotor( b3RecMakeJointId( rdr, a->joint ), a->enableMotor );
 }
 
-static void b3RecDispatch_RevoluteJointSetMotorSpeed( const b3RecArgs_RevoluteJointSetMotorSpeed* a, b3RecReader* rdr )
+static void b3RecDispatch_RevoluteJointSetMotorVelocity( const b3RecArgs_RevoluteJointSetMotorVelocity* a, b3RecReader* rdr )
 {
-	b3RevoluteJoint_SetMotorSpeed( b3RecMakeJointId( rdr, a->joint ), a->motorSpeed );
+	b3RevoluteJoint_SetMotorVelocity( b3RecMakeJointId( rdr, a->joint ), a->motorVelocity );
 }
 
 static void b3RecDispatch_RevoluteJointSetMaxMotorTorque( const b3RecArgs_RevoluteJointSetMaxMotorTorque* a, b3RecReader* rdr )
@@ -1732,9 +1731,9 @@ static void b3RecDispatch_WheelJointEnableSpinMotor( const b3RecArgs_WheelJointE
 	b3WheelJoint_EnableSpinMotor( b3RecMakeJointId( rdr, a->joint ), a->flag );
 }
 
-static void b3RecDispatch_WheelJointSetSpinMotorSpeed( const b3RecArgs_WheelJointSetSpinMotorSpeed* a, b3RecReader* rdr )
+static void b3RecDispatch_WheelJointSetSpinMotorVelocity( const b3RecArgs_WheelJointSetSpinMotorVelocity* a, b3RecReader* rdr )
 {
-	b3WheelJoint_SetSpinMotorSpeed( b3RecMakeJointId( rdr, a->joint ), a->speed );
+	b3WheelJoint_SetSpinMotorVelocity( b3RecMakeJointId( rdr, a->joint ), a->motorVelocity );
 }
 
 static void b3RecDispatch_WheelJointSetMaxSpinTorque( const b3RecArgs_WheelJointSetMaxSpinTorque* a, b3RecReader* rdr )
@@ -1863,7 +1862,7 @@ static void b3RecDispatch_RecordingBounds( const b3RecArgs_RecordingBounds* a, b
 // in this file, so they are forward declared and implemented in Block B below.
 
 static void b3RecGrow( void** data, int* capacity, int need, int keep, int elemSize );
-static b3RecDrawQuery* b3RecStashQueryBegin( b3RecPlayer* player, int kind, const b3RecRecordedHit* hits, int hitCount );
+static b3RecDrawQuery* b3RecStashQueryBegin( b3Replay* player, int kind, const b3RecRecordedHit* hits, int hitCount );
 
 // Grow the reader's hit scratch to at least n entries, preserving contents. n is bounded by the file
 // size since every recorded hit consumes at least one byte, so a corrupt count fails the read.
@@ -1919,7 +1918,7 @@ static bool b3RecReplayMoverFilterTrampoline( b3ShapeId id, void* ctx )
 	return b3RecReplayOverlapTrampoline( id, ctx );
 }
 
-static float b3RecReplayCastTrampoline( b3ShapeId id, b3Pos point, b3Vec3 normal, float fraction, uint64_t userMaterialId,
+static float b3RecReplayCastTrampoline( b3ShapeId id, b3Pos point, b3Vec3 normal, float fraction, uint64_t userMaterial,
 										int triangleIndex, int childIndex, void* ctx )
 {
 	b3RecReplayQueryCtx* rc = ctx;
@@ -1933,7 +1932,7 @@ static float b3RecReplayCastTrampoline( b3ShapeId id, b3Pos point, b3Vec3 normal
 	// from the origin.
 	if ( id.index1 != h->id.index1 || id.generation != h->id.generation ||
 		 b3RecVec3Differs( b3SubPos( point, h->point ), b3Vec3_zero ) || b3RecVec3Differs( normal, h->normal ) ||
-		 b3RecF32Differs( fraction, h->fraction ) || userMaterialId != h->userMaterialId || triangleIndex != h->triangleIndex ||
+		 b3RecF32Differs( fraction, h->fraction ) || userMaterial != h->userMaterial || triangleIndex != h->triangleIndex ||
 		 childIndex != h->childIndex )
 	{
 		rc->rdr->diverged = true;
@@ -1991,11 +1990,12 @@ static void b3RecStashProxy( b3RecDrawQuery* q, const b3ShapeProxy* proxy )
 
 // Tight world-space bounds of a query's swept geometry, so the viewer can frame any query and not
 // just the overlap AABB. Mover and proxy points are origin relative. A cast sweeps the shape from the
-// origin to origin plus translation. The overlap AABB is already a world-space box.
+// origin to origin plus translation.
 static void b3RecComputeQueryBounds( b3RecDrawQuery* q )
 {
 	if ( q->kind == B3_RECQ_OVERLAP_AABB )
 	{
+		q->aabb = b3OffsetAABB( q->aabb, q->origin );
 		return;
 	}
 
@@ -2057,17 +2057,17 @@ static void b3RecDispatch_QueryOverlapAABB( const b3RecArgs_QueryOverlapAABB* a,
 		rdr->hits[i].id = b3RecMakeShapeId( rdr, b3RecR_SHAPEID( rdr ) );
 		rdr->hits[i].userReturnB = b3RecR_BOOL( rdr );
 	}
-	(void)b3RecR_TREESTATS( rdr );
 	if ( !rdr->ok )
 		return;
 	b3RecReplayQueryCtx rc = { rdr, rdr->hits, (int)n, 0 };
-	b3World_OverlapAABB( rdr->replayWorldId, a->aabb, a->filter, b3RecReplayOverlapTrampoline, &rc );
+	b3World_OverlapAABB( rdr->replayWorldId, a->origin, a->aabb, a->filter, b3RecReplayOverlapTrampoline, &rc );
 	if ( rc.cursor != (int)n )
 		rdr->diverged = true;
 	if ( rdr->owner )
 	{
 		b3RecDrawQuery* q = b3RecStashQueryBegin( rdr->owner, B3_RECQ_OVERLAP_AABB, rdr->hits, (int)n );
 		q->filter = a->filter;
+		q->origin = a->origin;
 		q->aabb = a->aabb;
 		b3RecComputeQueryBounds( q );
 	}
@@ -2084,7 +2084,6 @@ static void b3RecDispatch_QueryOverlapShape( const b3RecArgs_QueryOverlapShape* 
 		rdr->hits[i].id = b3RecMakeShapeId( rdr, b3RecR_SHAPEID( rdr ) );
 		rdr->hits[i].userReturnB = b3RecR_BOOL( rdr );
 	}
-	(void)b3RecR_TREESTATS( rdr );
 	if ( !rdr->ok )
 		return;
 	b3RecReplayQueryCtx rc = { rdr, rdr->hits, (int)n, 0 };
@@ -2113,12 +2112,11 @@ static void b3RecDispatch_QueryCastRay( const b3RecArgs_QueryCastRay* a, b3RecRe
 		rdr->hits[i].point = b3RecR_POSITION( rdr );
 		rdr->hits[i].normal = b3RecR_VEC3( rdr );
 		rdr->hits[i].fraction = b3RecR_F32( rdr );
-		rdr->hits[i].userMaterialId = b3RecR_U64( rdr );
+		rdr->hits[i].userMaterial = b3RecR_U64( rdr );
 		rdr->hits[i].triangleIndex = b3RecR_I32( rdr );
 		rdr->hits[i].childIndex = b3RecR_I32( rdr );
 		rdr->hits[i].userReturnF = b3RecR_F32( rdr );
 	}
-	(void)b3RecR_TREESTATS( rdr );
 	if ( !rdr->ok )
 		return;
 	b3RecReplayQueryCtx rc = { rdr, rdr->hits, (int)n, 0 };
@@ -2147,12 +2145,11 @@ static void b3RecDispatch_QueryCastShape( const b3RecArgs_QueryCastShape* a, b3R
 		rdr->hits[i].point = b3RecR_POSITION( rdr );
 		rdr->hits[i].normal = b3RecR_VEC3( rdr );
 		rdr->hits[i].fraction = b3RecR_F32( rdr );
-		rdr->hits[i].userMaterialId = b3RecR_U64( rdr );
+		rdr->hits[i].userMaterial = b3RecR_U64( rdr );
 		rdr->hits[i].triangleIndex = b3RecR_I32( rdr );
 		rdr->hits[i].childIndex = b3RecR_I32( rdr );
 		rdr->hits[i].userReturnF = b3RecR_F32( rdr );
 	}
-	(void)b3RecR_TREESTATS( rdr );
 	if ( !rdr->ok )
 		return;
 	b3RecReplayQueryCtx rc = { rdr, rdr->hits, (int)n, 0 };
@@ -2181,7 +2178,7 @@ static void b3RecDispatch_QueryCastRayClosest( const b3RecArgs_QueryCastRayClose
 		 ( got.hit &&
 		   ( got.shapeId.index1 != recId.index1 || got.shapeId.generation != recId.generation ||
 			 b3RecVec3Differs( b3SubPos( got.point, rec.point ), b3Vec3_zero ) || b3RecVec3Differs( got.normal, rec.normal ) ||
-			 b3RecF32Differs( got.fraction, rec.fraction ) || got.userMaterialId != rec.userMaterialId ) ) )
+			 b3RecF32Differs( got.fraction, rec.fraction ) || got.userMaterial != rec.userMaterial ) ) )
 	{
 		rdr->diverged = true;
 	}
@@ -2338,15 +2335,15 @@ static int b3RecDispatchOne( b3RecReader* rdr )
 
 // Public entry point
 
-bool b3ValidateReplay( const void* data, int size, int workerCount )
+bool b3ValidateRecording( const uint8_t* data, size_t size, int workerCount )
 {
-	b3RecPlayer* player = b3CreatePlayer( data, size, workerCount );
+	b3Replay* player = b3CreateReplay( data, size, workerCount );
 	if ( player == NULL )
 	{
 		return false;
 	}
 
-	while ( b3RecPlayer_StepFrame( player ) )
+	while ( b3Replay_StepFrame( player ) )
 	{
 		if ( player->rdr.diverged )
 		{
@@ -2355,11 +2352,11 @@ bool b3ValidateReplay( const void* data, int size, int workerCount )
 	}
 
 	bool ok = player->rdr.ok && player->rdr.diverged == false;
-	b3DestroyPlayer( player );
+	b3DestroyReplay( player );
 	return ok;
 }
 
-// b3RecPlayer implementation
+// b3Replay implementation
 
 #define B3_REC_KEYFRAME_INTERVAL_DEFAULT 16
 #define B3_REC_KEYFRAME_BUDGET_DEFAULT ( (size_t)512 * 1024 * 1024 )
@@ -2393,13 +2390,13 @@ static void b3RecGrow( void** data, int* capacity, int need, int keep, int elemS
 // Block B: per-frame query store helpers. Forward declared above the query dispatchers, which run
 // before the player struct is defined, so the player-dereferencing code lives here.
 
-static void b3RecGrowFrameQueries( b3RecPlayer* player )
+static void b3RecGrowFrameQueries( b3Replay* player )
 {
 	b3RecGrow( (void**)&player->frameQueries, &player->frameQueryCap, player->frameQueryCount + 1, player->frameQueryCount,
 			   (int)sizeof( b3RecDrawQuery ) );
 }
 
-static void b3RecGrowFrameHits( b3RecPlayer* player, int need )
+static void b3RecGrowFrameHits( b3Replay* player, int need )
 {
 	b3RecGrow( (void**)&player->frameHits, &player->frameHitCap, player->frameHitCount + need, player->frameHitCount,
 			   (int)sizeof( b3RecRecordedHit ) );
@@ -2407,7 +2404,7 @@ static void b3RecGrowFrameHits( b3RecPlayer* player, int need )
 
 // Push a draw record for one query and copy its hits into the per-frame store. Ids in hits[] are
 // already remapped to the replay world by the dispatcher.
-static b3RecDrawQuery* b3RecStashQueryBegin( b3RecPlayer* player, int kind, const b3RecRecordedHit* hits, int hitCount )
+static b3RecDrawQuery* b3RecStashQueryBegin( b3Replay* player, int kind, const b3RecRecordedHit* hits, int hitCount )
 {
 	b3RecGrowFrameQueries( player );
 	b3RecDrawQuery* q = &player->frameQueries[player->frameQueryCount];
@@ -2430,7 +2427,7 @@ static b3RecDrawQuery* b3RecStashQueryBegin( b3RecPlayer* player, int kind, cons
 }
 
 // Append a created body to the outliner list. Ordinals are creation order and never reused.
-static void b3RecTrackBodyCreate( b3RecPlayer* player, b3BodyId id )
+static void b3RecTrackBodyCreate( b3Replay* player, b3BodyId id )
 {
 	b3RecGrow( (void**)&player->bodyIds, &player->bodyIdCap, player->bodyIdCount + 1, player->bodyIdCount,
 			   (int)sizeof( b3BodyId ) );
@@ -2439,7 +2436,7 @@ static void b3RecTrackBodyCreate( b3RecPlayer* player, b3BodyId id )
 }
 
 // Leave a hole so later ordinals do not shift, keeping a stored selection stable.
-static void b3RecTrackBodyDestroy( b3RecPlayer* player, b3BodyId id )
+static void b3RecTrackBodyDestroy( b3Replay* player, b3BodyId id )
 {
 	for ( int i = 0; i < player->bodyIdCount; ++i )
 	{
@@ -2453,7 +2450,7 @@ static void b3RecTrackBodyDestroy( b3RecPlayer* player, b3BodyId id )
 
 // Snapshot bodies are restored as a struct image and never hit the CreateBody hook the tracker keys
 // on, so the seed world must be walked once to populate the outliner list. Slot order is stable.
-static void b3RecSeedBodyIds( b3RecPlayer* player )
+static void b3RecSeedBodyIds( b3Replay* player )
 {
 	b3World* world = b3GetWorldFromId( player->rdr.replayWorldId );
 	player->bodyIdCount = 0;
@@ -2469,7 +2466,7 @@ static void b3RecSeedBodyIds( b3RecPlayer* player )
 }
 
 // Seed the outliner list from the current world and save it as the frame-0 restore copy.
-static void b3RecSeedFrame0BodyIds( b3RecPlayer* player )
+static void b3RecSeedFrame0BodyIds( b3Replay* player )
 {
 	b3RecSeedBodyIds( player );
 	if ( player->frame0BodyIds != NULL )
@@ -2680,7 +2677,7 @@ static bool b3RecLoadSlots( b3RecReader* rdr, const void* data, int size, uint64
 }
 
 // Walk the op stream once without dispatching: count Step ops and grab the first step's tuning.
-static void b3RecScanFile( b3RecPlayer* player )
+static void b3RecScanFile( b3Replay* player )
 {
 	const uint8_t* data = player->data;
 	int size = player->registryEnd;
@@ -2740,7 +2737,7 @@ static void b3FreeKeyframe( b3RecKeyframe* kf )
 // b3SerializeWorld. Each slot becomes one entry with id == slot index, even byte-identical slots that
 // a hash collision left undeduplicated in an already-recorded file. b3SerializeWorld then resolves a
 // live blob back to a valid slot index via the registry's exact dedup, so capture never grows it.
-static void b3RecSeedKeyframeRegistry( b3RecPlayer* player )
+static void b3RecSeedKeyframeRegistry( b3Replay* player )
 {
 	b3GeometryRegistry* reg = &player->keyframeRec->registry;
 	for ( int i = 0; i < player->rdr.slotCount; ++i )
@@ -2756,7 +2753,7 @@ static void b3RecSeedKeyframeRegistry( b3RecPlayer* player )
 
 // Capture a restore-point keyframe for the just-completed frame. rdr.cursor already points to
 // the next frame's Step op.
-static void b3RecCaptureKeyframe( b3RecPlayer* player )
+static void b3RecCaptureKeyframe( b3Replay* player )
 {
 	b3World* world = b3GetWorldFromId( player->rdr.replayWorldId );
 	b3RecBuffer buf = { 0 };
@@ -2831,7 +2828,7 @@ static void b3RecCaptureKeyframe( b3RecPlayer* player )
 }
 
 // Restore the world in-place from a keyframe image.
-static void b3RecPlayerRestoreKeyframe( b3RecPlayer* player, const b3RecKeyframe* kf )
+static void b3RecPlayerRestoreKeyframe( b3Replay* player, const b3RecKeyframe* kf )
 {
 	b3World* world = b3GetWorldFromId( player->rdr.replayWorldId );
 	if ( b3DeserializeIntoShell( kf->image, kf->imageSize, world, &player->rdr ) == false )
@@ -2858,7 +2855,7 @@ static void b3RecPlayerRestoreKeyframe( b3RecPlayer* player, const b3RecKeyframe
 
 // Create a replay world carrying the host debug-shape callbacks. Every world the player
 // stands up funnels through here so the sample renderer can draw replayed shapes.
-static b3WorldId b3RecPlayerCreateWorld( const b3RecPlayer* player )
+static b3WorldId b3RecPlayerCreateWorld( const b3Replay* player )
 {
 	b3WorldDef worldDef = b3DefaultWorldDef();
 	worldDef.createDebugShape = player->createDebugShape;
@@ -2870,56 +2867,57 @@ static b3WorldId b3RecPlayerCreateWorld( const b3RecPlayer* player )
 	return b3CreateWorld( &worldDef );
 }
 
-b3RecPlayer* b3CreatePlayer( const void* data, int size, int workerCount )
+b3Replay* b3CreateReplay( const uint8_t* data, size_t size, int workerCount )
 {
-	if ( data == NULL || size < (int)sizeof( b3RecHeader ) )
+	if ( data == NULL || size < sizeof( b3RecHeader ) || size > (size_t)INT_MAX )
 	{
-		printf( "b3RecPlayer_Create: recording too small\n" );
+		printf( "b3CreateReplay: recording size invalid\n" );
 		return NULL;
 	}
+	int byteSize = (int)size;
 
 	b3RecHeader hdr;
 	memcpy( &hdr, data, sizeof( hdr ) );
 
 	if ( hdr.magic != B3_REC_MAGIC )
 	{
-		printf( "b3RecPlayer_Create: bad magic 0x%08X\n", hdr.magic );
+		printf( "b3CreateReplay: bad magic 0x%08X\n", hdr.magic );
 		return NULL;
 	}
 	// Only the major version is breaking. Minor bumps are additive op-stream changes that keep the
 	// header shape, and the dispatcher skips opcodes it doesn't know, so a minor mismatch still loads.
 	if ( hdr.versionMajor != B3_REC_VERSION_MAJOR )
 	{
-		printf( "b3RecPlayer_Create: version mismatch %u.%u vs %u.%u\n", hdr.versionMajor, hdr.versionMinor, B3_REC_VERSION_MAJOR,
+		printf( "b3CreateReplay: version mismatch %u.%u vs %u.%u\n", hdr.versionMajor, hdr.versionMinor, B3_REC_VERSION_MAJOR,
 				B3_REC_VERSION_MINOR );
 		return NULL;
 	}
 	if ( hdr.pointerWidth != (uint8_t)sizeof( void* ) )
 	{
-		printf( "b3RecPlayer_Create: pointer width mismatch %u vs %u\n", hdr.pointerWidth, (unsigned)sizeof( void* ) );
+		printf( "b3CreateReplay: pointer width mismatch %u vs %u\n", hdr.pointerWidth, (unsigned)sizeof( void* ) );
 		return NULL;
 	}
 	if ( hdr.bigEndian != 0 )
 	{
-		printf( "b3RecPlayer_Create: big-endian recording not supported\n" );
+		printf( "b3CreateReplay: big-endian recording not supported\n" );
 		return NULL;
 	}
 
 	// Every recording is snapshot-seeded: the seed blob sits between the header and the op stream.
 	if ( hdr.snapshotSize == 0 )
 	{
-		printf( "b3RecPlayer_Create: missing snapshot seed\n" );
+		printf( "b3CreateReplay: missing snapshot seed\n" );
 		return NULL;
 	}
 
 	// snapshotSize and registryOffset are 64-bit and come from the file. Validate in 64-bit so a
 	// hostile value can't wrap when narrowed to int, then narrow once the bounds are known good.
 	uint64_t headerEnd64 = (uint64_t)sizeof( b3RecHeader ) + hdr.snapshotSize;
-	uint64_t registryEnd64 = ( hdr.registryOffset != 0 ) ? hdr.registryOffset : (uint64_t)size;
+	uint64_t registryEnd64 = ( hdr.registryOffset != 0 ) ? hdr.registryOffset : (uint64_t)byteSize;
 
-	if ( headerEnd64 < sizeof( b3RecHeader ) || headerEnd64 > registryEnd64 || registryEnd64 > (uint64_t)size )
+	if ( headerEnd64 < sizeof( b3RecHeader ) || headerEnd64 > registryEnd64 || registryEnd64 > (uint64_t)byteSize )
 	{
-		printf( "b3RecPlayer_Create: corrupt offsets\n" );
+		printf( "b3CreateReplay: corrupt offsets\n" );
 		return NULL;
 	}
 
@@ -2927,14 +2925,14 @@ b3RecPlayer* b3CreatePlayer( const void* data, int size, int workerCount )
 	int registryEnd = (int)registryEnd64;
 
 	// Own a private copy so the caller can free their buffer right away.
-	uint8_t* copy = b3Alloc( (size_t)size );
-	memcpy( copy, data, (size_t)size );
+	uint8_t* copy = b3Alloc( size );
+	memcpy( copy, data, size );
 
-	b3RecPlayer* player = b3Alloc( sizeof( b3RecPlayer ) );
-	memset( player, 0, sizeof( b3RecPlayer ) );
+	b3Replay* player = b3Alloc( sizeof( b3Replay ) );
+	memset( player, 0, sizeof( b3Replay ) );
 
 	player->data = copy;
-	player->size = size;
+	player->size = byteSize;
 	player->headerEnd = headerEnd;
 	player->registryEnd = registryEnd;
 	player->lengthScale = hdr.lengthScale;
@@ -2962,12 +2960,12 @@ b3RecPlayer* b3CreatePlayer( const void* data, int size, int workerCount )
 	b3RecScanFile( player );
 
 	// Create the replay world. Debug-shape callbacks are NULL here; the sample wires
-	// them right after Create via b3RecPlayer_SetDebugShapeCallbacks, which rebuilds.
+	// them right after Create via b3Replay_SetDebugShapeCallbacks, which rebuilds.
 	b3WorldId worldId = b3RecPlayerCreateWorld( player );
 
 	// Initialize the reader.
 	player->rdr.data = copy;
-	player->rdr.size = size;
+	player->rdr.size = byteSize;
 	player->rdr.cursor = headerEnd;
 	player->rdr.replayWorldId = worldId;
 	player->rdr.ok = true;
@@ -2975,11 +2973,11 @@ b3RecPlayer* b3CreatePlayer( const void* data, int size, int workerCount )
 	player->rdr.owner = player;
 
 	// Load the trailing geometry registry.
-	if ( !b3RecLoadSlots( &player->rdr, copy, size, hdr.registryOffset, hdr.registryByteCount ) )
+	if ( !b3RecLoadSlots( &player->rdr, copy, byteSize, hdr.registryOffset, hdr.registryByteCount ) )
 	{
 		b3DestroyWorld( worldId );
-		b3Free( copy, (size_t)size );
-		b3Free( player, sizeof( b3RecPlayer ) );
+		b3Free( copy, size );
+		b3Free( player, sizeof( b3Replay ) );
 		return NULL;
 	}
 
@@ -2991,7 +2989,7 @@ b3RecPlayer* b3CreatePlayer( const void* data, int size, int workerCount )
 		b3World* replayWorld = b3GetWorldFromId( worldId );
 		if ( b3DeserializeIntoShell( copy + snapStart, snapSize, replayWorld, &player->rdr ) == false )
 		{
-			printf( "b3RecPlayer_Create: snapshot deserialization failed\n" );
+			printf( "b3CreateReplay: snapshot deserialization failed\n" );
 			b3DestroyWorld( worldId );
 			b3RecFreeSlots( player->rdr.slots, player->rdr.slotCount );
 			if ( player->rdr.tags != NULL )
@@ -3004,7 +3002,7 @@ b3RecPlayer* b3CreatePlayer( const void* data, int size, int workerCount )
 				b3Free( player->rdr.tagMap, sizeof( b3RecTagLookup ) );
 			}
 			b3Free( copy, (size_t)size );
-			b3Free( player, sizeof( b3RecPlayer ) );
+			b3Free( player, sizeof( b3Replay ) );
 			return NULL;
 		}
 		player->rdr.cursor = headerEnd;
@@ -3024,7 +3022,7 @@ b3RecPlayer* b3CreatePlayer( const void* data, int size, int workerCount )
 	return player;
 }
 
-void b3DestroyPlayer( b3RecPlayer* player )
+void b3DestroyReplay( b3Replay* player )
 {
 	if ( player == NULL )
 	{
@@ -3105,10 +3103,10 @@ void b3DestroyPlayer( b3RecPlayer* player )
 	// Restore the global length scale.
 	b3SetLengthUnitsPerMeter( player->previousLengthScale );
 
-	b3Free( player, sizeof( b3RecPlayer ) );
+	b3Free( player, sizeof( b3Replay ) );
 }
 
-bool b3RecPlayer_StepFrame( b3RecPlayer* player )
+bool b3Replay_StepFrame( b3Replay* player )
 {
 	// This is never true when full stepping
 	player->atPreStep = false;
@@ -3174,7 +3172,7 @@ bool b3RecPlayer_StepFrame( b3RecPlayer* player )
 	}
 }
 
-void b3RecPlayer_SubStepFrame( b3RecPlayer* player )
+void b3Replay_SubStepFrame( b3Replay* player )
 {
 	if ( player->atEnd )
 	{
@@ -3259,7 +3257,7 @@ void b3RecPlayer_SubStepFrame( b3RecPlayer* player )
 	}
 }
 
-void b3RecPlayer_Restart( b3RecPlayer* player )
+void b3Replay_Restart( b3Replay* player )
 {
 	// Restore the frame-0 image in place so the replay world id stays stable across a restart or
 	// backward scrub. Stepping resumes at the first Step, which rebuilds the body list deterministically.
@@ -3291,7 +3289,7 @@ void b3RecPlayer_Restart( b3RecPlayer* player )
 	}
 }
 
-void b3RecPlayer_SeekFrame( b3RecPlayer* player, int targetFrame )
+void b3Replay_SeekFrame( b3Replay* player, int targetFrame )
 {
 	if ( player == NULL )
 	{
@@ -3325,7 +3323,7 @@ void b3RecPlayer_SeekFrame( b3RecPlayer* player, int targetFrame )
 		}
 		else
 		{
-			b3RecPlayer_Restart( player );
+			b3Replay_Restart( player );
 		}
 	}
 	else if ( best != NULL && best->frame > player->frame )
@@ -3334,62 +3332,62 @@ void b3RecPlayer_SeekFrame( b3RecPlayer* player, int targetFrame )
 		b3RecPlayerRestoreKeyframe( player, best );
 	}
 
-	while ( player->frame < targetFrame && b3RecPlayer_StepFrame( player ) )
+	while ( player->frame < targetFrame && b3Replay_StepFrame( player ) )
 	{
 	}
 }
 
-b3WorldId b3RecPlayer_GetWorldId( const b3RecPlayer* player )
+b3WorldId b3Replay_GetWorld( const b3Replay* player )
 {
 	return player != NULL ? player->rdr.replayWorldId : b3_nullWorldId;
 }
 
-int b3RecPlayer_GetFrame( const b3RecPlayer* player )
+int b3Replay_GetFrame( const b3Replay* player )
 {
 	return player != NULL ? player->frame : 0;
 }
 
-int b3RecPlayer_GetFrameCount( const b3RecPlayer* player )
+int b3Replay_GetFrameCount( const b3Replay* player )
 {
 	return player != NULL ? player->frameCount : 0;
 }
 
-bool b3RecPlayer_IsAtEnd( const b3RecPlayer* player )
+bool b3Replay_IsAtEnd( const b3Replay* player )
 {
 	return player != NULL ? player->atEnd : true;
 }
 
-bool b3RecPlayer_IsAtPreStep( const b3RecPlayer* player )
+bool b3Replay_IsAtPreStep( const b3Replay* player )
 {
 	return player != NULL ? player->atPreStep : false;
 }
 
-bool b3RecPlayer_HasDiverged( const b3RecPlayer* player )
+bool b3Replay_HasDiverged( const b3Replay* player )
 {
 	return player != NULL ? player->rdr.diverged : false;
 }
 
-b3RecPlayerInfo b3RecPlayer_GetInfo( const b3RecPlayer* player )
+b3ReplayInfo b3Replay_GetInfo( const b3Replay* player )
 {
-	b3RecPlayerInfo info = { 0 };
+	b3ReplayInfo info = { 0 };
 	if ( player != NULL )
 	{
 		info.frameCount = player->frameCount;
 		info.workerCount = player->recordedWorkerCount;
 		info.timeStep = player->recordedDt;
 		info.subStepCount = player->recordedSubStepCount;
-		info.lengthScale = player->lengthScale;
+		info.lengthUnitsPerMeter = player->lengthScale;
 		info.bounds = player->bounds;
 	}
 	return info;
 }
 
-int b3RecPlayer_GetDivergeFrame( const b3RecPlayer* player )
+int b3Replay_GetDivergeFrame( const b3Replay* player )
 {
 	return player != NULL ? player->divergeFrame : -1;
 }
 
-void b3RecPlayer_SetWorkerCount( b3RecPlayer* player, int count )
+void b3Replay_SetWorkerCount( b3Replay* player, int count )
 {
 	if ( player == NULL )
 	{
@@ -3407,7 +3405,7 @@ void b3RecPlayer_SetWorkerCount( b3RecPlayer* player, int count )
 	}
 }
 
-void b3RecPlayer_SetKeyframePolicy( b3RecPlayer* player, size_t budgetBytes, int minIntervalFrames )
+void b3Replay_SetKeyframePolicy( b3Replay* player, size_t budgetBytes, int minIntervalFrames )
 {
 	if ( player == NULL )
 	{
@@ -3433,32 +3431,32 @@ void b3RecPlayer_SetKeyframePolicy( b3RecPlayer* player, size_t budgetBytes, int
 	player->lastKeyframeFrame = 0;
 }
 
-size_t b3RecPlayer_GetKeyframeBudget( const b3RecPlayer* player )
+size_t b3Replay_GetKeyframeBudget( const b3Replay* player )
 {
 	return player != NULL ? player->keyframeBudget : 0;
 }
 
-int b3RecPlayer_GetKeyframeMinInterval( const b3RecPlayer* player )
+int b3Replay_GetKeyframeMinInterval( const b3Replay* player )
 {
 	return player != NULL ? player->keyframeMinInterval : 0;
 }
 
-int b3RecPlayer_GetKeyframeInterval( const b3RecPlayer* player )
+int b3Replay_GetKeyframeInterval( const b3Replay* player )
 {
 	return player != NULL ? player->keyframeInterval : 0;
 }
 
-size_t b3RecPlayer_GetKeyframeBytes( const b3RecPlayer* player )
+size_t b3Replay_GetKeyframeByteCount( const b3Replay* player )
 {
 	return player != NULL ? player->keyframeBytes : 0;
 }
 
-int b3RecPlayer_GetBodyCount( const b3RecPlayer* player )
+int b3Replay_GetBodyCount( const b3Replay* player )
 {
 	return player != NULL ? player->bodyIdCount : 0;
 }
 
-b3BodyId b3RecPlayer_GetBodyId( const b3RecPlayer* player, int index )
+b3BodyId b3Replay_GetBody( const b3Replay* player, int index )
 {
 	if ( player == NULL || index < 0 || index >= player->bodyIdCount )
 	{
@@ -3474,10 +3472,10 @@ static b3HexColor b3RecQuerySelColor( bool selected, b3HexColor base )
 }
 
 // Highlight each reported overlap shape by its AABB. Skip any destroyed since the query, per the
-// b3Shape_GetAABB contract that overlap results may contain stale shapes.
-static void b3RecDrawHitBounds( const b3RecPlayer* player, const b3RecDrawQuery* q, b3DebugDraw* draw, b3HexColor color )
+// b3Shape_GetBounds contract that overlap results may contain stale shapes.
+static void b3RecDrawHitBounds( const b3Replay* player, const b3RecDrawQuery* q, b3DebugDraw* draw, b3HexColor color )
 {
-	if ( draw->DrawBoundsFcn == NULL )
+	if ( draw->drawBoundsFcn == NULL )
 	{
 		return;
 	}
@@ -3488,7 +3486,7 @@ static void b3RecDrawHitBounds( const b3RecPlayer* player, const b3RecDrawQuery*
 		{
 			continue;
 		}
-		draw->DrawBoundsFcn( b3Shape_GetAABB( id ), color, draw->context );
+		draw->drawBoundsFcn( b3Shape_GetBounds( id ), color, draw->context );
 	}
 }
 
@@ -3502,35 +3500,35 @@ static void b3RecDrawProxy( b3DebugDraw* draw, b3Pos basePos, const b3RecDrawQue
 		b3Pos p = b3OffsetPos( basePos, q->proxyPoints[0] );
 		if ( q->proxyRadius > 0.0f )
 		{
-			if ( draw->DrawSphereFcn )
+			if ( draw->drawSphereFcn )
 			{
-				draw->DrawSphereFcn( p, q->proxyRadius, color, 0.5f, draw->context );
+				draw->drawSphereFcn( p, q->proxyRadius, color, 0.5f, draw->context );
 			}
 		}
-		else if ( draw->DrawPointFcn )
+		else if ( draw->drawPointFcn )
 		{
-			draw->DrawPointFcn( p, 10.0f, color, draw->context );
+			draw->drawPointFcn( p, 10.0f, color, draw->context );
 		}
 	}
 	else if ( q->proxyCount == 2 && q->proxyRadius > 0.0f )
 	{
-		if ( draw->DrawCapsuleFcn )
+		if ( draw->drawCapsuleFcn )
 		{
 			b3Pos p1 = b3OffsetPos( basePos, q->proxyPoints[0] );
 			b3Pos p2 = b3OffsetPos( basePos, q->proxyPoints[1] );
-			draw->DrawCapsuleFcn( p1, p2, q->proxyRadius, color, 0.5f, draw->context );
+			draw->drawCapsuleFcn( p1, p2, q->proxyRadius, color, 0.5f, draw->context );
 		}
 	}
-	else if ( q->proxyCount >= 2 && draw->DrawPointFcn )
+	else if ( q->proxyCount >= 2 && draw->drawPointFcn )
 	{
 		for ( int i = 0; i < q->proxyCount; ++i )
 		{
-			draw->DrawPointFcn( b3OffsetPos( basePos, q->proxyPoints[i] ), 6.0f, color, draw->context );
+			draw->drawPointFcn( b3OffsetPos( basePos, q->proxyPoints[i] ), 6.0f, color, draw->context );
 		}
 	}
 }
 
-void b3RecPlayer_DrawFrameQueries( b3RecPlayer* player, b3DebugDraw* draw, int queryIndex, int selectedIndex )
+void b3Replay_DrawFrameQueries( const b3Replay* player, b3DebugDraw* draw, int queryIndex, int selectedIndex )
 {
 	if ( player == NULL || draw == NULL )
 	{
@@ -3556,20 +3554,20 @@ void b3RecPlayer_DrawFrameQueries( b3RecPlayer* player, b3DebugDraw* draw, int q
 			{
 				b3Pos origin = q->origin;
 				b3Pos end = b3OffsetPos( origin, q->translation );
-				if ( draw->DrawSegmentFcn )
+				if ( draw->drawSegmentFcn )
 				{
-					draw->DrawSegmentFcn( origin, end, b3RecQuerySelColor( selected, b3_colorYellow ), draw->context );
+					draw->drawSegmentFcn( origin, end, b3RecQuerySelColor( selected, b3_colorYellow ), draw->context );
 				}
 				for ( int hi = q->hitStart; hi < q->hitStart + q->hitCount; ++hi )
 				{
 					const b3RecRecordedHit* h = &player->frameHits[hi];
-					if ( draw->DrawPointFcn )
+					if ( draw->drawPointFcn )
 					{
-						draw->DrawPointFcn( h->point, 4.0f, b3RecQuerySelColor( selected, b3_colorYellow ), draw->context );
+						draw->drawPointFcn( h->point, 4.0f, b3RecQuerySelColor( selected, b3_colorYellow ), draw->context );
 					}
-					if ( draw->DrawSegmentFcn )
+					if ( draw->drawSegmentFcn )
 					{
-						draw->DrawSegmentFcn( h->point, b3OffsetPos( h->point, b3MulSV( 0.2f, h->normal ) ),
+						draw->drawSegmentFcn( h->point, b3OffsetPos( h->point, b3MulSV( 0.2f, h->normal ) ),
 											  b3RecQuerySelColor( selected, b3_colorYellowGreen ), draw->context );
 					}
 				}
@@ -3578,25 +3576,25 @@ void b3RecPlayer_DrawFrameQueries( b3RecPlayer* player, b3DebugDraw* draw, int q
 			case B3_RECQ_CAST_SHAPE:
 			{
 				// Draw the cast line and the proxy at its start, then each hit point and normal.
-				if ( draw->DrawSegmentFcn )
+				if ( draw->drawSegmentFcn )
 				{
-					draw->DrawSegmentFcn( q->origin, b3OffsetPos( q->origin, q->translation ),
+					draw->drawSegmentFcn( q->origin, b3OffsetPos( q->origin, q->translation ),
 										  b3RecQuerySelColor( selected, b3_colorSkyBlue ), draw->context );
 				}
 				b3RecDrawProxy( draw, q->origin, q, b3RecQuerySelColor( selected, b3_colorLightGreen ) );
 				for ( int hi = q->hitStart; hi < q->hitStart + q->hitCount; ++hi )
 				{
 					const b3RecRecordedHit* h = &player->frameHits[hi];
-					if ( draw->DrawPointFcn )
+					if ( draw->drawPointFcn )
 					{
-						draw->DrawPointFcn( h->point, 4.0f, b3RecQuerySelColor( selected, b3_colorSkyBlue ), draw->context );
+						draw->drawPointFcn( h->point, 4.0f, b3RecQuerySelColor( selected, b3_colorSkyBlue ), draw->context );
 					}
-					if ( draw->DrawSegmentFcn )
+					if ( draw->drawSegmentFcn )
 					{
-						draw->DrawSegmentFcn( h->point, b3OffsetPos( h->point, b3MulSV( 0.2f, h->normal ) ),
+						draw->drawSegmentFcn( h->point, b3OffsetPos( h->point, b3MulSV( 0.2f, h->normal ) ),
 											  b3RecQuerySelColor( selected, b3_colorLightSkyBlue ), draw->context );
 					}
-					if ( draw->DrawSphereFcn )
+					if ( draw->drawSphereFcn )
 					{
 						b3Pos p = b3OffsetPos( q->origin, b3MulSV( h->fraction, q->translation ) );
 						b3RecDrawProxy( draw, p, q, b3RecQuerySelColor( selected, b3_colorSkyBlue ) );
@@ -3609,16 +3607,16 @@ void b3RecPlayer_DrawFrameQueries( b3RecPlayer* player, b3DebugDraw* draw, int q
 				b3Pos c1 = b3OffsetPos( q->origin, q->mover.center1 );
 				b3Pos c2 = b3OffsetPos( q->origin, q->mover.center2 );
 				b3HexColor c = b3_colorLightSkyBlue;
-				if ( draw->DrawCapsuleFcn )
+				if ( draw->drawCapsuleFcn )
 				{
-					draw->DrawCapsuleFcn( c1, c2, q->mover.radius, b3RecQuerySelColor( selected, c ), 0.6f, draw->context );
+					draw->drawCapsuleFcn( c1, c2, q->mover.radius, b3RecQuerySelColor( selected, c ), 0.6f, draw->context );
 
 					if ( q->castFraction > 0.01f )
 					{
 						b3Vec3 d = b3MulSV( q->castFraction, q->translation );
 						c1 = b3OffsetPos( c1, d );
 						c2 = b3OffsetPos( c2, d );
-						draw->DrawCapsuleFcn( c1, c2, q->mover.radius, c, 0.3f, draw->context );
+						draw->drawCapsuleFcn( c1, c2, q->mover.radius, c, 0.3f, draw->context );
 					}
 				}
 				break;
@@ -3629,18 +3627,18 @@ void b3RecPlayer_DrawFrameQueries( b3RecPlayer* player, b3DebugDraw* draw, int q
 				b3Pos c1 = b3OffsetPos( q->origin, q->mover.center1 );
 				b3Pos c2 = b3OffsetPos( q->origin, q->mover.center2 );
 				b3HexColor c = b3_colorTan;
-				if ( draw->DrawCapsuleFcn )
+				if ( draw->drawCapsuleFcn )
 				{
-					draw->DrawCapsuleFcn( c1, c2, q->mover.radius, b3RecQuerySelColor( selected, c ), 0.6f, draw->context );
+					draw->drawCapsuleFcn( c1, c2, q->mover.radius, b3RecQuerySelColor( selected, c ), 0.6f, draw->context );
 				}
 
 				for ( int hi = q->hitStart; hi < q->hitStart + q->hitCount; ++hi )
 				{
 					const b3RecRecordedHit* h = &player->frameHits[hi];
 					b3Pos point = b3OffsetPos( q->origin, h->plane.point );
-					if ( draw->DrawSegmentFcn )
+					if ( draw->drawSegmentFcn )
 					{
-						draw->DrawSegmentFcn( point, b3OffsetPos( point, b3MulSV( 0.2f, h->plane.plane.normal ) ),
+						draw->drawSegmentFcn( point, b3OffsetPos( point, b3MulSV( 0.2f, h->plane.plane.normal ) ),
 											  b3RecQuerySelColor( selected, b3_colorOrange ), draw->context );
 					}
 				}
@@ -3649,9 +3647,9 @@ void b3RecPlayer_DrawFrameQueries( b3RecPlayer* player, b3DebugDraw* draw, int q
 
 			case B3_RECQ_OVERLAP_AABB:
 			{
-				if ( draw->DrawBoundsFcn )
+				if ( draw->drawBoundsFcn )
 				{
-					draw->DrawBoundsFcn( q->aabb, b3RecQuerySelColor( selected, b3_colorLimeGreen ), draw->context );
+					draw->drawBoundsFcn( q->aabb, b3RecQuerySelColor( selected, b3_colorLimeGreen ), draw->context );
 				}
 				b3RecDrawHitBounds( player, q, draw, b3RecQuerySelColor( selected, b3_colorMagenta ) );
 				break;
@@ -3667,9 +3665,9 @@ void b3RecPlayer_DrawFrameQueries( b3RecPlayer* player, b3DebugDraw* draw, int q
 				break;
 		}
 
-		// Label the selected query at its origin so it reads by name among the others. The overlap AABB
-		// has no origin, so anchor at the box center. Untagged queries (no key) rely on the color alone.
-		if ( selected && q->key != 0 && draw->DrawStringFcn != NULL )
+		// Label the selected query at its origin so it reads by name among the others. Untagged queries
+		// (no key) rely on the color alone.
+		if ( selected && q->key != 0 && draw->drawStringFcn != NULL )
 		{
 			const char* name = NULL;
 			uint64_t id = 0;
@@ -3699,7 +3697,7 @@ void b3RecPlayer_DrawFrameQueries( b3RecPlayer* player, b3DebugDraw* draw, int q
 			b3Pos labelPos = q->origin;
 			if ( q->kind == B3_RECQ_OVERLAP_AABB )
 			{
-				labelPos = b3ToPos( b3AABB_Center( q->aabb ) );
+				labelPos = b3ToPos( b3AABB_GetCenter( q->aabb ) );
 			}
 			else if ( q->kind == B3_RECQ_CAST_MOVER || q->kind == B3_RECQ_COLLIDE_MOVER )
 			{
@@ -3709,31 +3707,31 @@ void b3RecPlayer_DrawFrameQueries( b3RecPlayer* player, b3DebugDraw* draw, int q
 				b3Vec3 dir = b3Normalize( b3SubPos( c2, c1 ) );
 				labelPos = b3OffsetPos( c2, b3MulSV( 1.25f * q->mover.radius, dir ) );
 			}
-			draw->DrawStringFcn( labelPos, label, b3_colorWhite, draw->context );
+			draw->drawStringFcn( labelPos, label, b3_colorWhite, draw->context );
 		}
 	}
 }
 
-// The internal b3RecQueryKind values match the public b3RecQueryType, so the kind copies across as a
+// The internal b3RecQueryKind values match the public b3ReplayQueryType, so the kind copies across as a
 // plain cast. Pin the first and last kinds to catch enum drift.
-_Static_assert( b3_recQueryOverlapAABB == 0 && B3_RECQ_OVERLAP_AABB == 0, "query type enum drift" );
-_Static_assert( b3_recQueryCollideMover == 6 && B3_RECQ_COLLIDE_MOVER == 6, "query type enum drift" );
+_Static_assert( b3_replayQueryOverlapAABB == 0 && B3_RECQ_OVERLAP_AABB == 0, "query type enum drift" );
+_Static_assert( b3_replayQueryCollideMover == 6 && B3_RECQ_COLLIDE_MOVER == 6, "query type enum drift" );
 
-int b3RecPlayer_GetFrameQueryCount( const b3RecPlayer* player )
+int b3Replay_GetFrameQueryCount( const b3Replay* player )
 {
 	return player != NULL ? player->frameQueryCount : 0;
 }
 
-b3RecQueryInfo b3RecPlayer_GetFrameQuery( const b3RecPlayer* player, int index )
+b3ReplayQueryInfo b3Replay_GetFrameQuery( const b3Replay* player, int index )
 {
-	b3RecQueryInfo info = { 0 };
+	b3ReplayQueryInfo info = { 0 };
 	if ( player == NULL || index < 0 || index >= player->frameQueryCount )
 	{
 		return info;
 	}
 
 	const b3RecDrawQuery* q = &player->frameQueries[index];
-	info.type = (b3RecQueryType)q->kind;
+	info.type = (b3ReplayQueryType)q->kind;
 	info.filter = q->filter;
 	info.aabb = q->aabb;
 	info.origin = q->origin;
@@ -3756,9 +3754,9 @@ b3RecQueryInfo b3RecPlayer_GetFrameQuery( const b3RecPlayer* player, int index )
 	return info;
 }
 
-b3RecQueryHit b3RecPlayer_GetFrameQueryHit( const b3RecPlayer* player, int queryIndex, int hitIndex )
+b3ReplayQueryHit b3Replay_GetFrameQueryHit( const b3Replay* player, int queryIndex, int hitIndex )
 {
-	b3RecQueryHit hit = { 0 };
+	b3ReplayQueryHit hit = { 0 };
 	if ( player == NULL || queryIndex < 0 || queryIndex >= player->frameQueryCount )
 	{
 		return hit;
@@ -3771,15 +3769,15 @@ b3RecQueryHit b3RecPlayer_GetFrameQueryHit( const b3RecPlayer* player, int query
 	}
 
 	const b3RecRecordedHit* h = &player->frameHits[q->hitStart + hitIndex];
-	hit.shape = h->id;
+	hit.shapeId = h->id;
 	hit.point = h->point;
 	hit.normal = h->normal;
 	hit.fraction = h->fraction;
 	return hit;
 }
 
-void b3RecPlayer_SetDebugShapeCallbacks( b3RecPlayer* player, b3CreateDebugShapeCallback* createDebugShape,
-										 b3DestroyDebugShapeCallback* destroyDebugShape, void* context )
+void b3Replay_SetDebugShapeCallbacks( b3Replay* player, b3CreateDebugShapeFcn* createDebugShape,
+										 b3DestroyDebugShapeFcn* destroyDebugShape, void* context )
 {
 	if ( player == NULL )
 	{

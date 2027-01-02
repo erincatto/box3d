@@ -95,7 +95,7 @@ public:
 			prismaticDef.base.localFrameA.p = b3Body_GetLocalPoint( groundId, anchor );
 			prismaticDef.base.localFrameB.p = b3Body_GetLocalPoint( m_platformId, anchor );
 			prismaticDef.maxMotorForce = 1000.0f;
-			prismaticDef.motorSpeed = 0.0f;
+			prismaticDef.motorVelocity = 0.0f;
 			prismaticDef.enableMotor = true;
 			prismaticDef.lowerTranslation = -10.0f;
 			prismaticDef.upperTranslation = 10.0f;
@@ -215,18 +215,9 @@ public:
 
 		if ( ImGui::Checkbox( "Enable", &m_isEnabled ) )
 		{
-			if ( m_isEnabled )
-			{
-				b3Body_Enable( m_attachmentId );
-				b3Body_Enable( m_secondPayloadId );
-				b3Body_Enable( m_floatingBodyId );
-			}
-			else
-			{
-				b3Body_Disable( m_attachmentId );
-				b3Body_Disable( m_secondPayloadId );
-				b3Body_Disable( m_floatingBodyId );
-			}
+			b3Body_SetEnabled( m_attachmentId, m_isEnabled );
+			b3Body_SetEnabled( m_secondPayloadId, m_isEnabled );
+			b3Body_SetEnabled( m_floatingBodyId, m_isEnabled );
 		}
 
 		return true;
@@ -343,7 +334,7 @@ public:
 		b3BoxHull box = b3MakeBoxHull( 1.0f, 0.05f, 0.1f );
 		b3CreateHullShape( m_bodyId, &shapeDef, cylinder );
 		b3CreateHullShape( m_bodyId, &shapeDef, &box.base );
-		b3Body_ApplyMassFromShapes( m_bodyId );
+		b3Body_UpdateMassFromShapes( m_bodyId );
 
 		// Set the angular velocity after creating the shapes and the local center of mass is fixed.
 		b3Body_SetAngularVelocity( m_bodyId, { 0.01f, 0.01f, 10.0f } );
@@ -732,13 +723,13 @@ public:
 	{
 		if ( ImGui::Button( "Teleport" ) )
 		{
-			b3Body_SetTransform( m_weebleId, { 0.0f, 5.0f, 0.0f }, b3MakeQuatFromAxisAngle( b3Vec3_axisZ, 0.95f * B3_PI ) );
+			b3Body_SetTransform( m_weebleId, { { 0.0f, 5.0f, 0.0f }, b3MakeQuatFromAxisAngle( b3Vec3_axisZ, 0.95f * B3_PI ) } );
 			b3Body_SetAwake( m_weebleId, true );
 		}
 
 		if ( ImGui::Button( "Explode" ) )
 		{
-			b3ExplosionDef def = b3DefaultExplosionDef();
+			b3Explosion def = b3DefaultExplosion();
 			def.position = m_explosionPosition;
 			def.radius = m_explosionRadius;
 			def.falloff = 0.1f;
@@ -847,14 +838,7 @@ public:
 			bool enabled = b3Body_IsEnabled( m_bodyIds[2] );
 			if ( ImGui::Checkbox( "Enable Link", &enabled ) )
 			{
-				if ( enabled )
-				{
-					b3Body_Enable( m_bodyIds[2] );
-				}
-				else
-				{
-					b3Body_Disable( m_bodyIds[2] );
-				}
+				b3Body_SetEnabled( m_bodyIds[2], enabled );
 			}
 		}
 
@@ -862,14 +846,7 @@ public:
 			bool enabled = b3Body_IsEnabled( m_ballId );
 			if ( ImGui::Checkbox( "Enable Ball", &enabled ) )
 			{
-				if ( enabled )
-				{
-					b3Body_Enable( m_ballId );
-				}
-				else
-				{
-					b3Body_Disable( m_ballId );
-				}
+				b3Body_SetEnabled( m_ballId, enabled );
 			}
 		}
 
@@ -1188,7 +1165,7 @@ public:
 			bodyDef.type = b3_dynamicBody;
 			bodyDef.gravityScale = 0.0f;
 			bodyDef.enableSleep = false;
-			bodyDef.fixedRotation = true;
+			bodyDef.isRotationFixed = true;
 
 			capsule.radius = 0.2f;
 			b3BodyId bodyId = b3CreateBody( m_worldId, &bodyDef );

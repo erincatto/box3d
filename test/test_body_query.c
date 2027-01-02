@@ -1003,7 +1003,7 @@ static int MoverTOIMatchesSweep( void )
 		input.sweepB.localCenter = b3Vec3_zero;
 		input.maxFraction = 1.0f;
 
-		b3TOIOutput raw = b3TimeOfImpact( &input );
+		b3TOIOutput raw = b3ComputeTimeOfImpact( &input );
 
 		if ( 0.0f < raw.fraction && raw.fraction < 1.0f )
 		{

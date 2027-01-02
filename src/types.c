@@ -51,12 +51,12 @@ b3WorldDef b3DefaultWorldDef( void )
 	def.restitutionThreshold = 1.0f * lengthUnits;
 	def.restitutionIterations = 2;
 	def.enableRestitutionPropagation = false;
-	def.contactSpeed = 3.0f * lengthUnits;
+	def.contactPushSpeed = 3.0f * lengthUnits;
 	def.contactHertz = 30.0f;
 	def.contactDampingRatio = 10.0f;
 
 	// 400 meters per second, faster than the speed of sound
-	def.maximumLinearSpeed = 400.0f * lengthUnits;
+	def.maxLinearSpeed = 400.0f * lengthUnits;
 
 	def.isotropicInertiaTolerance = 0.2f;
 
@@ -168,15 +168,15 @@ b3DebugDraw b3DefaultDebugDraw( void )
 	b3DebugDraw draw = { 0 };
 
 	// These allow the user to skip some implementations and not hit null exceptions.
-	draw.DrawShapeFcn = b3EmptyDrawShape;
-	draw.DrawSegmentFcn = b3EmptyDrawSegment;
-	draw.DrawTransformFcn = b3EmptyDrawTransform;
-	draw.DrawPointFcn = b3EmptyDrawPoint;
-	draw.DrawSphereFcn = b3EmptyDrawSphere;
-	draw.DrawCapsuleFcn = b3EmptyDrawCapsule;
-	draw.DrawBoundsFcn = b3EmptyDrawBounds;
-	draw.DrawBoxFcn = b3EmptyDrawBox;
-	draw.DrawStringFcn = b3EmptyDrawString;
+	draw.drawShapeFcn = b3EmptyDrawShape;
+	draw.drawSegmentFcn = b3EmptyDrawSegment;
+	draw.drawTransformFcn = b3EmptyDrawTransform;
+	draw.drawPointFcn = b3EmptyDrawPoint;
+	draw.drawSphereFcn = b3EmptyDrawSphere;
+	draw.drawCapsuleFcn = b3EmptyDrawCapsule;
+	draw.drawBoundsFcn = b3EmptyDrawBounds;
+	draw.drawBoxFcn = b3EmptyDrawBox;
+	draw.drawStringFcn = b3EmptyDrawString;
 
 	// Not too small, not too big.
 	float h = 100.0f * b3GetLengthUnitsPerMeter();

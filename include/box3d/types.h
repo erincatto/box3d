@@ -6,12 +6,12 @@
 #include "base.h"
 #include "constants.h"
 #include "id.h"
-#include "math_functions.h"
+#include "math_types.h"
 
 #include <stddef.h>
 #include <stdint.h>
 
-#define B3_DEFAULT_CATEGORY_BITS UINT64_MAX
+#define B3_DEFAULT_CATEGORY_BITS 1
 #define B3_DEFAULT_MASK_BITS UINT64_MAX
 
 /// The task type for the pull model.
@@ -35,21 +35,21 @@ B3_API const char* b3GetTaskTypeName( b3TaskType type );
 /// Task interface
 /// This is the prototype for a Box3D task. Your task system is expected to run this callback on a
 /// worker thread, exactly once per enqueue, passing back the same taskContext pointer supplied to
-/// b3EnqueueTaskCallback.
+/// b3EnqueueTaskFcn.
 /// @ingroup world
-typedef void b3TaskCallback( void* taskContext );
+typedef void b3TaskFcn( void* taskContext );
 
 /// These functions can be provided to Box3D to invoke a task system.
 /// Returns a pointer to the user's task object. May be nullptr. A nullptr indicates to Box3D that
 /// the work was executed serially within the callback and there is no need to call
-/// b3FinishTaskCallback. Otherwise the returned value must be non-null will be passed to
-/// b3FinishTaskCallback as the userTask.
+/// b3FinishTaskFcn. Otherwise the returned value must be non-null will be passed to
+/// b3FinishTaskFcn as the userTask.
 /// @param task the Box3D task to be called by the scheduler
 /// @param taskContext the Box3D context object that the scheduler must pass to the task
 /// @param userContext the scheduler context object that is opaque to Box3D
 /// @param taskType the task type that the scheduler can use for diagnostics
 /// @ingroup world
-typedef void* b3EnqueueTaskCallback( b3TaskCallback* task, void* taskContext, void* userContext, b3TaskType taskType );
+typedef void* b3EnqueueTaskFcn( b3TaskFcn* task, void* taskContext, void* userContext, b3TaskType taskType );
 
 /// Finishes a user task object that wraps a Box3D task. This must block until the task has
 /// completed. The step blocks here on the tasks it spawned, so b3World_Step holds its stack across
@@ -62,14 +62,14 @@ typedef void* b3EnqueueTaskCallback( b3TaskCallback* task, void* taskContext, vo
 /// task of each phase signals, which suits task systems that can launch work but cannot wait on a
 /// single task.
 /// @ingroup world
-typedef void b3FinishTaskCallback( void* userTask, void* userContext );
+typedef void b3FinishTaskFcn( void* userTask, void* userContext );
 
 /// A task in the pull model.
 /// @ingroup world
 typedef struct b3Task
 {
 	/// The task function.
-	b3TaskCallback* fcn;
+	b3TaskFcn* fcn;
 
 	/// The context that must be passed to the task function.
 	void* context;
@@ -106,22 +106,21 @@ typedef struct b3DebugShape b3DebugShape;
 /// efficiently. These user shapes are created and destroyed via callback so they can be bound to
 /// shape lifetime and scaling updates.
 /// @ingroup debug_draw
-typedef void* b3CreateDebugShapeCallback( const b3DebugShape* debugShape, void* userContext );
-typedef void b3DestroyDebugShapeCallback( void* userShape, void* userContext );
+typedef void* b3CreateDebugShapeFcn( const b3DebugShape* debugShape, void* userContext );
+typedef void b3DestroyDebugShapeFcn( void* userShape, void* userContext );
 
 /// Optional friction mixing callback. This intentionally provides no context objects because this
 /// is called from a worker thread.
 /// @warning This function should not attempt to modify Box3D state or user application state.
 /// @ingroup world
-typedef float b3FrictionCallback( float frictionA, uint64_t userMaterialIdA, float frictionB,
-								  uint64_t userMaterialIdB );
+typedef float b3FrictionFcn( float frictionA, uint64_t userMaterialA, float frictionB, uint64_t userMaterialB );
 
 /// Optional restitution mixing callback. This intentionally provides no context objects because
 /// this is called from a worker thread.
 /// @warning This function should not attempt to modify Box3D state or user application state.
 /// @ingroup world
-typedef float b3RestitutionCallback( float restitutionA, uint64_t userMaterialIdA, float restitutionB,
-									 uint64_t userMaterialIdB );
+typedef float b3RestitutionFcn( float restitutionA, uint64_t userMaterialA, float restitutionB,
+								uint64_t userMaterialB );
 
 /// Prototype for a contact filter callback.
 /// This is called when a contact pair is considered for collision. This allows you to
@@ -135,21 +134,6 @@ typedef float b3RestitutionCallback( float restitutionA, uint64_t userMaterialId
 /// @warning Do not attempt to modify the world inside this callback
 /// @ingroup world
 typedef bool b3CustomFilterFcn( b3ShapeId shapeIdA, b3ShapeId shapeIdB, void* context );
-
-/// Prototype for a pre-solve callback.
-/// This is called after a contact is updated. This allows you to inspect a
-/// collision before it goes to the solver.
-/// Notes:
-/// - this function must be thread-safe
-/// - this is only called if the shape has enabled pre-solve events
-/// - this may be called for awake dynamic bodies and sensors
-/// - this is not called for sensors
-/// Return false if you want to disable the contact this step
-/// This has limited information because it is used during CCD which does not have the
-/// full contact manifold.
-/// @warning Do not attempt to modify the world inside this callback
-/// @ingroup world
-typedef bool b3PreSolveFcn( b3ShapeId shapeIdA, b3ShapeId shapeIdB, b3Pos point, b3Vec3 normal, void* context );
 
 /// Prototype callback for overlap queries.
 /// Called for each shape found in the query.
@@ -169,7 +153,7 @@ typedef bool b3OverlapResultFcn( b3ShapeId shapeId, void* context );
 /// @param point the point of initial intersection
 /// @param normal the normal vector at the point of intersection
 /// @param fraction the fraction along the ray at the point of intersection
-/// @param userMaterialId the shape or triangle surface type
+/// @param userMaterial the shape or triangle surface type
 /// @param triangleIndex the triangle index for mesh or height field shapes or -1 for other shape
 /// types
 /// @param childIndex the child shape index for compound shapes
@@ -177,7 +161,7 @@ typedef bool b3OverlapResultFcn( b3ShapeId shapeId, void* context );
 /// @return -1 to filter, 0 to terminate, fraction to clip the ray for closest hit, 1 to continue
 /// @see b3World_CastRay
 /// @ingroup world
-typedef float b3CastResultFcn( b3ShapeId shapeId, b3Pos point, b3Vec3 normal, float fraction, uint64_t userMaterialId,
+typedef float b3CastResultFcn( b3ShapeId shapeId, b3Pos point, b3Vec3 normal, float fraction, uint64_t userMaterial,
 							   int triangleIndex, int childIndex, void* context );
 
 /// Optional world capacities that can be use to avoid run-time allocations. The biggest benefit of these it to avoid
@@ -199,6 +183,9 @@ typedef struct b3Capacity
 
 	/// Number of expected contacts.
 	int contactCount;
+
+	/// Reserve arena allocator space, used for temporary allocations.
+	int arenaByteCount;
 } b3Capacity;
 
 /// World definition used to create a simulation world. Must be initialized using b3DefaultWorldDef.
@@ -235,20 +222,20 @@ typedef struct b3WorldDef
 	/// This parameter controls how fast overlap is resolved and usually has units of meters per
 	/// second. This only puts a cap on the resolution speed. The resolution speed is increased by
 	/// increasing the hertz and/or decreasing the damping ratio.
-	float contactSpeed;
+	float contactPushSpeed;
 
 	/// Maximum linear speed. Usually meters per second.
-	float maximumLinearSpeed;
+	float maxLinearSpeed;
 
 	/// Use this to disable gyroscopic torque on sphere-like objects automatically.
 	/// Range is [0, 1]. A sphere is 0 and a 1x1x2 box is 0.5.
 	float isotropicInertiaTolerance;
 
 	/// Optional mixing callback for friction. The default uses sqrt(frictionA * frictionB).
-	b3FrictionCallback* frictionCallback;
+	b3FrictionFcn* frictionCallback;
 
 	/// Optional mixing callback for restitution. The default uses max(restitutionA, restitutionB).
-	b3RestitutionCallback* restitutionCallback;
+	b3RestitutionFcn* restitutionCallback;
 
 	/// Can bodies go to sleep to improve performance
 	bool enableSleep;
@@ -262,13 +249,13 @@ typedef struct b3WorldDef
 	/// B3_MAX_WORKERS]. Using a value above 1 will turn on multithreading. If task callbacks are
 	/// provided then Box3D will use the user provided task system. Otherwise Box3D will create
 	/// threads and use an internal scheduler.
-	uint32_t workerCount;
+	int workerCount;
 
 	/// function to spawn task
-	b3EnqueueTaskCallback* enqueueTask;
+	b3EnqueueTaskFcn* enqueueTask;
 
 	/// function to finish a task. Blocks and helps make progress.
-	b3FinishTaskCallback* finishTask;
+	b3FinishTaskFcn* finishTask;
 
 	/// User context that is provided to enqueueTask and finishTask
 	void* userTaskContext;
@@ -278,10 +265,10 @@ typedef struct b3WorldDef
 
 	/// Used to create debug draw shapes. This is called when a shape is
 	/// first drawn using b3DebugDraw.
-	b3CreateDebugShapeCallback* createDebugShape;
+	b3CreateDebugShapeFcn* createDebugShape;
 
 	/// Used to destroy debug draw shapes. This is called when a shape is modified or destroyed.
-	b3DestroyDebugShapeCallback* destroyDebugShape;
+	b3DestroyDebugShapeFcn* destroyDebugShape;
 
 	/// This is passed to the debug shape callbacks to provide a user context.
 	void* userDebugShapeContext;
@@ -375,7 +362,7 @@ typedef struct b3BodyDef
 
 	/// Fully lock the rotation of this body by setting the inverse inertia tensor to zero. This also
 	/// keeps the angular velocity at zero.
-	bool fixedRotation;
+	bool isRotationFixed;
 
 	/// Set this flag to false if this body should never fall asleep.
 	bool enableSleep;
@@ -460,6 +447,18 @@ typedef struct b3Filter
 /// @ingroup shape
 B3_API b3Filter b3DefaultFilter( void );
 
+/// Should two shapes collide based on their filters?
+/// @ingroup shape
+B3_INLINE bool b3ShouldFiltersCollide( b3Filter filterA, b3Filter filterB )
+{
+	if ( filterA.groupIndex == filterB.groupIndex && filterA.groupIndex != 0 )
+	{
+		return filterA.groupIndex > 0;
+	}
+
+	return ( filterA.maskBits & filterB.categoryBits ) != 0 && ( filterA.categoryBits & filterB.maskBits ) != 0;
+}
+
 /// Material properties supported per triangle on meshes and height fields
 /// @ingroup shape
 typedef struct b3SurfaceMaterial
@@ -481,7 +480,7 @@ typedef struct b3SurfaceMaterial
 
 	/// User material identifier. This is passed with query results and to friction and restitution
 	/// combining functions. It is not used internally.
-	uint64_t userMaterialId;
+	uint64_t userMaterial;
 
 	/// Custom debug draw color. Ignored if 0. The low 24 bits are RGB. The high byte may
 	/// carry a b3DebugMaterial preset, see b3MakeDebugColor.
@@ -574,11 +573,6 @@ typedef struct b3ShapeDef
 	/// sensors. False by default.
 	bool enableHitEvents;
 
-	/// Enable pre-solve contact events for this shape. Only applies to dynamic bodies. These are
-	/// expensive
-	///	and must be carefully handled due to multithreading. Ignored for sensors.
-	bool enablePreSolveEvents;
-
 	/// When shapes are created they will scan the environment for collision the next time step.
 	/// This can significantly slow down static body creation when there are many static shapes.
 	/// This is flag is ignored for dynamic and kinematic shapes which always invoke contact
@@ -586,7 +580,7 @@ typedef struct b3ShapeDef
 	bool invokeContactCreation;
 
 	/// Should the body update the mass properties when this shape is created. Default is true.
-	/// Warning: if this is false, you MUST call b3Body_ApplyMassFromShapes or b3Body_SetMassData
+	/// Warning: if this is false, you MUST call b3Body_UpdateMassFromShapes or b3Body_SetMassData
 	/// before simulating the world.
 	bool updateBodyMass;
 
@@ -638,22 +632,22 @@ typedef struct b3Profile
 /// @ingroup world
 typedef struct b3Counters
 {
-	int64_t byteCount;					  ///<
-	int bodyCount;						  ///<
-	int shapeCount;						  ///<
-	int contactCount;					  ///<
-	int jointCount;						  ///<
-	int islandCount;					  ///<
-	int stackUsed;						  ///<
-	int arenaCapacity;					  ///<
-	int staticTreeHeight;				  ///<
-	int treeHeight;						  ///<
-	int satCallCount;					  ///<
-	int satCacheHitCount;				  ///<
-	int taskCount;						  ///<
-	int enqueueCount;					  ///<
-	int colorCounts[24];				  ///<
-	int manifoldCounts[B3_MAX_MANIFOLDS]; ///<
+	size_t byteCount;					   ///<
+	int bodyCount;						   ///<
+	int shapeCount;						   ///<
+	int contactCount;					   ///<
+	int jointCount;						   ///<
+	int islandCount;					   ///<
+	int stackUsed;						   ///<
+	int arenaCapacity;					   ///<
+	int staticTreeHeight;				   ///<
+	int treeHeight;						   ///<
+	int satCallCount;					   ///<
+	int satCacheHitCount;				   ///<
+	int taskCount;						   ///<
+	int enqueueCount;					   ///<
+	int colorCounts[B3_GRAPH_COLOR_COUNT]; ///<
+	int manifoldCounts[B3_MAX_MANIFOLDS];  ///<
 
 	/// Number of contacts touched by the collide pass
 	/// graph contacts + awake-set non-touching
@@ -677,19 +671,20 @@ typedef struct b3Counters
 /// @ingroup joint
 typedef enum b3JointType
 {
-	b3_parallelJoint,
 	b3_distanceJoint,
 	b3_filterJoint,
+	b3_motionLockJoint,
 	b3_motorJoint,
+	b3_moverJoint,
+	b3_parallelJoint,
+	b3_pogoJoint,
 	b3_prismaticJoint,
 	b3_revoluteJoint,
 	b3_sphericalJoint,
+	b3_tireJoint,
 	b3_weldJoint,
 	b3_wheelJoint,
-	b3_moverJoint,
-	b3_pogoJoint,
-	b3_motionLockJoint,
-	b3_tireJoint,
+	b3_jointTypeCount,
 } b3JointType;
 
 /// Base joint definition used by all joint types. The local frames are measured from the
@@ -730,7 +725,7 @@ typedef struct b3JointDef
 	float drawScale;
 
 	/// Set this flag to true if the attached bodies should collide
-	bool collideConnected;
+	bool enableCollision;
 
 	/// Used internally to detect a valid definition. DO NOT SET.
 	int internalValue;
@@ -746,7 +741,7 @@ typedef struct b3DistanceJointDef
 	b3JointDef base;
 
 	/// The rest length of this joint. Clamped to a stable minimum value.
-	float length;
+	float restLength;
 
 	/// Enable the distance constraint to behave like a spring. If false
 	/// then the distance joint will be rigid, overriding the limit and motor.
@@ -767,11 +762,11 @@ typedef struct b3DistanceJointDef
 	/// Enable/disable the joint limit
 	bool enableLimit;
 
-	/// Minimum length. Clamped to a stable minimum value.
-	float minLength;
+	/// Lower length limit. Clamped to a stable minimum value.
+	float lowerLength;
 
-	/// Maximum length. Must be greater than or equal to the minimum length.
-	float maxLength;
+	/// Upper length limit. Must be greater than or equal to the lower length.
+	float upperLength;
 
 	/// Enable/disable the joint motor
 	bool enableMotor;
@@ -779,13 +774,51 @@ typedef struct b3DistanceJointDef
 	/// The maximum motor force, usually in newtons
 	float maxMotorForce;
 
-	/// The desired motor speed, usually in meters per second
-	float motorSpeed;
+	/// The desired motor velocity, usually in meters per second
+	float motorVelocity;
 } b3DistanceJointDef;
 
 /// Use this to initialize your joint definition
 /// @ingroup distance_joint
 B3_API b3DistanceJointDef b3DefaultDistanceJointDef( void );
+
+/// A filter joint is used to disable collision between two specific bodies.
+/// @ingroup filter_joint
+typedef struct b3FilterJointDef
+{
+	/// Base joint definition
+	b3JointDef base;
+} b3FilterJointDef;
+
+/// Use this to initialize your joint definition
+/// @ingroup filter_joint
+B3_API b3FilterJointDef b3DefaultFilterJointDef( void );
+
+/// A motion lock joint is designed to restrict motion to a point, line, or plane. It
+/// can also be used to simulate 2D planar motion. All restrictions are relative to the joint
+/// frame in body A.
+/// @ingroup motion_lock_joint
+typedef struct b3MotionLockJointDef
+{
+	/// Base joint definition
+	b3JointDef base;
+
+	/// Lock movement along the x axis.
+	bool lockLinearX;
+
+	/// Lock movement along the y axis.
+	bool lockLinearY;
+
+	/// Lock movement along the z axis.
+	bool lockLinearZ;
+
+	/// Only allow rotation about the frame A z-axis.
+	bool lockAngularXY;
+} b3MotionLockJointDef;
+
+/// Use this to initialize your joint definition.
+/// @ingroup motion_lock_joint
+B3_API b3MotionLockJointDef b3DefaultMotionLockJointDef( void );
 
 /// A motor joint is used to control the relative position and velocity between two bodies.
 /// @ingroup motor_joint
@@ -841,12 +874,35 @@ typedef struct b3MoverJointDef
 	b3Vec3 linearVelocity;
 
 	/// The maximum motor force in newtons.
-	float maxForce;
+	float maxVelocityForce;
 } b3MoverJointDef;
 
 /// Use this to initialize your joint definition
 /// @ingroup mover_joint
 B3_API b3MoverJointDef b3DefaultMoverJointDef( void );
+
+/// Parallel joint definition. Constrains the angle between axis z in body A and axis z in body B
+/// using a spring. Useful to keep a body upright.
+/// @ingroup parallel_joint
+typedef struct b3ParallelJointDef
+{
+	/// Base joint definition
+	b3JointDef base;
+
+	/// The spring stiffness Hertz, cycles per second
+	float hertz;
+
+	/// The spring damping ratio, non-dimensional
+	float dampingRatio;
+
+	/// The maximum spring torque, typically in newton-meters.
+	float maxTorque;
+
+} b3ParallelJointDef;
+
+/// Use this to initialize your joint definition
+/// @ingroup parallel_joint
+B3_API b3ParallelJointDef b3DefaultParallelJointDef( void );
 
 /// The pogo joint is used for the dynamic character mover. The pogo axis is along the frame B
 /// y-axis.
@@ -887,67 +943,6 @@ typedef struct b3PogoJointDef
 /// @ingroup pogo_joint
 B3_API b3PogoJointDef b3DefaultPogoJointDef( void );
 
-/// A filter joint is used to disable collision between two specific bodies.
-/// @ingroup filter_joint
-typedef struct b3FilterJointDef
-{
-	/// Base joint definition
-	b3JointDef base;
-} b3FilterJointDef;
-
-/// Use this to initialize your joint definition
-/// @ingroup filter_joint
-B3_API b3FilterJointDef b3DefaultFilterJointDef( void );
-
-/// Parallel joint definition. Constrains the angle between axis z in body A and axis z in body B
-/// using a spring. Useful to keep a body upright.
-/// @ingroup parallel_joint
-typedef struct b3ParallelJointDef
-{
-	/// Base joint definition
-	b3JointDef base;
-
-	/// The spring stiffness Hertz, cycles per second
-	float hertz;
-
-	/// The spring damping ratio, non-dimensional
-	float dampingRatio;
-
-	/// The maximum spring torque, typically in newton-meters.
-	float maxTorque;
-
-} b3ParallelJointDef;
-
-/// Use this to initialize your joint definition
-/// @ingroup parallel_joint
-B3_API b3ParallelJointDef b3DefaultParallelJointDef( void );
-
-/// A motion lock joint is designed to restriction motion to a point, line, plane. It
-/// can also be used to simulate 2D planar motion. All restrictions are relative to the joint
-/// frame in body A.
-/// @ingroup motion_lock_joint
-typedef struct b3MotionLockJointDef
-{
-	/// Base joint definition
-	b3JointDef base;
-
-	/// Lock movement along the x axis.
-	bool lockLinearX;
-
-	/// Lock movement along the y axis.
-	bool lockLinearY;
-
-	/// Lock movement along the z axis.
-	bool lockLinearZ;
-
-	/// Only allow rotation about the frame A z-axis.
-	bool lockAngularXY;
-} b3MotionLockJointDef;
-
-/// Use this to initialize your joint definition.
-/// @ingroup motion_lock_joint
-B3_API b3MotionLockJointDef b3DefaultMotionLockJointDef( void );
-
 /// Prismatic joint definition. Body B may slide along the x-axis in local frame A.
 /// Body B cannot rotate relative to body A. The joint translation is zero when the
 /// local frame origins coincide in world space.
@@ -985,8 +980,8 @@ typedef struct b3PrismaticJointDef
 	/// The maximum motor force, typically in newtons
 	float maxMotorForce;
 
-	/// The desired motor speed, typically in meters per second
-	float motorSpeed;
+	/// The desired motor velocity, typically in meters per second
+	float motorVelocity;
 } b3PrismaticJointDef;
 
 /// Use this to initialize your joint definition
@@ -1001,10 +996,6 @@ typedef struct b3RevoluteJointDef
 	/// Base joint definition.
 	b3JointDef base;
 
-	/// The bodyB angle minus bodyA angle in the reference state (radians).
-	/// This defines the zero angle for the joint limit.
-	float targetAngle;
-
 	/// Enable a rotational spring on the revolute hinge axis.
 	bool enableSpring;
 
@@ -1016,6 +1007,9 @@ typedef struct b3RevoluteJointDef
 
 	/// The maximum spring torque. Usually in newton-meters.
 	float maxSpringTorque;
+
+	/// The target angle for the joint in radians. The spring-damper will drive to this angle.
+	float targetAngle;
 
 	/// A flag to enable joint limits.
 	bool enableLimit;
@@ -1032,8 +1026,8 @@ typedef struct b3RevoluteJointDef
 	/// The maximum motor torque, typically in newton-meters.
 	float maxMotorTorque;
 
-	/// The desired motor speed in radians per second.
-	float motorSpeed;
+	/// The desired motor velocity in radians per second.
+	float motorVelocity;
 } b3RevoluteJointDef;
 
 /// Use this to initialize your joint definition.
@@ -1176,13 +1170,13 @@ typedef struct b3WeldJointDef
 	/// Linear stiffness expressed as Hertz (cycles per second). Use zero for maximum stiffness.
 	float linearHertz;
 
-	/// Angular stiffness as Hertz (cycles per second). Use zero for maximum stiffness.
-	float angularHertz;
-
 	/// Linear damping ratio, non-dimensional. Use 1 for critical damping.
 	float linearDampingRatio;
 
-	/// Linear damping ratio, non-dimensional. Use 1 for critical damping.
+	/// Angular stiffness as Hertz (cycles per second). Use zero for maximum stiffness.
+	float angularHertz;
+
+	/// Angular damping ratio, non-dimensional. Use 1 for critical damping.
 	float angularDampingRatio;
 } b3WeldJointDef;
 
@@ -1225,8 +1219,8 @@ typedef struct b3WheelJointDef
 	/// The maximum motor torque, typically in newton-meters
 	float maxSpinTorque;
 
-	/// The desired motor speed in radians per second
-	float spinSpeed;
+	/// The desired motor angular velocity in radians per second
+	float spinVelocity;
 
 	/// Enable steering, otherwise the steering is fixed forward
 	bool enableSteering;
@@ -1257,10 +1251,10 @@ typedef struct b3WheelJointDef
 /// @ingroup wheel_joint
 B3_API b3WheelJointDef b3DefaultWheelJointDef( void );
 
-/// The explosion definition is used to configure options for explosions. Explosions
-/// consider shape geometry when computing the impulse.
+/// Used to configure options for explosions. Explosions consider shape geometry when computing the
+/// impulse.
 /// @ingroup world
-typedef struct b3ExplosionDef
+typedef struct b3Explosion
 {
 	/// Mask bits to filter shapes
 	uint64_t maskBits;
@@ -1278,11 +1272,11 @@ typedef struct b3ExplosionDef
 	/// is facing the explosion. Explosions only apply to spheres, capsules, and hulls. This
 	/// may be negative for implosions.
 	float impulsePerArea;
-} b3ExplosionDef;
+} b3Explosion;
 
-/// Use this to initialize your explosion definition
+/// Use this to initialize your explosion
 /// @ingroup world
-B3_API b3ExplosionDef b3DefaultExplosionDef( void );
+B3_API b3Explosion b3DefaultExplosion( void );
 
 /**
  * @defgroup event Events
@@ -1424,10 +1418,10 @@ typedef struct b3ContactHitEvent
 	b3Vec3 angularVelocityB;
 
 	/// User material on shape A
-	uint64_t userMaterialIdA;
+	uint64_t userMaterialA;
 
 	/// User material on shape B
-	uint64_t userMaterialIdB;
+	uint64_t userMaterialB;
 
 } b3ContactHitEvent;
 
@@ -1512,7 +1506,7 @@ typedef struct b3JointEvents
 	b3JointEvent* jointEvents;
 
 	/// Number of events
-	int count;
+	int jointCount;
 } b3JointEvents;
 
 /// The contact data for two shapes. By convention the manifold normal points
@@ -1520,15 +1514,15 @@ typedef struct b3JointEvents
 /// @see b3Shape_GetContactData() and b3Body_GetContactData()
 typedef struct b3ContactData
 {
-	/// The contact id. You may hold onto this to track a contact across time steps.
-	/// This id may become orphaned. Use b3Contact_IsValid before using it for other functions.
-	b3ContactId contactId;
-
 	/// The first shape id.
 	b3ShapeId shapeIdA;
 
 	/// The second shape id.
 	b3ShapeId shapeIdB;
+
+	/// The contact id. You may hold onto this to track a contact across time steps.
+	/// This id may become orphaned. Use b3Contact_IsValid before using it for other functions.
+	b3ContactId contactId;
 
 	/// The contact manifold. This points to internal data and may become invalid. Do not store
 	/// this pointer.
@@ -1590,7 +1584,7 @@ typedef struct b3RayCastInput
 	float maxFraction;
 } b3RayCastInput;
 
-/// Result from b3World_RayCastClosest.
+/// Result from b3World_CastRayClosest.
 typedef struct b3RayResult
 {
 	/// The shape hit.
@@ -1602,9 +1596,9 @@ typedef struct b3RayResult
 	/// The world normal of the shape surface at the hit point.
 	b3Vec3 normal;
 
-	/// The user material id at the hit point. This can be per triangle
+	/// The user material at the hit point. This can be per triangle
 	/// if the shape is a mesh, height-field, or compound with child mesh.
-	uint64_t userMaterialId;
+	uint64_t userMaterial;
 
 	/// The fraction of the input ray.
 	float fraction;
@@ -1615,12 +1609,6 @@ typedef struct b3RayResult
 
 	/// The child index if the shape is a compound.
 	int childIndex;
-
-	/// The number of BVH nodes visited. Diagnostic.
-	int nodeVisits;
-
-	/// The number of BVH leaves visited. Diagnostic.
-	int leafVisits;
 
 	/// Did the ray hit? If false, all other data is invalid.
 	bool hit;
@@ -1676,17 +1664,17 @@ typedef struct b3BoxCastInput
 /// Low level ray cast or shape-cast output data.
 typedef struct b3CastOutput
 {
-	/// The surface normal at the hit point.
-	b3Vec3 normal;
-
 	/// The surface hit point.
 	b3Vec3 point;
+
+	/// The surface normal at the hit point.
+	b3Vec3 normal;
 
 	/// The fraction of the input translation at collision.
 	float fraction;
 
 	/// The number of iterations used.
-	int iterations;
+	int iterationCount;
 
 	/// The index of the mesh or height field triangle hit.
 	int triangleIndex;
@@ -1707,17 +1695,17 @@ typedef struct b3CastOutput
 /// stays precise far from the world origin. Mirrors b3CastOutput with a double precision point.
 typedef struct b3WorldCastOutput
 {
-	/// The surface normal at the hit point.
-	b3Vec3 normal;
-
 	/// The surface hit point in world space.
 	b3Pos point;
+
+	/// The surface normal at the hit point.
+	b3Vec3 normal;
 
 	/// The fraction of the input translation at collision.
 	float fraction;
 
 	/// The number of iterations used.
-	int iterations;
+	int iterationCount;
 
 	/// The index of the mesh or height field triangle hit.
 	int triangleIndex;
@@ -1758,12 +1746,12 @@ typedef struct b3BodyCastResult
 	/// The triangle index if the shape is a mesh or height-field.
 	int triangleIndex;
 
-	/// The user material id at the hit point. This can be per triangle
+	/// The user material at the hit point. This can be per triangle
 	/// if the shape is a mesh, height-field, or compound with child mesh.
-	uint64_t userMaterialId;
+	uint64_t userMaterial;
 
 	/// The number of iterations used. Diagnostic.
-	int iterations;
+	int iterationCount;
 
 	/// Did the cast hit? If false, all other fields are invalid.
 	bool hit;
@@ -1789,9 +1777,9 @@ typedef struct b3SimplexCache
 
 } b3SimplexCache;
 
-static const b3SimplexCache b3_emptyDistanceCache = B3_ZERO_INIT;
+static const b3SimplexCache b3_emptySimplexCache = B3_ZERO_INIT;
 
-/// Input parameters for b3ShapeCast
+/// Input parameters for b3CastShape
 typedef struct b3ShapeCastPairInput
 {
 	b3ShapeProxy proxyA;   ///< The proxy for shape A
@@ -1802,7 +1790,7 @@ typedef struct b3ShapeCastPairInput
 	bool canEncroach;	   ///< Allows shapes with a radius to move slightly closer if already touching
 } b3ShapeCastPairInput;
 
-/// Input for b3ShapeDistance
+/// Input for b3ComputeShapeDistance
 typedef struct b3DistanceInput
 {
 	/// The proxy for shape A
@@ -1820,15 +1808,15 @@ typedef struct b3DistanceInput
 	bool useRadii;
 } b3DistanceInput;
 
-/// Output for b3ShapeDistance
+/// Output for b3ComputeShapeDistance
 typedef struct b3DistanceOutput
 {
-	b3Vec3 pointA;	  ///< Closest point on shapeA, in shape A's frame
-	b3Vec3 pointB;	  ///< Closest point on shapeB, in shape A's frame
-	b3Vec3 normal;	  ///< A to B normal in shape A's frame. Invalid if distance is zero.
-	float distance;	  ///< The final distance, zero if overlapped
-	int iterations;	  ///< Number of GJK iterations used
-	int simplexCount; ///< The number of simplexes stored in the simplex array
+	b3Vec3 pointA;		///< Closest point on shapeA, in shape A's frame
+	b3Vec3 pointB;		///< Closest point on shapeB, in shape A's frame
+	b3Vec3 normal;		///< A to B normal in shape A's frame. Invalid if distance is zero.
+	float distance;		///< The final distance, zero if overlapped
+	int iterationCount; ///< Number of GJK iterations used
+	int simplexCount;	///< The number of simplexes stored in the simplex array
 } b3DistanceOutput;
 
 /// Simplex vertex for debugging the GJK algorithm
@@ -1934,141 +1922,31 @@ typedef struct b3TOIOutput
  * @{
  */
 
-/// A node in the dynamic tree. Siblings sit together at an even index so two nodes fit in
-/// a 64 byte cache line. The root is at index zero and index one always empty.
-typedef struct b3TreeNode
-{
-	/// The node bounding box
-	b3AABB aabb; // 24
-
-	/// bit 31 : 1 for leaf node
-	/// bit 30 : 1 for moved flag
-	/// bits 0-29 : index of the sibling pair node or the proxy id for a leaf
-	uint32_t flagIndex; // 4
-
-	union
-	{
-		/// The height of an internal node. A leaf has zero height.
-		int32_t height;
-
-		/// The shape index for a leaf. Truncated from proxy user data.
-		int32_t shapeIndex;
-	}; // 4
-} b3TreeNode;
-
-/// Separate storage for tree leaves.
-typedef struct b3TreeProxy
-{
-	/// User data is an index instead of void* because it is used internally as a shape index.
-	uint64_t userData;
-
-	/// Category bits for collision filtering.
-	uint64_t categoryBits;
-
-	/// The leaf node. B3_NULL_INDEX for a free proxy.
-	int32_t node;
-
-	/// Next free proxy.
-	int32_t next;
-} b3TreeProxy;
-
-/// Dynamic tree version for compatibility testing.
-#define B3_DYNAMIC_TREE_VERSION 0x1D6F4C2A73B80E91ull
-
-/// The dynamic tree structure. This should be considered private data.
-/// It is placed here for performance reasons.
-typedef struct b3DynamicTree
-{
-	/// The dynamic tree version. Always the first field. Useful
-	/// if the tree is serialized.
-	uint64_t version;
-
-	/// Array of nodes. The root is at index zero and index 1 is empty.
-	/// Otherwise siblings are paired at even indices. Has holes for free node pairs.
-	b3TreeNode* nodes;
-
-	/// Parent index per node. The free list is interweaved.
-	int32_t* parents;
-
-	/// Proxy data split from node array as cold data.
-	b3TreeProxy* proxies;
-
-	/// Every allocated node has a lower index than this.
-	int32_t nodeEnd;
-
-	/// The allocated node space
-	int32_t nodeCapacity;
-
-	/// Free pairs below nodeEnd
-	int32_t pairFreeList;
-
-	/// Number of proxies created
-	int32_t proxyCount;
-
-	/// The allocated proxy space
-	int32_t proxyCapacity;
-
-	/// Proxy free list
-	int32_t proxyFreeList;
-
-	/// Array of nodes for rebuild.
-	b3TreeNode* swapNodes;
-
-	/// Leaf indices for rebuild
-	int32_t* leafIndices;
-
-	/// Leaves for the rebuild. May represent a proxy or a retained subtree.
-	b3TreeNode* leafNodes;
-
-	/// Leaf bounding boxes for rebuild
-	b3AABB* leafBoxes;
-
-	/// Leaf bounding box centers for rebuild
-	b3Vec3* leafCenters;
-
-	/// Bins for sorting during rebuild
-	int32_t* binIndices;
-
-	/// Allocated space for rebuilding
-	int32_t rebuildCapacity;
-
-	/// Rebuild orders the nodes so the children follow parents. Cache friendly for queries
-	/// and refitting. The order can be disrupted by proxy creation.
-	bool dfsOrdered;
-} b3DynamicTree;
-
-/// These are performance results returned by dynamic tree queries.
-typedef struct b3TreeStats
-{
-	/// Number of internal nodes visited during the query
-	int nodeVisits;
-
-	/// Number of leaf nodes visited during the query
-	int leafVisits;
-} b3TreeStats;
+/// Opaque dynamic tree. Details are internal.
+typedef struct b3DynamicTree b3DynamicTree;
 
 /// This function receives proxies found in the AABB query.
 /// @return true if the query should continue
-typedef bool b3TreeQueryCallbackFcn( int proxyId, uint64_t userData, void* context );
+typedef bool b3TreeOverlapFcn( int proxyId, uint64_t userData, void* context );
 
 /// This function receives the minimum distance squared so far and proxy to check in the closest
 /// query.
 /// @return minimum distance squared to user objects in the proxy
-typedef float b3TreeQueryClosestCallbackFcn( float distanceSqrMin, int proxyId, uint64_t userData, void* context );
+typedef float b3TreeQueryClosestFcn( float distanceSqrMin, int proxyId, uint64_t userData, void* context );
 
 /// This function receives clipped AABB cast input for a proxy. The function returns the new cast
 /// fraction.
 /// - return a value of 0 to terminate the cast
 /// - return a value less than input->maxFraction to clip the cast
 /// - return a value of input->maxFraction to continue the cast without clipping
-typedef float b3TreeBoxCastCallbackFcn( const b3BoxCastInput* input, int proxyId, uint64_t userData, void* context );
+typedef float b3TreeBoxCastFcn( const b3BoxCastInput* input, int proxyId, uint64_t userData, void* context );
 
 /// This function receives clipped ray cast input for a proxy. The function
 /// returns the new ray fraction.
 /// - return a value of 0 to terminate the ray cast
 /// - return a value less than input->maxFraction to clip the ray
 /// - return a value of input->maxFraction to continue the ray cast without clipping
-typedef float b3TreeRayCastCallbackFcn( const b3RayCastInput* input, int proxyId, uint64_t userData, void* context );
+typedef float b3TreeRayCastFcn( const b3RayCastInput* input, int proxyId, uint64_t userData, void* context );
 
 /**@}*/ // tree
 
@@ -3331,33 +3209,33 @@ typedef struct b3DebugShape
 typedef struct b3DebugDraw
 {
 	/// Draws a user shape. The userShape pointer is owned by the application and is known to Box3D
-	/// as an opaque pointer returned from b3CreateDebugShapeCallback. When this is called the drawn
+	/// as an opaque pointer returned from b3CreateDebugShapeFcn. When this is called the drawn
 	/// shape has passed a culling test against drawingBounds below.
-	void ( *DrawShapeFcn )( void* userShape, b3WorldTransform transform, b3HexColor color, void* context );
+	void ( *drawShapeFcn )( void* userShape, b3WorldTransform transform, b3HexColor color, void* context );
 
 	/// Draw a line segment.
-	void ( *DrawSegmentFcn )( b3Pos p1, b3Pos p2, b3HexColor color, void* context );
+	void ( *drawSegmentFcn )( b3Pos p1, b3Pos p2, b3HexColor color, void* context );
 
 	/// Draw a transform. Choose your own length scale.
-	void ( *DrawTransformFcn )( b3WorldTransform transform, void* context );
+	void ( *drawTransformFcn )( b3WorldTransform transform, void* context );
 
 	/// Draw a point.
-	void ( *DrawPointFcn )( b3Pos p, float size, b3HexColor color, void* context );
+	void ( *drawPointFcn )( b3Pos p, float size, b3HexColor color, void* context );
 
 	/// Draw a sphere.
-	void ( *DrawSphereFcn )( b3Pos p, float radius, b3HexColor color, float alpha, void* context );
+	void ( *drawSphereFcn )( b3Pos p, float radius, b3HexColor color, float alpha, void* context );
 
 	/// Draw a capsule.
-	void ( *DrawCapsuleFcn )( b3Pos p1, b3Pos p2, float radius, b3HexColor color, float alpha, void* context );
+	void ( *drawCapsuleFcn )( b3Pos p1, b3Pos p2, float radius, b3HexColor color, float alpha, void* context );
 
 	/// Draw a bounding box.
-	void ( *DrawBoundsFcn )( b3AABB aabb, b3HexColor color, void* context );
+	void ( *drawBoundsFcn )( b3AABB aabb, b3HexColor color, void* context );
 
 	/// Draw an oriented box.
-	void ( *DrawBoxFcn )( b3Vec3 extents, b3WorldTransform transform, b3HexColor color, void* context );
+	void ( *drawBoxFcn )( b3Vec3 extents, b3WorldTransform transform, b3HexColor color, void* context );
 
 	/// Draw a string in world space
-	void ( *DrawStringFcn )( b3Pos p, const char* s, b3HexColor color, void* context );
+	void ( *drawStringFcn )( b3Pos p, const char* s, b3HexColor color, void* context );
 
 	/// World bounds to use for debug draw
 	b3AABB drawingBounds;
@@ -3418,3 +3296,61 @@ typedef struct b3DebugDraw
 B3_API b3DebugDraw b3DefaultDebugDraw( void );
 
 /**@}*/ // debug_draw
+
+/// Opaque handle for a recording buffer.
+/// @ingroup recording
+typedef struct b3Recording b3Recording;
+
+/// Opaque handle for incremental playback of a recording.
+/// @ingroup replay
+typedef struct b3Replay b3Replay;
+
+/// Static metadata describing a recording, resolved once when the replay opens the file.
+/// @ingroup replay
+typedef struct b3ReplayInfo
+{
+	int frameCount;			   ///< total recorded steps
+	int workerCount;		   ///< worker count requested for the replay world
+	float timeStep;			   ///< dt of the recorded steps
+	int subStepCount;		   ///< recorded sub-steps
+	float lengthUnitsPerMeter; ///< length units per meter in effect when recorded
+	b3AABB bounds;			   ///< accumulated world bounds over the recording, zero-extent if unavailable
+} b3ReplayInfo;
+
+/// The kind of a recorded spatial query, matching the public query and cast functions.
+/// @ingroup replay
+typedef enum b3ReplayQueryType
+{
+	b3_replayQueryOverlapAABB,
+	b3_replayQueryOverlapShape,
+	b3_replayQueryCastRay,
+	b3_replayQueryCastShape,
+	b3_replayQueryCastRayClosest,
+	b3_replayQueryCastMover,
+	b3_replayQueryCollideMover,
+} b3ReplayQueryType;
+
+/// A spatial query recorded during a replayed frame, exposed for inspection.
+/// @ingroup replay
+typedef struct b3ReplayQueryInfo
+{
+	b3ReplayQueryType type; ///< the query type
+	b3QueryFilter filter;	///< the query filter
+	b3AABB aabb;			///< world-space bounds of the query, swept for casts
+	b3Pos origin;			///< query origin
+	b3Vec3 translation;		///< ray and cast translation
+	int hitCount;			///< number of recorded results
+	uint64_t key;			///< identity key, the hash of (id, name), 0 if untagged
+	uint64_t id;			///< query id, 0 if none
+	const char* name;		///< query label, NULL if none
+} b3ReplayQueryInfo;
+
+/// One result of a recorded spatial query.
+/// @ingroup replay
+typedef struct b3ReplayQueryHit
+{
+	b3ShapeId shapeId; ///< the shape hit
+	b3Pos point;	   ///< the hit point on the shape surface
+	b3Vec3 normal;	   ///< the unit normal vector at the hit point
+	float fraction;	   ///< the query translation fraction
+} b3ReplayQueryHit;

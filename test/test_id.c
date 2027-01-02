@@ -27,5 +27,13 @@ int IdTest( void )
 		ENSURE( x == y );
 	}
 
+	{
+		b3WorldId a = { 1, 2 };
+		b3WorldId b = { 1, 2 };
+		b3WorldId c = { 1, 3 };
+		ENSURE( B3_WORLD_ID_EQUALS( a, b ) );
+		ENSURE( !B3_WORLD_ID_EQUALS( a, c ) );
+	}
+
 	return 0;
 }

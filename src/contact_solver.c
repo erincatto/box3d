@@ -117,7 +117,7 @@ void b3PrepareContacts_Overflow( b3StepContext* context )
 		contactConstraint->invMassA = mA;
 		contactConstraint->invIB = iB;
 		contactConstraint->invMassB = mB;
-		contactConstraint->rollingMass = b3InvertMatrix( b3AddMM( iA, iB ) );
+		contactConstraint->rollingMass = b3InvertMatrix3( b3AddMM( iA, iB ) );
 		contactConstraint->softness =
 			( contact->flags & b3_contactStaticFlag ) != 0 ? context->staticSoftness : context->contactSoftness;
 		contactConstraint->friction = contact->friction;

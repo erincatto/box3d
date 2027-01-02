@@ -94,7 +94,7 @@
 /// Prototype for user allocation function.
 ///	@param size the allocation size in bytes
 ///	@param alignment the required alignment, guaranteed to be a power of 2
-typedef void* b3AllocFcn( size_t size, int32_t alignment );
+typedef void* b3AllocFcn( size_t size, int alignment );
 
 /// Prototype for user free function.
 ///	@param mem the memory previously allocated through `b3AllocFcn`
@@ -112,11 +112,11 @@ typedef void b3LogFcn( const char* message );
 B3_API void b3SetAllocator( b3AllocFcn* allocFcn, b3FreeFcn* freeFcn );
 
 /// Total bytes allocated by Box3D
-B3_API int64_t b3GetByteCount( void );
+B3_API size_t b3GetByteCount( void );
 
 /// Override the default assert callback.
-///	@param assertFcn a non-null assert callback
-B3_API void b3SetAssertFcn( b3AssertFcn* assertFcn );
+/// @param fcn a non-null assert callback
+B3_API void b3SetAssertCallback( b3AssertFcn* fcn );
 
 /// see https://github.com/scottt/debugbreak
 #if defined( _MSC_VER )
@@ -151,7 +151,8 @@ B3_API int b3InternalAssert( const char* condition, const char* fileName, int li
 #endif
 
 /// Override the default logging callback.
-B3_API void b3SetLogFcn( b3LogFcn* logFcn );
+/// @param fcn a non-null log callback
+B3_API void b3SetLogCallback( b3LogFcn* fcn );
 
 /// Version numbering scheme.
 /// See https://semver.org/
@@ -167,6 +168,15 @@ typedef struct b3Version
 	int revision;
 } b3Version;
 
+/// Significant API and behavior changes.
+#define B3_VERSION_MAJOR 0
+
+/// API changes and features.
+#define B3_VERSION_MINOR 2
+
+/// Bug fixes. No API changes.
+#define B3_VERSION_REVISION 0
+
 /// Get the current version of Box3D
 B3_API b3Version b3GetVersion( void );
 
@@ -180,7 +190,22 @@ B3_API int b3GetMaxManifoldPoints( void );
 /// @return true if the current CPU has the AVX2 instruction set.
 B3_API bool b3IsAVX2Available( void );
 
-/**@}*/
+/// Box3D bases all length units on meters, but you may need different units for your game.
+/// You can set this value to use different units. This should be done at application startup
+/// and only modified once. Default value is 1.
+/// @warning This must be modified before any calls to Box3D
+B3_API void b3SetLengthUnitsPerMeter( float lengthUnits );
+
+/// Get the current length units per meter.
+B3_API float b3GetLengthUnitsPerMeter( void );
+
+#ifdef __cplusplus
+/// This value is exported for efficiency. Don't modify directly.
+extern "C" BOX3D_EXPORT float b3_lengthUnitsPerMeter;
+#else
+/// This value is exported for efficiency.
+BOX3D_EXPORT extern float b3_lengthUnitsPerMeter;
+#endif
 
 //! @cond
 
@@ -204,3 +229,5 @@ B3_API void b3Sleep( int milliseconds );
 B3_API uint32_t b3Hash( uint32_t hash, const uint8_t* data, int count );
 
 //! @endcond
+
+/**@}*/

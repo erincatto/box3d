@@ -112,7 +112,7 @@ public:
 			for ( int i = 0; i < materialCount; ++i )
 			{
 				materials[i] = b3DefaultSurfaceMaterial();
-				materials[i].userMaterialId = i + 1;
+				materials[i].userMaterial = i + 1;
 			}
 
 			shapeDef.materials = materials;
@@ -135,7 +135,7 @@ public:
 		b3ShapeDef shapeDef = b3DefaultShapeDef();
 		shapeDef.enableHitEvents = true;
 		shapeDef.baseMaterial.rollingResistance = 0.2f;
-		shapeDef.baseMaterial.userMaterialId = 42;
+		shapeDef.baseMaterial.userMaterial = 42;
 		shapeDef.updateBodyMass = false;
 
 		b3Vec3 origin = { 0.0f, 0.0f, 0.0f };
@@ -157,7 +157,7 @@ public:
 
 			if ( ( i + 1 ) % shapesPerBody == 0 || i == shapeCount - 1 )
 			{
-				b3Body_ApplyMassFromShapes( bodyId );
+				b3Body_UpdateMassFromShapes( bodyId );
 
 				b3Pos center = b3Body_GetWorldCenter( bodyId );
 				b3Vec3 omega = { 0.0f, 0.0f, -1.0f * velocityScale };
@@ -205,7 +205,7 @@ public:
 	{
 		Sample::Render();
 		b3Transform transform = { { 0.0f, 0.1f, 0.0f }, b3Quat_identity };
-		DrawAxes( b3MakeWorldTransform( transform ), 4.0f );
+		DrawAxes( b3ToWorldTransform( transform ), 4.0f );
 
 		for ( int i = 0; i < m_eventCount; ++i )
 		{
@@ -218,7 +218,7 @@ public:
 			DrawPoint( p1, 10.0f, MakeColor( b3_colorYellow ) );
 			DrawLine( p1, p2, MakeColor( b3_colorYellow ) );
 			DrawString3D( p1, MakeColor( b3_colorWhite ), "%.1f, %d", m_events[i].approachSpeed,
-						  (int)m_events[i].userMaterialIdA );
+						  (int)m_events[i].userMaterialA );
 		}
 
 		DrawTextLine( "event count = %d", m_eventCount );
@@ -387,10 +387,10 @@ public:
 			jointDef.base.bodyIdB = bodyId;
 			jointDef.base.localFrameA.p = b3Body_GetLocalPoint( jointDef.base.bodyIdA, pivot1 );
 			jointDef.base.localFrameB.p = b3Body_GetLocalPoint( jointDef.base.bodyIdB, pivot2 );
-			jointDef.length = length;
+			jointDef.restLength = length;
 			jointDef.base.forceThreshold = forceThreshold;
 			jointDef.base.torqueThreshold = torqueThreshold;
-			jointDef.base.collideConnected = true;
+			jointDef.base.enableCollision = true;
 			jointDef.base.userData = (void*)(intptr_t)index;
 			m_jointIds[index] = b3CreateDistanceJoint( m_worldId, &jointDef );
 		}
@@ -411,11 +411,11 @@ public:
 			jointDef.base.bodyIdA = groundId;
 			jointDef.base.bodyIdB = bodyId;
 			jointDef.base.localFrameA.p = position;
-			jointDef.maxForce = 1000.0f;
+			jointDef.maxVelocityForce = 1000.0f;
 			jointDef.maxTorque = 20.0f;
 			jointDef.base.forceThreshold = forceThreshold;
 			jointDef.base.torqueThreshold = torqueThreshold;
-			jointDef.base.collideConnected = true;
+			jointDef.base.enableCollision = true;
 			jointDef.base.userData = (void*)(intptr_t)index;
 			m_jointIds[index] = b3CreateMotorJoint( m_worldId, &jointDef );
 		}
@@ -442,7 +442,7 @@ public:
 			jointDef.base.localFrameB.p = b3Body_GetLocalPoint( jointDef.base.bodyIdB, pivot );
 			jointDef.base.forceThreshold = forceThreshold;
 			jointDef.base.torqueThreshold = torqueThreshold;
-			jointDef.base.collideConnected = true;
+			jointDef.base.enableCollision = true;
 			jointDef.base.userData = (void*)(intptr_t)index;
 			m_jointIds[index] = b3CreatePrismaticJoint( m_worldId, &jointDef );
 		}
@@ -466,7 +466,7 @@ public:
 			jointDef.base.localFrameB.p = b3Body_GetLocalPoint( jointDef.base.bodyIdB, pivot );
 			jointDef.base.forceThreshold = forceThreshold;
 			jointDef.base.torqueThreshold = torqueThreshold;
-			jointDef.base.collideConnected = true;
+			jointDef.base.enableCollision = true;
 			jointDef.base.userData = (void*)(intptr_t)index;
 			m_jointIds[index] = b3CreateRevoluteJoint( m_worldId, &jointDef );
 		}
@@ -492,7 +492,7 @@ public:
 			jointDef.angularDampingRatio = 0.5f;
 			jointDef.base.forceThreshold = forceThreshold;
 			jointDef.base.torqueThreshold = torqueThreshold;
-			jointDef.base.collideConnected = true;
+			jointDef.base.enableCollision = true;
 			jointDef.base.userData = (void*)(intptr_t)index;
 			m_jointIds[index] = b3CreateWeldJoint( m_worldId, &jointDef );
 		}
@@ -525,7 +525,7 @@ public:
 			jointDef.motorSpeed = 1.0f;
 			jointDef.base.forceThreshold = forceThreshold;
 			jointDef.base.torqueThreshold = torqueThreshold;
-			jointDef.base.collideConnected = true;
+			jointDef.base.enableCollision = true;
 			jointDef.base.userData = (void*)(intptr_t)index;
 			m_jointIds[index] = b3CreateWheelJoint( m_worldId, &jointDef );
 		}
@@ -543,7 +543,7 @@ public:
 
 		// Process joint events
 		b3JointEvents events = b3World_GetJointEvents( m_worldId );
-		for ( int i = 0; i < events.count; ++i )
+		for ( int i = 0; i < events.jointCount; ++i )
 		{
 			// Destroy the joint if it is still valid
 			const b3JointEvent* event = events.jointEvents + i;
@@ -649,7 +649,7 @@ public:
 			b3MotorJointDef jointDef = b3DefaultMotorJointDef();
 			jointDef.base.bodyIdA = groundId;
 			jointDef.base.bodyIdB = m_playerId;
-			jointDef.base.collideConnected = true;
+			jointDef.base.enableCollision = true;
 			jointDef.maxVelocityTorque = m_torque;
 			m_motorId = b3CreateMotorJoint( m_worldId, &jointDef );
 		}
@@ -660,8 +660,8 @@ public:
 			m_bodyUserData[i].index = i;
 		}
 
-		b3AABB bounds = b3Body_ComputeAABB( m_playerId );
-		b3Vec3 extents = b3AABB_Extents( bounds );
+		b3AABB bounds = b3Body_ComputeBounds( m_playerId );
+		b3Vec3 extents = b3AABB_GetExtents( bounds );
 		float mass = b3Body_GetMass( m_playerId );
 		m_massExtent = ( mass / 3.0f ) * ( extents.x + extents.y + extents.z );
 		m_wait = 0.5f;
@@ -822,8 +822,8 @@ public:
 		b3Vec3 direction = throttle.x * forward + throttle.y * right;
 		if ( b3LengthSquared( direction ) > 0.0f )
 		{
-			b3AABB bounds = b3Body_ComputeAABB( m_playerId );
-			b3Vec3 extents = b3AABB_Extents( bounds );
+			b3AABB bounds = b3Body_ComputeBounds( m_playerId );
+			b3Vec3 extents = b3AABB_GetExtents( bounds );
 			float mass = b3Body_GetMass( m_playerId );
 			float massExtent = ( mass / 3.0f ) * ( extents.x + extents.y + extents.z );
 			float scale = massExtent / m_massExtent;
@@ -909,7 +909,7 @@ public:
 
 		if ( attachCount > 0 || destroyCount > 0 )
 		{
-			b3Body_ApplyMassFromShapes( m_playerId );
+			b3Body_UpdateMassFromShapes( m_playerId );
 		}
 
 		if ( m_context->hertz > 0.0f && m_context->pause == false )
@@ -1128,7 +1128,7 @@ public:
 			jointDef.base.localFrameB.p = b3Body_GetLocalPoint( m_dynamicBodyId, pivot );
 			jointDef.enableMotor = true;
 			jointDef.maxMotorForce = 1000.0f;
-			jointDef.motorSpeed = 0.5f;
+			jointDef.motorVelocity = 0.5f;
 
 			m_jointId = b3CreatePrismaticJoint( m_worldId, &jointDef );
 		}
@@ -1218,11 +1218,11 @@ public:
 		float x = b3PrismaticJoint_GetTranslation( m_jointId );
 		if ( x > 1.0f )
 		{
-			b3PrismaticJoint_SetMotorSpeed( m_jointId, -0.5f );
+			b3PrismaticJoint_SetMotorVelocity( m_jointId, -0.5f );
 		}
 		else if ( x < -1.0f )
 		{
-			b3PrismaticJoint_SetMotorSpeed( m_jointId, 0.5f );
+			b3PrismaticJoint_SetMotorVelocity( m_jointId, 0.5f );
 		}
 
 		Sample::Step();
@@ -1383,7 +1383,7 @@ public:
 			}
 		}
 
-		b3Body_ApplyMassFromShapes( m_bodyId );
+		b3Body_UpdateMassFromShapes( m_bodyId );
 	}
 
 	void ShatterBody( b3Vec3 linearVelocity, b3Vec3 angularVelocity )

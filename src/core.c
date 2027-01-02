@@ -39,7 +39,7 @@
 _Static_assert( B3_MAX_MANIFOLD_POINTS >= 4, "B3_MAX_MANIFOLD_POINTS must be at least 4" );
 
 // This allows the user to change the length units at runtime
-static float b3_lengthUnitsPerMeter = 1.0f;
+float b3_lengthUnitsPerMeter = 1.0f;
 
 void b3SetLengthUnitsPerMeter( float lengthUnits )
 {
@@ -62,7 +62,7 @@ static int b3DefaultAssertFcn( const char* condition, const char* fileName, int 
 
 b3AssertFcn* b3AssertHandler = b3DefaultAssertFcn;
 
-void b3SetAssertFcn( b3AssertFcn* assertFcn )
+void b3SetAssertCallback( b3AssertFcn* assertFcn )
 {
 	B3_ASSERT( assertFcn != NULL );
 	b3AssertHandler = assertFcn;
@@ -87,7 +87,7 @@ static void b3DefaultLogFcn( const char* message )
 
 b3LogFcn* b3LogHandler = b3DefaultLogFcn;
 
-void b3SetLogFcn( b3LogFcn* logFcn )
+void b3SetLogCallback( b3LogFcn* logFcn )
 {
 	B3_ASSERT( logFcn != NULL );
 	b3LogHandler = logFcn;
@@ -105,7 +105,11 @@ void b3Log( const char* format, ... )
 
 b3Version b3GetVersion( void )
 {
-	return (b3Version){ 0, 2, 0 };
+	return (b3Version){
+		.major = B3_VERSION_MAJOR,
+		.minor = B3_VERSION_MINOR,
+		.revision = B3_VERSION_REVISION,
+	};
 }
 
 bool b3IsDoublePrecision( void )
@@ -223,9 +227,10 @@ void* b3GrowAllocZeroed( void* oldMem, int oldSize, int newSize )
 	return newMem;
 }
 
-int64_t b3GetByteCount( void )
+size_t b3GetByteCount( void )
 {
-	return b3AtomicLoadI64( &b3_byteCount );
+	int64_t count = b3AtomicLoadI64( &b3_byteCount );
+	return count > 0 ? (size_t)count : 0;
 }
 
 void* b3AllocZero( size_t size )

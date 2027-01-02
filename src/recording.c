@@ -194,18 +194,12 @@ void b3RecW_SHAPEPROXY( b3RecBuffer* buf, b3ShapeProxy v )
 	b3RecW_F32( buf, v.radius );
 }
 
-void b3RecW_TREESTATS( b3RecBuffer* buf, b3TreeStats v )
-{
-	b3RecW_I32( buf, v.nodeVisits );
-	b3RecW_I32( buf, v.leafVisits );
-}
-
 void b3RecW_RAYRESULT( b3RecBuffer* buf, b3RayResult v )
 {
 	b3RecW_SHAPEID( buf, v.shapeId );
 	b3RecW_POSITION( buf, v.point );
 	b3RecW_VEC3( buf, v.normal );
-	b3RecW_U64( buf, v.userMaterialId );
+	b3RecW_U64( buf, v.userMaterial );
 	b3RecW_F32( buf, v.fraction );
 	b3RecW_I32( buf, v.triangleIndex );
 	b3RecW_I32( buf, v.childIndex );
@@ -271,7 +265,7 @@ void b3RecW_MATERIAL( b3RecBuffer* buf, b3SurfaceMaterial v )
 	b3RecW_F32( buf, v.restitution );
 	b3RecW_F32( buf, v.rollingResistance );
 	b3RecW_VEC3( buf, v.tangentVelocity );
-	b3RecW_U64( buf, v.userMaterialId );
+	b3RecW_U64( buf, v.userMaterial );
 	b3RecW_U32( buf, v.customColor );
 }
 
@@ -308,8 +302,8 @@ static void b3RecW_STR( b3RecBuffer* buf, const char* s )
 // stay field-for-field in sync. Add a field to a def and the size changes, firing the matching assert
 // so the writer and reader both get updated. Only enforced on the 64-bit target; each def lists the
 // single-precision and double-precision sizes (equal for most), so either build configuration passes.
-_Static_assert( sizeof( void* ) != 8 || sizeof( b3ExplosionDef ) == 32 || sizeof( b3ExplosionDef ) == 48,
-				"b3ExplosionDef changed: update b3RecW_EXPLOSIONDEF and b3RecR_EXPLOSIONDEF together" );
+_Static_assert( sizeof( void* ) != 8 || sizeof( b3Explosion ) == 32 || sizeof( b3Explosion ) == 48,
+				"b3Explosion changed: update b3RecW_EXPLOSION and b3RecR_EXPLOSION together" );
 _Static_assert( sizeof( void* ) != 8 || sizeof( b3BodyDef ) == 112 || sizeof( b3BodyDef ) == 128,
 				"b3BodyDef changed: update b3RecW_BODYDEF and b3RecR_BODYDEF together" );
 _Static_assert( sizeof( void* ) != 8 || sizeof( b3ShapeDef ) == 120,
@@ -341,7 +335,7 @@ _Static_assert( sizeof( void* ) != 8 || sizeof( b3PogoJointDef ) == 152,
 _Static_assert( sizeof( void* ) != 8 || sizeof( b3TireJointDef ) == 200,
 				"b3TireJointDef changed: update b3RecW_TIREJOINTDEF and its reader together" );
 
-void b3RecW_EXPLOSIONDEF( b3RecBuffer* buf, b3ExplosionDef v )
+void b3RecW_EXPLOSION( b3RecBuffer* buf, b3Explosion v )
 {
 	b3RecW_U64( buf, v.maskBits );
 	b3RecW_POSITION( buf, v.position );
@@ -365,7 +359,7 @@ void b3RecW_BODYDEF( b3RecBuffer* buf, b3BodyDef v )
 	b3RecW_STR( buf, v.name );
 	// userData: not preserved
 	b3RecW_U64( buf, 0u );
-	b3RecW_BOOL( buf, v.fixedRotation );
+	b3RecW_BOOL( buf, v.isRotationFixed );
 	b3RecW_BOOL( buf, v.enableSleep );
 	b3RecW_BOOL( buf, v.isAwake );
 	b3RecW_BOOL( buf, v.isBullet );
@@ -398,7 +392,6 @@ void b3RecW_SHAPEDEF( b3RecBuffer* buf, b3ShapeDef v )
 	b3RecW_BOOL( buf, v.enableSensorEvents );
 	b3RecW_BOOL( buf, v.enableContactEvents );
 	b3RecW_BOOL( buf, v.enableHitEvents );
-	b3RecW_BOOL( buf, v.enablePreSolveEvents );
 	b3RecW_BOOL( buf, v.invokeContactCreation );
 	b3RecW_BOOL( buf, v.updateBodyMass );
 	b3RecW_BOOL( buf, v.enableSpeculativeContact );
@@ -419,7 +412,7 @@ static void b3RecW_JointBase( b3RecBuffer* buf, const b3JointDef* base )
 	b3RecW_F32( buf, base->constraintHertz );
 	b3RecW_F32( buf, base->constraintDampingRatio );
 	b3RecW_F32( buf, base->drawScale );
-	b3RecW_BOOL( buf, base->collideConnected );
+	b3RecW_BOOL( buf, base->enableCollision );
 	// internalValue omitted
 }
 
@@ -443,18 +436,18 @@ void b3RecW_MOTIONLOCKJOINTDEF( b3RecBuffer* buf, b3MotionLockJointDef v )
 void b3RecW_DISTANCEJOINTDEF( b3RecBuffer* buf, b3DistanceJointDef v )
 {
 	b3RecW_JointBase( buf, &v.base );
-	b3RecW_F32( buf, v.length );
+	b3RecW_F32( buf, v.restLength );
 	b3RecW_BOOL( buf, v.enableSpring );
 	b3RecW_F32( buf, v.lowerSpringForce );
 	b3RecW_F32( buf, v.upperSpringForce );
 	b3RecW_F32( buf, v.hertz );
 	b3RecW_F32( buf, v.dampingRatio );
 	b3RecW_BOOL( buf, v.enableLimit );
-	b3RecW_F32( buf, v.minLength );
-	b3RecW_F32( buf, v.maxLength );
+	b3RecW_F32( buf, v.lowerLength );
+	b3RecW_F32( buf, v.upperLength );
 	b3RecW_BOOL( buf, v.enableMotor );
 	b3RecW_F32( buf, v.maxMotorForce );
-	b3RecW_F32( buf, v.motorSpeed );
+	b3RecW_F32( buf, v.motorVelocity );
 }
 
 void b3RecW_FILTERJOINTDEF( b3RecBuffer* buf, b3FilterJointDef v )
@@ -489,23 +482,23 @@ void b3RecW_PRISMATICJOINTDEF( b3RecBuffer* buf, b3PrismaticJointDef v )
 	b3RecW_F32( buf, v.upperTranslation );
 	b3RecW_BOOL( buf, v.enableMotor );
 	b3RecW_F32( buf, v.maxMotorForce );
-	b3RecW_F32( buf, v.motorSpeed );
+	b3RecW_F32( buf, v.motorVelocity );
 }
 
 void b3RecW_REVOLUTEJOINTDEF( b3RecBuffer* buf, b3RevoluteJointDef v )
 {
 	b3RecW_JointBase( buf, &v.base );
-	b3RecW_F32( buf, v.targetAngle );
 	b3RecW_BOOL( buf, v.enableSpring );
 	b3RecW_F32( buf, v.hertz );
 	b3RecW_F32( buf, v.dampingRatio );
 	b3RecW_F32( buf, v.maxSpringTorque );
+	b3RecW_F32( buf, v.targetAngle );
 	b3RecW_BOOL( buf, v.enableLimit );
 	b3RecW_F32( buf, v.lowerAngle );
 	b3RecW_F32( buf, v.upperAngle );
 	b3RecW_BOOL( buf, v.enableMotor );
 	b3RecW_F32( buf, v.maxMotorTorque );
-	b3RecW_F32( buf, v.motorSpeed );
+	b3RecW_F32( buf, v.motorVelocity );
 }
 
 void b3RecW_SPHERICALJOINTDEF( b3RecBuffer* buf, b3SphericalJointDef v )
@@ -529,8 +522,8 @@ void b3RecW_WELDJOINTDEF( b3RecBuffer* buf, b3WeldJointDef v )
 {
 	b3RecW_JointBase( buf, &v.base );
 	b3RecW_F32( buf, v.linearHertz );
-	b3RecW_F32( buf, v.angularHertz );
 	b3RecW_F32( buf, v.linearDampingRatio );
+	b3RecW_F32( buf, v.angularHertz );
 	b3RecW_F32( buf, v.angularDampingRatio );
 }
 
@@ -545,7 +538,7 @@ void b3RecW_WHEELJOINTDEF( b3RecBuffer* buf, b3WheelJointDef v )
 	b3RecW_F32( buf, v.upperSuspensionLimit );
 	b3RecW_BOOL( buf, v.enableSpinMotor );
 	b3RecW_F32( buf, v.maxSpinTorque );
-	b3RecW_F32( buf, v.spinSpeed );
+	b3RecW_F32( buf, v.spinVelocity );
 	b3RecW_BOOL( buf, v.enableSteering );
 	b3RecW_F32( buf, v.steeringHertz );
 	b3RecW_F32( buf, v.steeringDampingRatio );
@@ -560,7 +553,7 @@ void b3RecW_MOVERJOINTDEF( b3RecBuffer* buf, b3MoverJointDef v )
 {
 	b3RecW_JointBase( buf, &v.base );
 	b3RecW_VEC3( buf, v.linearVelocity );
-	b3RecW_F32( buf, v.maxForce );
+	b3RecW_F32( buf, v.maxVelocityForce );
 }
 
 void b3RecW_POGOJOINTDEF( b3RecBuffer* buf, b3PogoJointDef v )
@@ -685,16 +678,16 @@ bool b3RecOverlapTrampoline( b3ShapeId id, void* ctx )
 	return ret;
 }
 
-float b3RecCastTrampoline( b3ShapeId id, b3Pos point, b3Vec3 normal, float fraction, uint64_t userMaterialId, int triangleIndex,
+float b3RecCastTrampoline( b3ShapeId id, b3Pos point, b3Vec3 normal, float fraction, uint64_t userMaterial, int triangleIndex,
 						   int childIndex, void* ctx )
 {
 	b3RecQueryWriter* w = (b3RecQueryWriter*)ctx;
-	float ret = w->userFcn.castFcn( id, point, normal, fraction, userMaterialId, triangleIndex, childIndex, w->userContext );
+	float ret = w->userFcn.castFcn( id, point, normal, fraction, userMaterial, triangleIndex, childIndex, w->userContext );
 	b3RecW_SHAPEID( &w->buf, id );
 	b3RecW_POSITION( &w->buf, point );
 	b3RecW_VEC3( &w->buf, normal );
 	b3RecW_F32( &w->buf, fraction );
-	b3RecW_U64( &w->buf, userMaterialId );
+	b3RecW_U64( &w->buf, userMaterial );
 	b3RecW_I32( &w->buf, triangleIndex );
 	b3RecW_I32( &w->buf, childIndex );
 	b3RecW_F32( &w->buf, ret );
@@ -982,12 +975,12 @@ void b3RecWriteRegistry( b3Recording* rec )
 
 // Lifecycle
 
-b3Recording* b3CreateRecording( int byteCapacity )
+b3Recording* b3CreateRecording( size_t byteCapacity )
 {
 	b3Recording* rec = b3Alloc( sizeof( b3Recording ) );
 	*rec = (b3Recording){ 0 };
 
-	int initCap = byteCapacity > 0 ? byteCapacity : 65536;
+	int initCap = ( byteCapacity > 0 && byteCapacity <= (size_t)INT_MAX ) ? (int)byteCapacity : 65536;
 	rec->buffer.data = (uint8_t*)b3Alloc( (size_t)initCap );
 	rec->buffer.capacity = initCap;
 	rec->buffer.size = 0;
@@ -1022,9 +1015,9 @@ const uint8_t* b3Recording_GetData( const b3Recording* recording )
 	return recording->buffer.data;
 }
 
-int b3Recording_GetSize( const b3Recording* recording )
+size_t b3Recording_GetSize( const b3Recording* recording )
 {
-	return recording->buffer.size;
+	return (size_t)recording->buffer.size;
 }
 
 void b3RecAccumulateBounds( b3Recording* rec, b3AABB bounds )
@@ -1129,7 +1122,7 @@ void b3StopRecordingInternal( b3World* world )
 
 // Convenience file I/O
 
-bool b3SaveRecordingToFile( const b3Recording* recording, const char* path )
+bool b3Recording_SaveToFile( const b3Recording* recording, const char* path )
 {
 	if ( recording == NULL || path == NULL )
 	{
@@ -1147,7 +1140,7 @@ bool b3SaveRecordingToFile( const b3Recording* recording, const char* path )
 	return (int)written == recording->buffer.size;
 }
 
-b3Recording* b3LoadRecordingFromFile( const char* path )
+b3Recording* b3CreateRecordingFromFile( const char* path )
 {
 	if ( path == NULL )
 	{
@@ -1175,7 +1168,7 @@ b3Recording* b3LoadRecordingFromFile( const char* path )
 	}
 	fseek( f, 0, SEEK_SET );
 
-	b3Recording* rec = b3CreateRecording( (int)fileSize );
+	b3Recording* rec = b3CreateRecording( (size_t)fileSize );
 	size_t readSize = fread( rec->buffer.data, 1, (size_t)fileSize, f );
 	fclose( f );
 

@@ -812,37 +812,38 @@ int b3GetHeightFieldVertexTriangles( const b3HeightFieldData* heightField, int v
 	return count;
 }
 
-b3AABB b3ComputeHeightFieldAABB( const b3HeightFieldData* shape, b3Transform transform )
+b3AABB b3ComputeHeightFieldBounds( const b3HeightFieldData* shape, b3WorldTransform transform )
 {
-	return b3AABB_Transform( transform, shape->aabb );
+	b3Transform localXf = { b3Vec3_zero, transform.q };
+	return b3OffsetAABB( b3AABB_Transform( localXf, shape->aabb ), transform.p );
 }
 
-b3CastOutput b3RayCastHeightField( const b3HeightFieldData* heightField, const b3RayCastInput* input )
+b3CastOutput b3CastRayHeightField( const b3HeightFieldData* heightField, const b3RayCastInput* input )
 {
 	b3ShapeCastInput shapeCastInput = { 0 };
 	shapeCastInput.proxy = (b3ShapeProxy){ &input->origin, 1, 0.0f };
 	shapeCastInput.translation = input->translation;
 	shapeCastInput.maxFraction = input->maxFraction;
 
-	return b3ShapeCastHeightField( heightField, &shapeCastInput );
+	return b3CastShapeHeightField( heightField, &shapeCastInput );
 }
 
 // todo advance cast to the grid border immediately if it starts outside the row/column range
 // todo terminate the cast immediately if it leaves the row/column range
-b3CastOutput b3ShapeCastHeightField( const b3HeightFieldData* heightField, const b3ShapeCastInput* input )
+b3CastOutput b3CastShapeHeightField( const b3HeightFieldData* heightField, const b3ShapeCastInput* input )
 {
 	b3AABB shapeBounds = b3MakeAABB( input->proxy.points, input->proxy.count, input->proxy.radius );
 	b3Vec3 shapeTranslation = input->translation;
 	b3Vec3 scale = heightField->scale;
 
 	// The shape start is the center of the proxy.
-	b3Vec3 shapeStart = b3AABB_Center( shapeBounds );
+	b3Vec3 shapeStart = b3AABB_GetCenter( shapeBounds );
 	b3Vec3 shapeDelta = b3MulSV( input->maxFraction, shapeTranslation );
 	b3Vec3 shapeEnd = b3Add( shapeStart, shapeDelta );
 
 	b3CastOutput result = { 0 };
 
-	b3Vec3 shapeExtents = b3AABB_Extents( shapeBounds );
+	b3Vec3 shapeExtents = b3AABB_GetExtents( shapeBounds );
 	b3Vec3 margin = { B3_MAX_AABB_MARGIN, B3_MAX_AABB_MARGIN, B3_MAX_AABB_MARGIN };
 	b3AABB combinedBounds = { b3Sub( b3Sub( heightField->aabb.lowerBound, shapeExtents ), margin ),
 							  b3Add( b3Add( heightField->aabb.upperBound, shapeExtents ), margin ) };
@@ -1144,7 +1145,7 @@ b3CastOutput b3ShapeCastHeightField( const b3HeightFieldData* heightField, const
 							pairInput.maxFraction = bestFraction;
 							pairInput.transform.p = b3Neg( origin );
 
-							b3CastOutput pairOutput = b3ShapeCast( &pairInput );
+							b3CastOutput pairOutput = b3CastShape( &pairInput );
 
 							if ( pairOutput.hit )
 							{
@@ -1170,7 +1171,7 @@ b3CastOutput b3ShapeCastHeightField( const b3HeightFieldData* heightField, const
 							pairInput.maxFraction = bestFraction;
 							pairInput.transform.p = b3Neg( origin );
 
-							b3CastOutput pairOutput = b3ShapeCast( &pairInput );
+							b3CastOutput pairOutput = b3CastShape( &pairInput );
 
 							if ( pairOutput.hit )
 							{
@@ -1326,7 +1327,7 @@ bool b3OverlapHeightField( const b3HeightFieldData* shape, b3Transform shapeTran
 				cache.count = 0;
 
 				// get distance between triangle and query shape
-				b3DistanceOutput output = b3ShapeDistance( &input, &cache, NULL, 0 );
+				b3DistanceOutput output = b3ComputeShapeDistance( &input, &cache, NULL, 0 );
 
 				float tolerance = 0.1f * B3_LINEAR_SLOP;
 				if ( output.distance < tolerance )
@@ -1345,7 +1346,7 @@ bool b3OverlapHeightField( const b3HeightFieldData* shape, b3Transform shapeTran
 				cache.count = 0;
 
 				// get distance between triangle and query shape
-				b3DistanceOutput output = b3ShapeDistance( &input, &cache, NULL, 0 );
+				b3DistanceOutput output = b3ComputeShapeDistance( &input, &cache, NULL, 0 );
 
 				float tolerance = 0.1f * B3_LINEAR_SLOP;
 				if ( output.distance < tolerance )
@@ -1516,7 +1517,7 @@ int b3CollideMoverAndHeightField( b3PlaneResult* planes, int capacity, const b3H
 					cache.count = 0;
 
 					// get distance between triangle and mover
-					b3DistanceOutput distanceOutput = b3ShapeDistance( &distanceInput, &cache, NULL, 0 );
+					b3DistanceOutput distanceOutput = b3ComputeShapeDistance( &distanceInput, &cache, NULL, 0 );
 
 					if ( distanceOutput.distance == 0.0f )
 					{
@@ -1552,7 +1553,7 @@ int b3CollideMoverAndHeightField( b3PlaneResult* planes, int capacity, const b3H
 					cache.count = 0;
 
 					// get distance between triangle and mover
-					b3DistanceOutput distanceOutput = b3ShapeDistance( &distanceInput, &cache, NULL, 0 );
+					b3DistanceOutput distanceOutput = b3ComputeShapeDistance( &distanceInput, &cache, NULL, 0 );
 
 					if ( distanceOutput.distance == 0.0f )
 					{

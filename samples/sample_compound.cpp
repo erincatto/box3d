@@ -11,6 +11,8 @@
 
 #include "box3d/box3d.h"
 
+#include "dynamic_tree.h"
+
 #include <imgui.h>
 
 #include <vector>
@@ -93,7 +95,7 @@ public:
 	{
 		Sample::Render();
 		b3Transform transform = { { 0.0f, 0.01f, 0.0f }, b3Quat_identity };
-		DrawAxes( b3MakeWorldTransform( transform ), 1.0f );
+		DrawAxes( b3ToWorldTransform( transform ), 1.0f );
 
 		int height = m_compound->treeHeight;
 		DrawTextLine( "compound tree height = %d", height );
@@ -153,7 +155,7 @@ public:
 	{
 		Sample::Render();
 		b3Transform transform = { { 0.0f, 0.01f, 0.0f }, b3Quat_identity };
-		DrawAxes( b3MakeWorldTransform( transform ), 1.0f );
+		DrawAxes( b3ToWorldTransform( transform ), 1.0f );
 
 		int height = m_compound->treeHeight;
 		DrawTextLine( "compound tree height = %d", height );
@@ -227,7 +229,7 @@ public:
 	{
 		Sample::Render();
 		b3Transform transform = { { 0.0f, 0.01f, 0.0f }, b3Quat_identity };
-		DrawAxes( b3MakeWorldTransform( transform ), 1.0f );
+		DrawAxes( b3ToWorldTransform( transform ), 1.0f );
 
 		int height = m_compound->treeHeight;
 		DrawTextLine( "compound tree height = %d", height );
@@ -342,7 +344,7 @@ public:
 	{
 		Sample::Render();
 		b3Transform transform = { { 0.0f, 0.01f, 0.0f }, b3Quat_identity };
-		DrawAxes( b3MakeWorldTransform( transform ), 1.0f );
+		DrawAxes( b3ToWorldTransform( transform ), 1.0f );
 
 		DrawTextLine( "compound hull count = %d, mesh count = %d", m_compound->hullCount, m_compound->meshCount );
 		DrawTextLine( "compound byte count = %d", m_compound->byteCount );
@@ -459,7 +461,7 @@ public:
 	{
 		Sample::Render();
 		b3Transform transform = { { 0.0f, 0.01f, 0.0f }, b3Quat_identity };
-		DrawAxes( b3MakeWorldTransform( transform ), 1.0f );
+		DrawAxes( b3ToWorldTransform( transform ), 1.0f );
 
 		DrawTextLine( "compound instance count = %d, byte count = %d", m_compound->meshCount, m_compound->byteCount );
 
@@ -582,7 +584,7 @@ public:
 							assert( capsuleIndex < capsuleCapacity );
 							capsules[capsuleIndex].capsule = { p1, p2, radius };
 							capsules[capsuleIndex].material = material;
-							capsules[capsuleIndex].material.userMaterialId = 1;
+							capsules[capsuleIndex].material.userMaterial = 1;
 							capsuleIndex += 1;
 						}
 						else
@@ -590,7 +592,7 @@ public:
 							assert( sphereIndex < capsuleCapacity );
 							spheres[sphereIndex].sphere = { p1, radius };
 							spheres[sphereIndex].material = material;
-							spheres[sphereIndex].material.userMaterialId = 2;
+							spheres[sphereIndex].material.userMaterial = 2;
 							sphereIndex += 1;
 						}
 					}
@@ -598,7 +600,7 @@ public:
 					hulls[hullIndex].hull = &box.base;
 					hulls[hullIndex].transform = transform;
 					hulls[hullIndex].material = material;
-					hulls[hullIndex].material.userMaterialId = 3;
+					hulls[hullIndex].material.userMaterial = 3;
 
 					hullIndex += 1;
 				}
@@ -632,7 +634,7 @@ public:
 				{
 					meshMaterials[i].restitution = 0.5f;
 				}
-				meshMaterials[i].userMaterialId = i + 42;
+				meshMaterials[i].userMaterial = i + 42;
 			}
 
 			b3CompoundMeshDef* meshes = buildingMesh != nullptr ? new b3CompoundMeshDef[meshCount] : nullptr;
@@ -772,7 +774,7 @@ public:
 		for ( b3AABB box : m_stressBoxes )
 		{
 			query.aabb = box;
-			(void)b3World_OverlapAABB( m_worldId, box, filter, VillageBoxQueryFcn, &query );
+			(void)b3World_OverlapAABB( m_worldId, b3Pos_zero, box, filter, VillageBoxQueryFcn, &query );
 		}
 
 		float boxTime = b3GetMilliseconds( ticks );
@@ -804,7 +806,7 @@ public:
 	{
 		Sample::Render();
 		b3Transform transform = { { 0.0f, 0.01f, 0.0f }, b3Quat_identity };
-		DrawAxes( b3MakeWorldTransform( transform ), 4.0f );
+		DrawAxes( b3ToWorldTransform( transform ), 4.0f );
 
 		DrawTextLine( "surface type = %d", (int)m_userMaterialId );
 		DrawTextLine( "compound capsules/hulls/meshes/sphere = %d / %d / %d / %d", m_compound->capsuleCount,

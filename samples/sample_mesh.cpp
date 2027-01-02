@@ -175,7 +175,7 @@ public:
 
 		DrawTextLine( "triangle count = %d, bytes = %d", m_gridMesh->triangleCount, m_gridMesh->byteCount );
 		b3Transform transform = { { 0.0f, 0.01f, 0.0f }, b3Quat_identity };
-		DrawAxes( b3MakeWorldTransform( transform ), 1.0f );
+		DrawAxes( b3ToWorldTransform( transform ), 1.0f );
 	}
 
 	void Step() override
@@ -349,7 +349,7 @@ public:
 	{
 		Sample::Render();
 		b3Transform transform = { { 0.0f, 0.01f, 0.0f }, b3Quat_identity };
-		DrawAxes( b3MakeWorldTransform( transform ), 1.0f );
+		DrawAxes( b3ToWorldTransform( transform ), 1.0f );
 	}
 
 	void Step() override
@@ -590,12 +590,12 @@ public:
 				{
 					.friction = 0.0f,
 					.restitution = 0.95f,
-					.userMaterialId = 1,
+					.userMaterial = 1,
 				},
 				{
 					.friction = 0.2f,
 					.restitution = 0.2f,
-					.userMaterialId = 2,
+					.userMaterial = 2,
 				},
 			};
 			meshShapeDef.materials = materials;
@@ -622,7 +622,7 @@ public:
 			b3BodyId body = b3CreateBody( m_worldId, &bodyDef );
 			b3Sphere sphere = { b3Vec3_zero, 0.5f };
 			shapeDef.baseMaterial.rollingResistance = 0.2f;
-			shapeDef.baseMaterial.userMaterialId = 42;
+			shapeDef.baseMaterial.userMaterial = 42;
 			b3CreateSphereShape( body, &shapeDef, &sphere );
 		}
 
@@ -631,7 +631,7 @@ public:
 			b3BodyId body = b3CreateBody( m_worldId, &bodyDef );
 			b3Capsule capsule = { { -0.5f, 0.5f, 0.0f }, { 0.5f, 0.0f, 0.0f }, 0.25f };
 			shapeDef.baseMaterial.rollingResistance = 0.2f;
-			shapeDef.baseMaterial.userMaterialId = 11;
+			shapeDef.baseMaterial.userMaterial = 11;
 			b3CreateCapsuleShape( body, &shapeDef, &capsule );
 		}
 
@@ -639,7 +639,7 @@ public:
 			bodyDef.position = { 12.0f, 15.0f, 0.0f };
 			b3BodyId body = b3CreateBody( m_worldId, &bodyDef );
 			b3BoxHull hull = b3MakeBoxHull( 0.25f, 0.5f, 0.75f );
-			shapeDef.baseMaterial.userMaterialId = 555;
+			shapeDef.baseMaterial.userMaterial = 555;
 			b3CreateHullShape( body, &shapeDef, &hull.base );
 		}
 
@@ -911,7 +911,7 @@ public:
 	{
 		Sample::Render();
 		b3Transform transform = { { 0.0f, 0.1f, 0.0f }, b3Quat_identity };
-		DrawAxes( b3MakeWorldTransform( transform ), 0.5f );
+		DrawAxes( b3ToWorldTransform( transform ), 0.5f );
 	}
 
 	// This callback finds the closest hit.
@@ -979,7 +979,7 @@ public:
 
 			b3Sphere sphere = { b3Vec3_zero, m_radius };
 			b3Transform sphereXf = { m_rayOrigin + result.fraction * m_rayTranslation, b3Quat_identity };
-			DrawSolidSphere( b3MakeWorldTransform( sphereXf ), sphere, MakeColor( b3_colorOrange ) );
+			DrawSolidSphere( b3ToWorldTransform( sphereXf ), sphere, MakeColor( b3_colorOrange ) );
 
 			if ( result.hit )
 			{
@@ -1024,7 +1024,7 @@ static float ComputeInternalSurfaceArea( const b3MeshData* data )
 			node->upperBound,
 		};
 
-		area += b3AABB_Area( box );
+		area += b3AABB_GetArea( box );
 	}
 
 	return area;
@@ -1178,7 +1178,7 @@ public:
 				DrawBounds( box, 0.0f, MakeColor( colors[level % colorCount] ) );
 
 				int axis = node->data.asNode.axis;
-				b3Vec3 center = b3AABB_Center( box );
+				b3Vec3 center = b3AABB_GetCenter( box );
 				b3Pos centerPos = b3ToPos( center );
 				if ( axis == 0 )
 				{
@@ -1608,7 +1608,7 @@ public:
 		Sample::Render();
 
 		b3Transform transform = { { 0.0f, 0.01f, 0.0f }, b3Quat_identity };
-		DrawAxes( b3MakeWorldTransform( transform ), 1.0f );
+		DrawAxes( b3ToWorldTransform( transform ), 1.0f );
 	}
 
 	void Step() override

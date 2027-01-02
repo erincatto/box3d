@@ -152,7 +152,7 @@ static int RayCastFlatField( void )
 	input.translation = (b3Vec3){ 0.0f, -20.0f, 0.0f };
 	input.maxFraction = 1.0f;
 
-	b3CastOutput out = b3RayCastHeightField( hf, &input );
+	b3CastOutput out = b3CastRayHeightField( hf, &input );
 
 	ENSURE( out.hit == true );
 	ENSURE_SMALL( out.fraction - 0.5f, 1e-5f );
@@ -273,7 +273,7 @@ static int ShapeCastVerticalStraddle( void )
 		input.translation = (b3Vec3){ 0.0f, -20.0f, 0.0f };
 		input.maxFraction = 1.0f;
 
-		b3CastOutput out = b3ShapeCastHeightField( hf, &input );
+		b3CastOutput out = b3CastShapeHeightField( hf, &input );
 		ENSURE( out.hit == true );
 		ENSURE_SMALL( out.fraction - 0.4852098f, 2e-3f );
 	}
@@ -286,7 +286,7 @@ static int ShapeCastVerticalStraddle( void )
 		input.translation = (b3Vec3){ 0.0f, -20.0f, 0.0f };
 		input.maxFraction = 1.0f;
 
-		b3CastOutput out = b3ShapeCastHeightField( hf, &input );
+		b3CastOutput out = b3CastShapeHeightField( hf, &input );
 		ENSURE( out.hit == true );
 		ENSURE_SMALL( out.fraction - 0.4852098f, 2e-3f );
 	}
@@ -301,7 +301,7 @@ static int ShapeCastVerticalStraddle( void )
 		input.translation = (b3Vec3){ 0.0f, -20.0f, 0.0f };
 		input.maxFraction = 1.0f;
 
-		b3CastOutput out = b3ShapeCastHeightField( hf, &input );
+		b3CastOutput out = b3CastShapeHeightField( hf, &input );
 		ENSURE( out.hit == true );
 		ENSURE_SMALL( out.fraction - 0.4854226f, 2e-3f );
 	}
@@ -311,7 +311,7 @@ static int ShapeCastVerticalStraddle( void )
 }
 
 // Brute-force shape cast: cast the proxy against every (non-hole) triangle and
-// keep the closest hit. This is the ground truth for b3ShapeCastHeightField.
+// keep the closest hit. This is the ground truth for b3CastShapeHeightField.
 static b3CastOutput BruteForceShapeCast( const b3HeightFieldData* hf, const b3ShapeCastInput* input )
 {
 	b3CastOutput best = { 0 };
@@ -336,7 +336,7 @@ static b3CastOutput BruteForceShapeCast( const b3HeightFieldData* hf, const b3Sh
 		pair.maxFraction = bestFraction;
 		pair.canEncroach = input->canEncroach;
 
-		b3CastOutput out = b3ShapeCast( &pair );
+		b3CastOutput out = b3CastShape( &pair );
 		if ( out.hit && out.fraction < bestFraction )
 		{
 			bestFraction = out.fraction;
@@ -350,7 +350,7 @@ static b3CastOutput BruteForceShapeCast( const b3HeightFieldData* hf, const b3Sh
 
 static int ShapeCastBruteForce( void )
 {
-	// b3ShapeCastHeightField walks the grid and culls cells; the brute-force cast
+	// b3CastShapeHeightField walks the grid and culls cells; the brute-force cast
 	// against every triangle is the ground truth. The grid walk must never miss a
 	// closer hit, regardless of cast direction, origin or radius.
 	b3Vec3 scale = { 2.0f, 1.5f, 2.0f };
@@ -367,7 +367,7 @@ static int ShapeCastBruteForce( void )
 		input.translation = (b3Vec3){ 0.0f, -8.0f, 6.397f };
 		input.maxFraction = 1.0f;
 
-		b3CastOutput grid = b3ShapeCastHeightField( hf, &input );
+		b3CastOutput grid = b3CastShapeHeightField( hf, &input );
 		b3CastOutput brute = BruteForceShapeCast( hf, &input );
 		ENSURE( brute.hit == true );
 		ENSURE( grid.hit == brute.hit );
@@ -404,7 +404,7 @@ static int ShapeCastBruteForce( void )
 					input.translation = deltas[di];
 					input.maxFraction = 1.0f;
 
-					b3CastOutput grid = b3ShapeCastHeightField( hf, &input );
+					b3CastOutput grid = b3CastShapeHeightField( hf, &input );
 					b3CastOutput brute = BruteForceShapeCast( hf, &input );
 
 					float diff = grid.fraction - brute.fraction;
@@ -431,7 +431,7 @@ static int ShapeCastBruteForce( void )
 
 // Brute-force ray cast: cast the ray against every (non-hole) triangle and keep
 // the closest hit. b3GetHeightFieldTriangle returns vertices in the same winding
-// order that b3ShapeCastHeightField feeds to b3IntersectRayTriangle, so this is a
+// order that b3CastShapeHeightField feeds to b3IntersectRayTriangle, so this is a
 // pure traversal/culling check. The per-triangle math is identical.
 static b3CastOutput BruteForceRayCast( const b3HeightFieldData* hf, const b3RayCastInput* input )
 {
@@ -471,7 +471,7 @@ static b3CastOutput BruteForceRayCast( const b3HeightFieldData* hf, const b3RayC
 
 static int RayCastBruteForce( void )
 {
-	// b3RayCastHeightField routes through the same grid walk as the shape cast
+	// b3CastRayHeightField routes through the same grid walk as the shape cast
 	// (radius-zero point proxy), so it is subject to the same early-termination
 	// bug. The brute-force cast against every triangle is the ground truth.
 	b3Vec3 scale = { 2.0f, 1.5f, 2.0f };
@@ -503,7 +503,7 @@ static int RayCastBruteForce( void )
 				input.translation = deltas[di];
 				input.maxFraction = 1.0f;
 
-				b3CastOutput grid = b3RayCastHeightField( hf, &input );
+				b3CastOutput grid = b3CastRayHeightField( hf, &input );
 				b3CastOutput brute = BruteForceRayCast( hf, &input );
 
 				float diff = grid.fraction - brute.fraction;
@@ -558,7 +558,7 @@ static int ShapeCastBackside( void )
 	down.translation = (b3Vec3){ 0.0f, -10.0f, 0.0f };
 	down.maxFraction = 1.0f;
 
-	b3CastOutput out = b3ShapeCastHeightField( hf, &down );
+	b3CastOutput out = b3CastShapeHeightField( hf, &down );
 	ENSURE( out.hit == true );
 	ENSURE_SMALL( out.fraction - 0.48f, 1e-2f );
 	ENSURE( out.normal.y > 0.99f );
@@ -572,7 +572,7 @@ static int ShapeCastBackside( void )
 	up.translation = (b3Vec3){ 0.0f, 10.0f, 0.0f };
 	up.maxFraction = 1.0f;
 
-	b3CastOutput missed = b3ShapeCastHeightField( hf, &up );
+	b3CastOutput missed = b3CastShapeHeightField( hf, &up );
 	ENSURE( missed.hit == false );
 
 	b3DestroyHeightField( hf );
@@ -592,7 +592,7 @@ static int ShapeCastClockwiseWinding( void )
 	up.translation = (b3Vec3){ 0.0f, 10.0f, 0.0f };
 	up.maxFraction = 1.0f;
 
-	b3CastOutput out = b3ShapeCastHeightField( hf, &up );
+	b3CastOutput out = b3CastShapeHeightField( hf, &up );
 	ENSURE( out.hit == true );
 	ENSURE_SMALL( out.fraction - 0.48f, 1e-2f );
 	ENSURE( out.normal.y < -0.99f );
@@ -605,7 +605,7 @@ static int ShapeCastClockwiseWinding( void )
 	down.translation = (b3Vec3){ 0.0f, -10.0f, 0.0f };
 	down.maxFraction = 1.0f;
 
-	b3CastOutput missed = b3ShapeCastHeightField( hf, &down );
+	b3CastOutput missed = b3CastShapeHeightField( hf, &down );
 	ENSURE( missed.hit == false );
 
 	b3DestroyHeightField( hf );
@@ -624,7 +624,7 @@ static int RayCastBackside( void )
 	down.translation = (b3Vec3){ 0.0f, -10.0f, 0.0f };
 	down.maxFraction = 1.0f;
 
-	b3CastOutput out = b3RayCastHeightField( hf, &down );
+	b3CastOutput out = b3CastRayHeightField( hf, &down );
 	ENSURE( out.hit == true );
 	ENSURE_SMALL( out.fraction - 0.5f, 1e-3f );
 	ENSURE( out.normal.y > 0.99f );
@@ -636,7 +636,7 @@ static int RayCastBackside( void )
 	up.translation = (b3Vec3){ 0.0f, 10.0f, 0.0f };
 	up.maxFraction = 1.0f;
 
-	b3CastOutput missed = b3RayCastHeightField( hf, &up );
+	b3CastOutput missed = b3CastRayHeightField( hf, &up );
 	ENSURE( missed.hit == false );
 
 	b3DestroyHeightField( hf );
@@ -655,7 +655,7 @@ static int RayCastClockwiseWinding( void )
 	up.translation = (b3Vec3){ 0.0f, 10.0f, 0.0f };
 	up.maxFraction = 1.0f;
 
-	b3CastOutput out = b3RayCastHeightField( hf, &up );
+	b3CastOutput out = b3CastRayHeightField( hf, &up );
 	ENSURE( out.hit == true );
 	ENSURE_SMALL( out.fraction - 0.5f, 1e-3f );
 	ENSURE( out.normal.y < -0.99f );
@@ -667,7 +667,7 @@ static int RayCastClockwiseWinding( void )
 	down.translation = (b3Vec3){ 0.0f, -10.0f, 0.0f };
 	down.maxFraction = 1.0f;
 
-	b3CastOutput missed = b3RayCastHeightField( hf, &down );
+	b3CastOutput missed = b3CastRayHeightField( hf, &down );
 	ENSURE( missed.hit == false );
 
 	b3DestroyHeightField( hf );

@@ -117,7 +117,7 @@ static int SerialPhasedStep( SerialHost* host, b3WorldId worldId, float timeStep
 
 typedef struct PoolSlot
 {
-	b3TaskCallback* fcn;
+	b3TaskFcn* fcn;
 	void* context;
 	b3AtomicInt* counter;
 } PoolSlot;
@@ -168,7 +168,7 @@ static void PoolThreadMain( void* context )
 	}
 }
 
-static void PoolPush( Pool* pool, b3TaskCallback* fcn, void* context, b3AtomicInt* counter )
+static void PoolPush( Pool* pool, b3TaskFcn* fcn, void* context, b3AtomicInt* counter )
 {
 	int index = b3AtomicLoadInt( &pool->published );
 	B3_ASSERT( index < POOL_SLOT_CAPACITY );
@@ -255,7 +255,7 @@ static void PooledPhasedStep( Pool* pool, b3WorldId worldId, float timeStep, int
 
 static int enqueueOnlyCount;
 
-static void* EnqueueOnlyTask( b3TaskCallback* task, void* taskContext, void* userContext, b3TaskType taskType )
+static void* EnqueueOnlyTask( b3TaskFcn* task, void* taskContext, void* userContext, b3TaskType taskType )
 {
 	B3_UNUSED( taskType );
 	enqueueOnlyCount += 1;
@@ -629,7 +629,8 @@ static int SplitBatchTest( void )
 		stepCount += 1;
 	}
 
-	ENSURE( host.maxBatchSize == worldDef.workerCount + 2 );
+	int solverTaskCount = 1;
+	ENSURE( host.maxBatchSize == solverTaskCount + 2 );
 	ENSURE( b3Body_IsAwake( bodyA ) == false );
 	ENSURE( b3Body_IsAwake( ballId ) );
 
@@ -803,9 +804,9 @@ static int PhasedRecordingTest( void )
 	DestroyFallingHinges( &data );
 
 	const uint8_t* bytes = b3Recording_GetData( recording );
-	int size = b3Recording_GetSize( recording );
-	ENSURE( b3ValidateReplay( bytes, size, 1 ) );
-	ENSURE( b3ValidateReplay( bytes, size, 4 ) );
+	size_t size = b3Recording_GetSize( recording );
+	ENSURE( b3ValidateRecording( bytes, size, 1 ) );
+	ENSURE( b3ValidateRecording( bytes, size, 4 ) );
 
 	b3DestroyRecording( recording );
 	return 0;

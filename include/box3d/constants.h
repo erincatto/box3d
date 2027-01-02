@@ -4,29 +4,22 @@
 #pragma once
 
 #include "base.h"
+#include "math_types.h"
 
-/// Box3D bases all length units on meters, but you may need different units for your game.
-/// You can set this value to use different units. This should be done at application startup
-/// and only modified once. Default value is 1.
-/// @warning This must be modified before any calls to Box3D
-B3_API void b3SetLengthUnitsPerMeter( float lengthUnits );
-
-/// Get the current length units per meter.
-B3_API float b3GetLengthUnitsPerMeter( void );
-
-/// Used to detect bad values. In float mode positions greater than about 16km have precision
-/// problems, so 100km is a safe limit. Large world mode keeps coordinates accurate much farther
-/// from the origin, so the sanity limit widens to keep valid far-field positions from tripping it.
+/// Used to detect bad values. Positions greater than about 16km will have precision problems in
+/// single precision, so 100km as a limit should be fine in all cases. In large world mode the
+/// broad-phase starts to have excessive padding at 10,000km, so a value beyond 100,000km is
+/// extreme.
 #if defined( BOX3D_DOUBLE_PRECISION )
-#define B3_HUGE ( 1.0e9f * b3GetLengthUnitsPerMeter() )
+#define B3_HUGE ( ( 100000.0f * 1000.0f ) * b3_lengthUnitsPerMeter )
 #else
-#define B3_HUGE ( 1.0e5f * b3GetLengthUnitsPerMeter() )
+#define B3_HUGE ( ( 100.0f * 1000.0f ) * b3_lengthUnitsPerMeter )
 #endif
 
 /// Maximum parallel workers. Used for some fixed size arrays.
 #define B3_MAX_WORKERS 32
 
-/// Maximum number of tasks queued per world step. b3EnqueueTaskCallback will never be called
+/// Maximum number of tasks queued per world step. b3EnqueueTaskFcn will never be called
 /// more than this per world step. This is related to B3_MAX_WORKERS. With 32 workers,
 /// the maximum observed task count is 130. This allows an external task system to use a fixed
 /// size array for Box3D task, which may help with creating stable user task pointers.
@@ -40,7 +33,7 @@ B3_API float b3GetLengthUnitsPerMeter( void );
 /// A small length used as a collision and constraint tolerance. Usually it is
 /// chosen to be numerically significant, but visually insignificant. In meters.
 /// @warning modifying this can have a significant impact on stability
-#define B3_LINEAR_SLOP ( 0.005f * b3GetLengthUnitsPerMeter() )
+#define B3_LINEAR_SLOP ( 0.005f * b3_lengthUnitsPerMeter )
 
 /// The minimum length of a capsules. Very short capsules should be created as spheres
 /// to avoid numerical problems.
@@ -86,7 +79,7 @@ B3_API float b3GetLengthUnitsPerMeter( void );
 /// This is used to fatten AABBs in the dynamic tree. This allows proxies
 /// to move by a small amount without triggering a tree adjustment. This is in meters.
 /// @warning modifying this can have a significant impact on performance
-#define B3_MAX_AABB_MARGIN ( 0.05f * b3GetLengthUnitsPerMeter() )
+#define B3_MAX_AABB_MARGIN ( 0.05f * b3_lengthUnitsPerMeter )
 
 /// Per-shape AABB margin is a fraction of the shape extent (capped by B3_MAX_AABB_MARGIN).
 /// Small shapes get small margins; large shapes are clamped to the cap.

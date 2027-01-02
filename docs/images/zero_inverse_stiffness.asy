@@ -1,12 +1,14 @@
 settings.outformat = "svg";
 settings.render = 0;
 
+import svg_colors;
+
 real px = 0.75bp;
 
-pen ink = rgb("231f20");
-pen goodPen = rgb("1f5c99") + 1.6px;
-pen badPen = rgb("a8322a") + 1.6px;
-pen guidePen = gray(0.5) + 0.9px + linetype(new real[] {4, 3});
+pen ink = Black;
+pen goodPen = RoyalBlue + 1.6px;
+pen badPen = FireBrick + 1.6px;
+pen guidePen = Gray + 0.9px + linetype(new real[] {4, 3});
 pen text = fontsize(12pt);
 pen tickText = fontsize(10pt);
 

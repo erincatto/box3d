@@ -31,6 +31,9 @@ status=0
 failed=0
 for src in "${sources[@]}"; do
   name=$(basename "$src" .asy)
+  if [ "$name" = "svg_colors" ]; then
+    continue
+  fi
   svg="$name.svg"
 
   # Never clobber a hand drawn svg of the same name, delete it first to replace it

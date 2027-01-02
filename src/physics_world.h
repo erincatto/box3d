@@ -218,8 +218,8 @@ typedef struct b3World
 	b3BitSet debugJointSet;
 	b3BitSet debugContactSet;
 	b3BitSet debugIslandSet;
-	b3CreateDebugShapeCallback* createDebugShape;
-	b3DestroyDebugShapeCallback* destroyDebugShape;
+	b3CreateDebugShapeFcn* createDebugShape;
+	b3DestroyDebugShapeFcn* destroyDebugShape;
 	void* userDebugShapeContext;
 
 	// Id that is incremented every time step
@@ -246,8 +246,8 @@ typedef struct b3World
 	float contactDampingRatio;
 	float contactRecycleDistance;
 
-	b3FrictionCallback* frictionCallback;
-	b3RestitutionCallback* restitutionCallback;
+	b3FrictionFcn* frictionCallback;
+	b3RestitutionFcn* restitutionCallback;
 
 	uint16_t generation;
 
@@ -258,16 +258,13 @@ typedef struct b3World
 
 	b3Capacity maxCapacity;
 
-	b3PreSolveFcn* preSolveFcn;
-	void* preSolveContext;
-
 	b3CustomFilterFcn* customFilterFcn;
 	void* customFilterContext;
 
 	int workerCount;
 	int simdWidth;
-	b3EnqueueTaskCallback* enqueueTaskFcn;
-	b3FinishTaskCallback* finishTaskFcn;
+	b3EnqueueTaskFcn* enqueueTaskFcn;
+	b3FinishTaskFcn* finishTaskFcn;
 	void* userTaskContext;
 	struct b3StepContext* stepContext;
 
@@ -296,6 +293,7 @@ typedef struct b3World
 	bool enableWarmStarting;
 	bool enableContinuous;
 	bool enableSpeculative;
+	bool enableSSE2Fallback;
 	bool inUse;
 } b3World;
 

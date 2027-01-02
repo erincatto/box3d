@@ -353,8 +353,8 @@ public:
 		}
 
 		b3AABB bounds = b3MakeAABB( m_points.data(), (int)m_points.size(), 0.0f );
-		float radius = b3Length( b3AABB_Extents( bounds ) );
-		m_camera->SetView( 0.0f, 15.0f, b3MaxFloat( 3.0f * radius, 1.0f ), b3ToPos( b3AABB_Center( bounds ) ) );
+		float radius = b3Length( b3AABB_GetExtents( bounds ) );
+		m_camera->SetView( 0.0f, 15.0f, b3MaxFloat( 3.0f * radius, 1.0f ), b3ToPos( b3AABB_GetCenter( bounds ) ) );
 	}
 
 	bool DrawControls() override
@@ -698,7 +698,7 @@ public:
 			b3BodyDef bodyDef = b3DefaultBodyDef();
 			bodyDef.type = b3_dynamicBody;
 			bodyDef.position = { 0.0f, 3.5f, 0.0f };
-			bodyDef.fixedRotation = true;
+			bodyDef.isRotationFixed = true;
 			bodyDef.enableContactRecycling = false;
 			b3BodyId bodyId = b3CreateBody( m_worldId, &bodyDef );
 
@@ -719,7 +719,7 @@ public:
 	{
 		Sample::Render();
 		b3Transform transform = { { 0.0f, 1.1f, 0.0f }, b3Quat_identity };
-		DrawAxes( b3MakeWorldTransform( transform ), 3.0f );
+		DrawAxes( b3ToWorldTransform( transform ), 3.0f );
 	}
 
 	static Sample* Create( SampleContext* context )
@@ -772,7 +772,7 @@ public:
 			b3BodyDef bodyDef = b3DefaultBodyDef();
 			bodyDef.type = b3_dynamicBody;
 			bodyDef.position = { 0.0f, 4.0f, 10.0f };
-			bodyDef.fixedRotation = true;
+			bodyDef.isRotationFixed = true;
 			bodyDef.enableSleep = false;
 			bodyDef.enableContactRecycling = false;
 			b3BodyId body = b3CreateBody( m_worldId, &bodyDef );
@@ -865,7 +865,7 @@ public:
 			b3BodyDef bodyDef = b3DefaultBodyDef();
 			bodyDef.type = b3_dynamicBody;
 			bodyDef.position = { -m_walkRangeX, m_bodyHalfHeight + 0.1f, 0.0f };
-			bodyDef.fixedRotation = true;
+			bodyDef.isRotationFixed = true;
 			bodyDef.enableSleep = false;
 
 			// With current ghost mitigation this seems unnecessary
@@ -2014,7 +2014,7 @@ public:
 
 	void PlaceMover()
 	{
-		b3Body_SetTransform( m_moverId, { m_startX, m_wallHalfHeight, 0.0f }, b3Quat_identity );
+		b3Body_SetTransform( m_moverId, { { m_startX, m_wallHalfHeight, 0.0f }, b3Quat_identity } );
 		b3Body_SetLinearVelocity( m_moverId, b3Vec3_zero );
 		b3Body_SetAngularVelocity( m_moverId, b3Vec3_zero );
 	}
@@ -3823,7 +3823,7 @@ public:
 			jointDef.base.drawScale = 0.4f;
 			jointDef.enableMotor = true;
 			jointDef.maxMotorTorque = 600.0f;
-			jointDef.motorSpeed = -s_driveSpeed / wheelRadius;
+			jointDef.motorVelocity = -s_driveSpeed / wheelRadius;
 			m_wheelJointIds[i] = b3CreateRevoluteJoint( m_worldId, &jointDef );
 		}
 
@@ -3840,7 +3840,7 @@ public:
 		{
 			for ( int i = 0; i < 4; ++i )
 			{
-				b3RevoluteJoint_SetMotorSpeed( m_wheelJointIds[i], 0.0f );
+				b3RevoluteJoint_SetMotorVelocity( m_wheelJointIds[i], 0.0f );
 			}
 		}
 	}

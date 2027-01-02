@@ -1683,8 +1683,8 @@ public:
 			// Bisect on the center distance to reach a slight overlap
 			float target = -0.02f * b3GetLengthUnitsPerMeter();
 			float lower = 0.0f;
-			float upper = 1.1f * ( b3Length( b3AABB_Extents( m_hullA->aabb ) ) +
-								   b3Length( b3AABB_Extents( m_hullB->aabb ) ) );
+			float upper = 1.1f * ( b3Length( b3AABB_GetExtents( m_hullA->aabb ) ) +
+								   b3Length( b3AABB_GetExtents( m_hullB->aabb ) ) );
 			for ( int iteration = 0; iteration < 24; ++iteration )
 			{
 				float mid = 0.5f * ( lower + upper );
@@ -3141,7 +3141,7 @@ public:
 
 	b3AABB ComputeShapeBounds( b3Transform transform ) override
 	{
-		return b3ComputeHullAABB( &m_box.base, transform );
+		return b3ComputeHullBounds( &m_box.base, b3ToWorldTransform( transform ) );
 	}
 
 	static Sample* Create( SampleContext* context )
@@ -3432,7 +3432,7 @@ public:
 			return false;
 		}
 
-		*bounds = b3ComputeHullAABB( &m_pose.box.base, m_pose.transform );
+		*bounds = b3ComputeHullBounds( &m_pose.box.base, b3ToWorldTransform( m_pose.transform ) );
 		return true;
 	}
 

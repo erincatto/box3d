@@ -27,13 +27,13 @@ void b3CreateBroadPhase( b3BroadPhase* bp, const b3Capacity* capacity )
 	bp->pairSet = b3CreateSet( b3MaxInt( 32, 2 * capacity->contactCount ) );
 
 	int staticCapacity = b3MaxInt( 16, capacity->staticShapeCount );
-	bp->trees[b3_staticBody] = b3DynamicTree_Create( staticCapacity );
+	b3CreateDynamicTreeInternal( bp->trees + b3_staticBody, staticCapacity );
 
 	int kinematicCapacity = 16;
-	bp->trees[b3_kinematicBody] = b3DynamicTree_Create( kinematicCapacity );
+	b3CreateDynamicTreeInternal( bp->trees + b3_kinematicBody, kinematicCapacity );
 
 	int dynamicCapacity = b3MaxInt( 16, capacity->dynamicShapeCount );
-	bp->trees[b3_dynamicBody] = b3DynamicTree_Create( dynamicCapacity );
+	b3CreateDynamicTreeInternal( bp->trees + b3_dynamicBody, dynamicCapacity );
 
 	bp->movedSiblings = NULL;
 	bp->crossContext = NULL;
@@ -43,7 +43,7 @@ void b3DestroyBroadPhase( b3BroadPhase* bp )
 {
 	for ( int i = 0; i < b3_bodyTypeCount; ++i )
 	{
-		b3DynamicTree_Destroy( bp->trees + i );
+		b3DestroyDynamicTreeInternal( bp->trees + i );
 	}
 
 	b3DestroySet( &bp->pairSet );
@@ -230,7 +230,7 @@ static void b3EmitCompoundPairs( b3PairContext* context, int compoundShapeId, in
 	int otherProxyKey = otherShape->proxyKey;
 	B3_ASSERT( otherProxyKey != B3_NULL_INDEX );
 	b3AABB otherAABB =
-		b3DynamicTree_GetAABB( world->broadPhase.trees + B3_PROXY_TYPE( otherProxyKey ), B3_PROXY_ID( otherProxyKey ) );
+		b3DynamicTree_GetProxyBounds( world->broadPhase.trees + B3_PROXY_TYPE( otherProxyKey ), B3_PROXY_ID( otherProxyKey ) );
 
 	// Query bounds are float world space, so the demoted transform is the matching float frame
 	b3Transform compoundTransform =
@@ -388,7 +388,7 @@ static void b3CollideProxyAndSubtree( const b3TreeNode* proxy, const b3TreeNode*
 				continue;
 			}
 
-			if ( b3OverlapNode( boxv, node ) == false )
+			if ( b3OverlapAABBV( boxv, b3LoadAABBV( &node->aabb ) ) == false )
 			{
 				continue;
 			}
@@ -794,8 +794,8 @@ bool b3BroadPhase_TestOverlap( const b3BroadPhase* bp, int proxyKeyA, int proxyK
 	int typeIndexB = B3_PROXY_TYPE( proxyKeyB );
 	int proxyIdB = B3_PROXY_ID( proxyKeyB );
 
-	b3AABB aabbA = b3DynamicTree_GetAABB( bp->trees + typeIndexA, proxyIdA );
-	b3AABB aabbB = b3DynamicTree_GetAABB( bp->trees + typeIndexB, proxyIdB );
+	b3AABB aabbA = b3DynamicTree_GetProxyBounds( bp->trees + typeIndexA, proxyIdA );
+	b3AABB aabbB = b3DynamicTree_GetProxyBounds( bp->trees + typeIndexB, proxyIdB );
 	return b3AABB_Overlaps( aabbA, aabbB );
 }
 

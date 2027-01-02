@@ -159,8 +159,8 @@ void Camera::Frame( b3AABB aabb, float aspect, float padding )
 	// Bounds arrive in simulation space. frame against the display-space box so the
 	// fit accounts for the render scale and up axis.
 	aabb = TransformAABBToDisplay( m_renderXform, aabb );
-	b3Vec3 center = b3AABB_Center( aabb );
-	b3Vec3 ext = b3AABB_Extents( aabb ); // half-extents
+	b3Vec3 center = b3AABB_GetCenter( aabb );
+	b3Vec3 ext = b3AABB_GetExtents( aabb ); // half-extents
 	float r = sqrtf( ext.x * ext.x + ext.y * ext.y + ext.z * ext.z );
 	m_pivot = b3ToPos( center );
 	if ( r < 1.0e-6f )

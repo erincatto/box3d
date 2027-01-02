@@ -154,6 +154,7 @@ static int LargeWorldBulletTest( void )
 
 typedef struct QueryResult
 {
+	bool aabbHit;
 	bool castHit;
 	float castRelX; // shape cast hit point x relative to the base
 	bool overlapHit;
@@ -163,6 +164,9 @@ typedef struct QueryResult
 	float rayRelX; // world ray cast hit point x relative to the base
 	bool shapeRayHit;
 	float shapeRayRelX; // direct shape ray cast hit point x relative to the base
+	float shapeClosestRelX;
+	float bodyClosestRelX;
+	float bodyClosestDistance;
 } QueryResult;
 
 typedef struct CastContext
@@ -217,6 +221,12 @@ static QueryResult RunQueries( float baseX )
 
 	QueryResult result = { 0 };
 
+	// AABB centered on the box
+	b3AABB queryBox = { { -0.5f, -0.5f, -0.5f }, { 0.5f, 0.5f, 0.5f } };
+	bool aabbHit = false;
+	b3World_OverlapAABB( worldId, base, queryBox, b3DefaultQueryFilter(), QueryOverlapCallback, &aabbHit );
+	result.aabbHit = aabbHit;
+
 	// Sphere proxy swept from the left into the box, hitting the left face at relative x = -1
 	b3Vec3 castPoint = { -5.0f, 0.0f, 0.0f };
 	b3ShapeProxy castProxy = { &castPoint, 1, 0.25f };
@@ -251,9 +261,17 @@ static QueryResult RunQueries( float baseX )
 	result.rayRelX = ray.hit ? b3SubPos( ray.point, base ).x : 0.0f;
 
 	// Direct shape ray cast against the same box
-	b3WorldCastOutput shapeRay = b3Shape_RayCast( shapeId, rayOrigin, (b3Vec3){ 10.0f, 0.0f, 0.0f } );
+	b3WorldCastOutput shapeRay = b3Shape_CastRay( shapeId, rayOrigin, (b3Vec3){ 10.0f, 0.0f, 0.0f } );
 	result.shapeRayHit = shapeRay.hit;
 	result.shapeRayRelX = shapeRay.hit ? b3SubPos( shapeRay.point, base ).x : 0.0f;
+
+	// Closest point queries from 5 m left of the box, landing on the left face at relative x = -1
+	b3Pos shapeClosest = b3Shape_GetClosestPoint( shapeId, rayOrigin );
+	result.shapeClosestRelX = b3SubPos( shapeClosest, base ).x;
+
+	b3Pos bodyClosest = b3Pos_zero;
+	result.bodyClosestDistance = b3Body_GetClosestPoint( bodyId, rayOrigin, &bodyClosest );
+	result.bodyClosestRelX = b3SubPos( bodyClosest, base ).x;
 
 	b3DestroyWorld( worldId );
 	return result;
@@ -264,6 +282,7 @@ static QueryResult RunQueries( float baseX )
 static int LargeWorldQueryTest( void )
 {
 	QueryResult origin = RunQueries( 0.0f );
+	ENSURE( origin.aabbHit );
 	ENSURE( origin.castHit );
 	ENSURE( origin.overlapHit );
 	ENSURE( origin.moverFraction < 1.0f );
@@ -273,9 +292,13 @@ static int LargeWorldQueryTest( void )
 	ENSURE_SMALL( origin.rayRelX + 1.0f, 0.05f );
 	ENSURE( origin.shapeRayHit );
 	ENSURE_SMALL( origin.shapeRayRelX + 1.0f, 0.05f );
+	ENSURE_SMALL( origin.shapeClosestRelX + 1.0f, 1.0e-3f );
+	ENSURE_SMALL( origin.bodyClosestRelX + 1.0f, 1.0e-3f );
+	ENSURE_SMALL( origin.bodyClosestDistance - 4.0f, 1.0e-3f );
 
 #if defined( BOX3D_DOUBLE_PRECISION )
 	QueryResult far = RunQueries( 1.0e7f );
+	ENSURE( far.aabbHit );
 	ENSURE( far.castHit );
 	ENSURE( far.overlapHit );
 	ENSURE( far.moverFraction < 1.0f );
@@ -288,6 +311,9 @@ static int LargeWorldQueryTest( void )
 	ENSURE( far.planeCount == origin.planeCount );
 	ENSURE_SMALL( far.rayRelX - origin.rayRelX, 1.0e-3f );
 	ENSURE_SMALL( far.shapeRayRelX - origin.shapeRayRelX, 1.0e-3f );
+	ENSURE_SMALL( far.shapeClosestRelX - origin.shapeClosestRelX, 1.0e-3f );
+	ENSURE_SMALL( far.bodyClosestRelX - origin.bodyClosestRelX, 1.0e-3f );
+	ENSURE_SMALL( far.bodyClosestDistance - origin.bodyClosestDistance, 1.0e-3f );
 #endif
 
 	return 0;

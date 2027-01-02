@@ -79,11 +79,11 @@ public:
 		b3DistanceJointDef jointDef = b3DefaultDistanceJointDef();
 		jointDef.hertz = m_hertz;
 		jointDef.dampingRatio = m_dampingRatio;
-		jointDef.length = m_length;
+		jointDef.restLength = m_length;
 		jointDef.lowerSpringForce = -m_tensionForce;
 		jointDef.upperSpringForce = m_compressionForce;
-		jointDef.minLength = m_minLength;
-		jointDef.maxLength = m_maxLength;
+		jointDef.lowerLength = m_minLength;
+		jointDef.upperLength = m_maxLength;
 		jointDef.enableSpring = m_enableSpring;
 		jointDef.enableLimit = m_enableLimit;
 
@@ -115,7 +115,7 @@ public:
 		{
 			for ( int i = 0; i < m_count; ++i )
 			{
-				b3DistanceJoint_SetLength( m_jointIds[i], m_length );
+				b3DistanceJoint_SetRestLength( m_jointIds[i], m_length );
 				b3Joint_WakeBodies( m_jointIds[i] );
 			}
 		}
@@ -185,7 +185,7 @@ public:
 			{
 				for ( int i = 0; i < m_count; ++i )
 				{
-					b3DistanceJoint_SetLengthRange( m_jointIds[i], m_minLength, m_maxLength );
+					b3DistanceJoint_SetLimits( m_jointIds[i], m_minLength, m_maxLength );
 					b3Joint_WakeBodies( m_jointIds[i] );
 				}
 			}
@@ -194,7 +194,7 @@ public:
 			{
 				for ( int i = 0; i < m_count; ++i )
 				{
-					b3DistanceJoint_SetLengthRange( m_jointIds[i], m_minLength, m_maxLength );
+					b3DistanceJoint_SetLimits( m_jointIds[i], m_minLength, m_maxLength );
 					b3Joint_WakeBodies( m_jointIds[i] );
 				}
 			}
@@ -351,7 +351,7 @@ public:
 			jointDef.base.bodyIdB = bodyId;
 			jointDef.base.localFrameA.p = { -1.75f, 3.25f, 0.0f };
 			jointDef.base.localFrameB.p = { 0.25f, 0.25f };
-			jointDef.base.collideConnected = true;
+			jointDef.base.enableCollision = true;
 			jointDef.linearHertz = 7.5f;
 			jointDef.linearDampingRatio = 0.7f;
 			jointDef.angularHertz = 7.5f;
@@ -475,7 +475,7 @@ public:
 
 		b3MotorJointDef jointDef = b3DefaultMotorJointDef();
 		jointDef.base.bodyIdA = groundId;
-		jointDef.base.collideConnected = true;
+		jointDef.base.enableCollision = true;
 		jointDef.maxVelocityForce = 1000.0f;
 		jointDef.maxVelocityTorque = 1000.0f;
 
@@ -528,7 +528,7 @@ public:
 		if ( ImGui::Button( "Explode" ) )
 		{
 			b3Sphere sphere = { { 0.0f, 10.0f, 0.0 }, 10.0f };
-			b3ExplosionDef def = b3DefaultExplosionDef();
+			b3Explosion def = b3DefaultExplosion();
 			def.position = { 0.0, 10.0, 0.0 };
 			def.radius = sphere.radius;
 			def.falloff = 5.0f;
@@ -606,7 +606,7 @@ public:
 		jointDef.targetTranslation = m_targetTranslation;
 		jointDef.enableMotor = m_enableMotor;
 		jointDef.maxMotorForce = m_motorForce;
-		jointDef.motorSpeed = m_motorSpeed;
+		jointDef.motorVelocity = m_motorSpeed;
 
 		m_jointId = b3CreatePrismaticJoint( m_worldId, &jointDef );
 	}
@@ -654,7 +654,7 @@ public:
 
 			if ( ImGui::SliderFloat( "Speed", &m_motorSpeed, -10.0f, 10.0f, "%.0f" ) )
 			{
-				b3PrismaticJoint_SetMotorSpeed( m_jointId, m_motorSpeed );
+				b3PrismaticJoint_SetMotorVelocity( m_jointId, m_motorSpeed );
 				b3Joint_WakeBodies( m_jointId );
 			}
 		}
@@ -1080,7 +1080,7 @@ public:
 		jointDef.base.localFrameB.q = b3InvMulQuat( bodyDef.rotation, jointDef.base.localFrameA.q );
 
 		jointDef.base.drawScale = 2.0f;
-		jointDef.base.collideConnected = true;
+		jointDef.base.enableCollision = true;
 		jointDef.hertz = m_hertz;
 		jointDef.dampingRatio = m_dampingRatio;
 
@@ -1175,7 +1175,7 @@ public:
 		jointDef.maxSpringTorque = m_maxSpringTorque;
 		jointDef.enableMotor = m_enableMotor;
 		jointDef.maxMotorTorque = m_motorTorque;
-		jointDef.motorSpeed = m_motorSpeed;
+		jointDef.motorVelocity = m_motorSpeed;
 
 		m_jointId = b3CreateRevoluteJoint( m_worldId, &jointDef );
 	}
@@ -1223,7 +1223,7 @@ public:
 
 			if ( ImGui::SliderFloat( "Speed", &m_motorSpeed, -10.0f, 10.0f, "%.0f" ) )
 			{
-				b3RevoluteJoint_SetMotorSpeed( m_jointId, m_motorSpeed );
+				b3RevoluteJoint_SetMotorVelocity( m_jointId, m_motorSpeed );
 				b3Joint_WakeBodies( m_jointId );
 			}
 		}
@@ -1464,7 +1464,7 @@ public:
 		jointDef.base.localFrameA.q = b3ComputeQuatBetweenUnitVectors( b3Vec3_axisX, b3Vec3_axisY );
 		jointDef.base.localFrameB.p = { 0.0f, 0.0f, 0.0f };
 		jointDef.base.localFrameB.q = b3ComputeQuatBetweenUnitVectors( b3Vec3_axisZ, b3Vec3_axisY );
-		jointDef.base.collideConnected = true;
+		jointDef.base.enableCollision = true;
 		jointDef.enableSuspensionLimit = m_enableSuspensionLimit;
 		jointDef.lowerSuspensionLimit = m_lowerTranslation;
 		jointDef.upperSuspensionLimit = m_upperTranslation;
@@ -1473,7 +1473,7 @@ public:
 		jointDef.suspensionDampingRatio = m_suspensionDampingRatio;
 		jointDef.enableSpinMotor = m_enableSpinMotor;
 		jointDef.maxSpinTorque = m_maxSpinTorque;
-		jointDef.spinSpeed = m_spinSpeed;
+		jointDef.spinVelocity = m_spinSpeed;
 		jointDef.enableSteering = m_enableSteering;
 		jointDef.steeringHertz = m_steeringHertz;
 		jointDef.steeringDampingRatio = m_steeringDampingRatio;
@@ -1529,7 +1529,7 @@ public:
 
 			if ( ImGui::SliderFloat( "Speed", &m_spinSpeed, -10.0f, 10.0f, "%.0f" ) )
 			{
-				b3WheelJoint_SetSpinMotorSpeed( m_jointId, m_spinSpeed );
+				b3WheelJoint_SetSpinMotorVelocity( m_jointId, m_spinSpeed );
 				b3Joint_WakeBodies( m_jointId );
 			}
 		}
@@ -1798,7 +1798,7 @@ public:
 			jointDef.dampingRatio = 0.5f;
 			jointDef.enableMotor = false;
 			jointDef.maxMotorTorque = 100.0f;
-			jointDef.motorSpeed = 0.0f;
+			jointDef.motorVelocity = 0.0f;
 			jointDef.base.drawScale = 2.0f;
 
 			m_jointId1 = b3CreateRevoluteJoint( m_worldId, &jointDef );
@@ -1823,7 +1823,7 @@ public:
 			jointDef.dampingRatio = 0.5f;
 			jointDef.enableMotor = false;
 			jointDef.maxMotorTorque = 100.0f;
-			jointDef.motorSpeed = 0.0f;
+			jointDef.motorVelocity = 0.0f;
 			jointDef.base.drawScale = 2.0f;
 
 			m_jointId2 = b3CreateRevoluteJoint( m_worldId, &jointDef );
@@ -2194,10 +2194,10 @@ public:
 			jointDef.base.bodyIdB = m_bodyIds[m_count];
 			jointDef.base.localFrameA.p = b3Body_GetLocalPoint( jointDef.base.bodyIdA, pivot1 );
 			jointDef.base.localFrameB.p = b3Body_GetLocalPoint( jointDef.base.bodyIdB, pivot2 );
-			jointDef.length = length;
+			jointDef.restLength = length;
 			jointDef.base.forceThreshold = forceThreshold;
 			jointDef.base.torqueThreshold = torqueThreshold;
-			jointDef.base.collideConnected = true;
+			jointDef.base.enableCollision = true;
 			jointDef.base.userData = (void*)(intptr_t)m_count;
 			b3CreateDistanceJoint( m_worldId, &jointDef );
 		}
@@ -2222,7 +2222,7 @@ public:
 			jointDef.maxSpringTorque = 20.0f;
 			jointDef.base.forceThreshold = forceThreshold;
 			jointDef.base.torqueThreshold = torqueThreshold;
-			jointDef.base.collideConnected = true;
+			jointDef.base.enableCollision = true;
 			jointDef.base.userData = (void*)(intptr_t)m_count;
 			b3CreateMotorJoint( m_worldId, &jointDef );
 		}
@@ -2247,7 +2247,7 @@ public:
 			jointDef.base.localFrameB.p = b3Body_GetLocalPoint( jointDef.base.bodyIdB, pivot );
 			jointDef.base.forceThreshold = forceThreshold;
 			jointDef.base.torqueThreshold = torqueThreshold;
-			jointDef.base.collideConnected = true;
+			jointDef.base.enableCollision = true;
 			jointDef.base.userData = (void*)(intptr_t)m_count;
 			b3CreatePrismaticJoint( m_worldId, &jointDef );
 		}
@@ -2273,7 +2273,7 @@ public:
 			jointDef.base.localFrameB.p = b3Body_GetLocalPoint( jointDef.base.bodyIdB, pivot );
 			jointDef.base.forceThreshold = forceThreshold;
 			jointDef.base.torqueThreshold = torqueThreshold;
-			jointDef.base.collideConnected = true;
+			jointDef.base.enableCollision = true;
 			jointDef.base.userData = (void*)(intptr_t)m_count;
 			b3CreateRevoluteJoint( m_worldId, &jointDef );
 		}
@@ -2301,7 +2301,7 @@ public:
 			jointDef.angularDampingRatio = 0.5f;
 			jointDef.base.forceThreshold = forceThreshold;
 			jointDef.base.torqueThreshold = torqueThreshold;
-			jointDef.base.collideConnected = true;
+			jointDef.base.enableCollision = true;
 			jointDef.base.userData = (void*)(intptr_t)m_count;
 			b3CreateWeldJoint( m_worldId, &jointDef );
 		}
@@ -2332,10 +2332,10 @@ public:
 			jointDef.enableSuspensionLimit = true;
 			jointDef.enableSpinMotor = true;
 			jointDef.maxSpinTorque = 10.0f;
-			jointDef.spinSpeed = 1.0f;
+			jointDef.spinVelocity = 1.0f;
 			jointDef.base.forceThreshold = forceThreshold;
 			jointDef.base.torqueThreshold = torqueThreshold;
-			jointDef.base.collideConnected = true;
+			jointDef.base.enableCollision = true;
 			jointDef.base.userData = (void*)(intptr_t)m_count;
 			b3CreateWheelJoint( m_worldId, &jointDef );
 		}
@@ -2447,7 +2447,7 @@ public:
 			jointDef.base.bodyIdA = groundId;
 			jointDef.base.bodyIdB = m_bodyIds[i];
 			jointDef.base.localFrameA.p = b3Body_GetLocalPoint( groundId, position );
-			jointDef.base.collideConnected = true;
+			jointDef.base.enableCollision = true;
 			jointDef.lockLinearX = presets[i].x;
 			jointDef.lockLinearY = presets[i].y;
 			jointDef.lockLinearZ = presets[i].z;
@@ -2597,7 +2597,7 @@ public:
 			parallelJointDef.base.localFrameA.q = b3ComputeQuatBetweenUnitVectors( b3Vec3_axisZ, b3Vec3_axisY );
 			parallelJointDef.base.localFrameB.q = b3ComputeQuatBetweenUnitVectors( b3Vec3_axisZ, b3Vec3_axisY );
 			parallelJointDef.base.drawScale = 2.0f;
-			parallelJointDef.base.collideConnected = true;
+			parallelJointDef.base.enableCollision = true;
 			parallelJointDef.hertz = 0.5f;
 			parallelJointDef.dampingRatio = 1.0f;
 			b3CreateParallelJoint( m_worldId, &parallelJointDef );
@@ -2886,8 +2886,8 @@ public:
 		float speed = b3Dot( velocity, forward );
 		DrawTextLine( "speed = %.1f", speed );
 
-		float leftSpeed = b3WheelJoint_GetSpinSpeed( m_rearLeftId );
-		float rightSpeed = b3WheelJoint_GetSpinSpeed( m_rearRightId );
+		float leftSpeed = b3WheelJoint_GetSpinVelocity( m_rearLeftId );
+		float rightSpeed = b3WheelJoint_GetSpinVelocity( m_rearRightId );
 		DrawTextLine( "spin speed = %.1f/%.1f", leftSpeed, rightSpeed );
 
 		float leftSpinTorque = b3WheelJoint_GetSpinTorque( m_rearLeftId );
@@ -2942,8 +2942,8 @@ public:
 		b3WheelJoint_SetTargetSteeringAngle( m_frontLeftId, maxSteeringAngle * throttle.y );
 		b3WheelJoint_SetTargetSteeringAngle( m_frontRightId, maxSteeringAngle * throttle.y );
 
-		b3WheelJoint_SetSpinMotorSpeed( m_rearLeftId, -m_spinSpeed * throttle.x );
-		b3WheelJoint_SetSpinMotorSpeed( m_rearRightId, -m_spinSpeed * throttle.x );
+		b3WheelJoint_SetSpinMotorVelocity( m_rearLeftId, -m_spinSpeed * throttle.x );
+		b3WheelJoint_SetSpinMotorVelocity( m_rearRightId, -m_spinSpeed * throttle.x );
 
 		if ( m_camera->m_thirdPerson )
 		{
@@ -3051,7 +3051,7 @@ public:
 			revoluteDef.base.localFrameB.p = { 0.0f, 0.0f, 0.0f };
 			revoluteDef.enableMotor = m_enableMotor;
 			revoluteDef.maxMotorTorque = m_motorTorque;
-			revoluteDef.motorSpeed = m_motorSpeed;
+			revoluteDef.motorVelocity = m_motorSpeed;
 			m_driverId = b3CreateRevoluteJoint( m_worldId, &revoluteDef );
 		}
 
@@ -3337,7 +3337,7 @@ public:
 		jointDef.base.localFrameB.q = slideAxis;
 		jointDef.maxMotorForce = 200.0f;
 		jointDef.enableMotor = true;
-		jointDef.base.collideConnected = true;
+		jointDef.base.enableCollision = true;
 		b3CreatePrismaticJoint( m_worldId, &jointDef );
 	}
 
@@ -3421,7 +3421,7 @@ public:
 
 	void SetMotorSpeed( float speed )
 	{
-		b3RevoluteJoint_SetMotorSpeed( m_driverId, speed );
+		b3RevoluteJoint_SetMotorVelocity( m_driverId, speed );
 		b3Joint_WakeBodies( m_driverId );
 	}
 

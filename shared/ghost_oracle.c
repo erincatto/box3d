@@ -398,7 +398,7 @@ static float ComputePairs( OracleReference* reference, const b3MeshData* mesh, c
 {
 	reference->pairCount = 0;
 
-	b3AABB bounds = b3ComputeHullAABB( hull, transform );
+	b3AABB bounds = b3ComputeHullBounds( hull, b3ToWorldTransform( transform ) );
 	// Collided points can be well past the speculative distance and the proximal test looks around them
 	float margin = 0.25f;
 	bounds.lowerBound = b3Sub( bounds.lowerBound, (b3Vec3){ margin, margin, margin } );
@@ -417,7 +417,7 @@ static float ComputePairs( OracleReference* reference, const b3MeshData* mesh, c
 		input.transform = transform;
 		input.useRadii = false;
 		b3SimplexCache cache = { 0 };
-		b3DistanceOutput output = b3ShapeDistance( &input, &cache, NULL, 0 );
+		b3DistanceOutput output = b3ComputeShapeDistance( &input, &cache, NULL, 0 );
 		pair->meshPoint = output.pointA;
 		pair->hullPoint = output.pointB;
 		pair->normal = output.normal;

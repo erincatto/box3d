@@ -139,7 +139,7 @@ b3World* b3GetUnlockedWorld( int index )
 	return world;
 }
 
-static void* b3DefaultAddTaskFcn( b3TaskCallback* task, void* taskContext, void* userContext, b3TaskType taskType )
+static void* b3DefaultAddTaskFcn( b3TaskFcn* task, void* taskContext, void* userContext, b3TaskType taskType )
 {
 	B3_UNUSED( userContext, taskType );
 	task( taskContext );
@@ -216,8 +216,8 @@ b3WorldId b3CreateWorld( const b3WorldDef* def )
 	B3_CHECK_INPUT_RETURN( b3IsValidFloat( def->hitEventThreshold ), (b3WorldId){ 0 } );
 	B3_CHECK_INPUT_RETURN( b3IsValidFloat( def->contactHertz ), (b3WorldId){ 0 } );
 	B3_CHECK_INPUT_RETURN( b3IsValidFloat( def->contactDampingRatio ), (b3WorldId){ 0 } );
-	B3_CHECK_INPUT_RETURN( b3IsValidFloat( def->contactSpeed ), (b3WorldId){ 0 } );
-	B3_CHECK_INPUT_RETURN( b3IsValidFloat( def->maximumLinearSpeed ) && def->maximumLinearSpeed > 0.0f, (b3WorldId){ 0 } );
+	B3_CHECK_INPUT_RETURN( b3IsValidFloat( def->contactPushSpeed ), (b3WorldId){ 0 } );
+	B3_CHECK_INPUT_RETURN( b3IsValidFloat( def->maxLinearSpeed ) && def->maxLinearSpeed > 0.0f, (b3WorldId){ 0 } );
 	B3_CHECK_INPUT_RETURN( b3IsValidFloat( def->isotropicInertiaTolerance ), (b3WorldId){ 0 } );
 
 	B3_ASSERT( B3_LINEAR_SLOP <= B3_MESH_REST_OFFSET );
@@ -260,7 +260,7 @@ b3WorldId b3CreateWorld( const b3WorldDef* def )
 	world->generation = revision;
 	world->inUse = true;
 
-	world->stack = b3CreateStack( 2048 );
+	world->stack = b3CreateStack( b3MaxInt( 2048, def->capacity.arenaByteCount ) );
 
 	for ( int i = 0; i < B3_MAX_MANIFOLDS; ++i )
 	{
@@ -341,9 +341,9 @@ b3WorldId b3CreateWorld( const b3WorldDef* def )
 	world->restitutionThreshold = def->restitutionThreshold;
 	world->restitutionIterations = b3ClampInt( def->restitutionIterations, 0, B3_MAX_RESTITUTION_ITERATIONS );
 	world->enableRestitutionPropagation = def->enableRestitutionPropagation;
-	world->maxLinearSpeed = def->maximumLinearSpeed;
+	world->maxLinearSpeed = def->maxLinearSpeed;
 	world->isotropicInertiaTolerance = b3ClampFloat( def->isotropicInertiaTolerance, 0.0f, 1.0f );
-	world->contactSpeed = def->contactSpeed;
+	world->contactSpeed = def->contactPushSpeed;
 	world->contactHertz = def->contactHertz;
 	world->contactDampingRatio = def->contactDampingRatio;
 	world->contactRecycleDistance = B3_CONTACT_RECYCLE_DISTANCE;
@@ -1189,6 +1189,9 @@ static void b3EndStep( b3World* world )
 
 	B3_ASSERT( world->stack.allocation == 0 );
 
+	world->maxCapacity.arenaByteCount =
+		b3MaxInt( world->maxCapacity.arenaByteCount, b3GetMaxStackAllocation( &world->stack ) );
+
 	// Ensure stack is large enough
 	b3GrowStack( &world->stack );
 
@@ -1768,13 +1771,13 @@ static bool DrawQueryCallback( int proxyId, uint64_t userData, void* context )
 
 		if ( shape->userShape != NULL )
 		{
-			draw->DrawShapeFcn( shape->userShape, bodySim->transform, color, draw->context );
+			draw->drawShapeFcn( shape->userShape, bodySim->transform, color, draw->context );
 		}
 	}
 
 	if ( draw->drawBounds )
 	{
-		draw->DrawBoundsFcn( world->fatAABBs.data[shapeId], b3_colorGold, draw->context );
+		draw->drawBoundsFcn( world->fatAABBs.data[shapeId], b3_colorGold, draw->context );
 	}
 
 	return true;
@@ -1823,7 +1826,7 @@ void b3World_Draw( b3WorldId worldId, b3DebugDraw* draw, uint64_t maskBits )
 
 	for ( int i = 0; i < b3_bodyTypeCount; ++i )
 	{
-		b3DynamicTree_Query( world->broadPhase.trees + i, draw->drawingBounds, maskBits, false, DrawQueryCallback, &drawContext );
+		b3DynamicTree_OverlapAABB( world->broadPhase.trees + i, draw->drawingBounds, maskBits, false, DrawQueryCallback, &drawContext );
 	}
 
 	uint32_t wordCount = world->debugBodySet.blockCount;
@@ -1847,14 +1850,14 @@ void b3World_Draw( b3WorldId worldId, b3DebugDraw* draw, uint64_t maskBits )
 				const char* name = b3FindName( &world->names, body->nameId );
 				if ( name != NULL )
 				{
-					draw->DrawStringFcn( p, name, b3_colorWhite, draw->context );
+					draw->drawStringFcn( p, name, b3_colorWhite, draw->context );
 				}
 			}
 
 			if ( draw->drawMass )
 			{
 				b3WorldTransform transform = { bodySim->center, bodySim->transform.q };
-				draw->DrawTransformFcn( transform, draw->context );
+				draw->drawTransformFcn( transform, draw->context );
 
 				if ( body->type == b3_dynamicBody )
 				{
@@ -1862,7 +1865,7 @@ void b3World_Draw( b3WorldId worldId, b3DebugDraw* draw, uint64_t maskBits )
 					b3Pos p = b3TransformWorldPoint( transform, offset );
 					char buffer[32];
 					snprintf( buffer, 32, "%.2f", body->mass );
-					draw->DrawStringFcn( p, buffer, b3_colorWhite, draw->context );
+					draw->drawStringFcn( p, buffer, b3_colorWhite, draw->context );
 				}
 			}
 
@@ -1883,14 +1886,14 @@ void b3World_Draw( b3WorldId worldId, b3DebugDraw* draw, uint64_t maskBits )
 					}
 
 					b3Pos center = bodySim->center;
-					draw->DrawPointFcn( center, 10.0f, color, draw->context );
+					draw->drawPointFcn( center, 10.0f, color, draw->context );
 
 					b3Vec3 offset = { 0.1f, 0.1f, 0.1f };
 					b3Pos p = b3OffsetPos( center, offset );
 
 					char buffer[32];
 					snprintf( buffer, 32, "  %.3f", body->sleepVelocity );
-					draw->DrawStringFcn( p, buffer, color, draw->context );
+					draw->drawStringFcn( p, buffer, color, draw->context );
 				}
 			}
 
@@ -1971,10 +1974,10 @@ void b3World_Draw( b3WorldId worldId, b3DebugDraw* draw, uint64_t maskBits )
 								{
 									b3Pos p1 = p;
 									b3Pos p2 = b3OffsetPos( p1, b3MulSV( axisScale, normal ) );
-									draw->DrawSegmentFcn( p1, p2, b3_colorLightGray, draw->context );
+									draw->drawSegmentFcn( p1, p2, b3_colorLightGray, draw->context );
 
 									snprintf( buffer, B3_ARRAY_COUNT( buffer ), "   %.2f", 100.0f * mp->separation );
-									draw->DrawStringFcn( p, buffer, b3_colorWhite, draw->context );
+									draw->drawStringFcn( p, buffer, b3_colorWhite, draw->context );
 								}
 								else if ( draw->drawContactForces )
 								{
@@ -1983,42 +1986,42 @@ void b3World_Draw( b3WorldId worldId, b3DebugDraw* draw, uint64_t maskBits )
 									float force = mp->totalNormalImpulse * inv_dt;
 									b3Pos p1 = p;
 									b3Pos p2 = b3OffsetPos( p1, b3MulSV( draw->forceScale * force, normal ) );
-									draw->DrawSegmentFcn( p1, p2, impulseColor, draw->context );
+									draw->drawSegmentFcn( p1, p2, impulseColor, draw->context );
 									snprintf( buffer, B3_ARRAY_COUNT( buffer ), "  %.1f", force );
-									draw->DrawStringFcn( p1, buffer, b3_colorWhite, draw->context );
+									draw->drawStringFcn( p1, buffer, b3_colorWhite, draw->context );
 								}
 								else if ( draw->drawContactFeatures )
 								{
 									snprintf( buffer, B3_ARRAY_COUNT( buffer ), "   %#X", mp->featureId );
-									draw->DrawStringFcn( p, buffer, b3_colorWhite, draw->context );
+									draw->drawStringFcn( p, buffer, b3_colorWhite, draw->context );
 								}
 
 								if ( draw->drawGraphColors )
 								{
 									// graph color
 									float pointSize = contact->colorIndex == B3_OVERFLOW_INDEX ? 15.0f : 10.0f;
-									draw->DrawPointFcn( p, pointSize, graphColors[contact->colorIndex], draw->context );
+									draw->drawPointFcn( p, pointSize, graphColors[contact->colorIndex], draw->context );
 									// g_draw.DrawString(point->position, "%d", point->color);
 								}
 								else if ( mp->persisted == false )
 								{
 									// Add
-									draw->DrawPointFcn( p, 20.0f, addColor, draw->context );
+									draw->drawPointFcn( p, 20.0f, addColor, draw->context );
 								}
 								else if ( mp->separation > speculativeDistance )
 								{
 									// Speculative
-									draw->DrawPointFcn( p, 10.0f, farColor, draw->context );
+									draw->drawPointFcn( p, 10.0f, farColor, draw->context );
 								}
 								else if ( mp->separation > 0.0f )
 								{
 									// Speculative
-									draw->DrawPointFcn( p, 10.0f, speculativeColor, draw->context );
+									draw->drawPointFcn( p, 10.0f, speculativeColor, draw->context );
 								}
 								else
 								{
 									// Persist
-									draw->DrawPointFcn( p, 10.0f, persistColor, draw->context );
+									draw->drawPointFcn( p, 10.0f, persistColor, draw->context );
 								}
 							}
 
@@ -2030,13 +2033,13 @@ void b3World_Draw( b3WorldId worldId, b3DebugDraw* draw, uint64_t maskBits )
 								b3Pos p1 = b3OffsetPos( contactCenter, frictionAnchor );
 								b3Vec3 frictionForce = b3MulSV( 0.5f * inv_dt, manifold->frictionImpulse );
 								b3Pos p2 = b3OffsetPos( p1, b3MulSV( draw->forceScale, frictionForce ) );
-								draw->DrawSegmentFcn( p1, p2, frictionColor, draw->context );
-								draw->DrawPointFcn( p1, 5.0f, frictionColor, draw->context );
+								draw->drawSegmentFcn( p1, p2, frictionColor, draw->context );
+								draw->drawPointFcn( p1, 5.0f, frictionColor, draw->context );
 
 								p1 = b3OffsetPos( p1, b3MulSV( 0.05f * lengthScale, normal ) );
 								char buffer[32];
 								snprintf( buffer, B3_ARRAY_COUNT( buffer ), "%.2f", b3Length( frictionForce ) );
-								draw->DrawStringFcn( p1, buffer, b3_colorWhite, draw->context );
+								draw->drawStringFcn( p1, buffer, b3_colorWhite, draw->context );
 							}
 						}
 
@@ -2080,7 +2083,7 @@ void b3World_Draw( b3WorldId worldId, b3DebugDraw* draw, uint64_t maskBits )
 
 					if ( shapeCount > 0 )
 					{
-						draw->DrawBoundsFcn( aabb, b3_colorOrangeRed, draw->context );
+						draw->drawBoundsFcn( aabb, b3_colorOrangeRed, draw->context );
 					}
 
 					b3SetBit( &world->debugIslandSet, islandId );
@@ -2103,10 +2106,10 @@ void b3World_Draw( b3WorldId worldId, b3DebugDraw* draw, uint64_t maskBits )
 		{
 			b3DebugPoint* point = points + j;
 			b3Pos p = point->p;
-			draw->DrawPointFcn( p, 5.0f, point->color, draw->context );
+			draw->drawPointFcn( p, 5.0f, point->color, draw->context );
 			snprintf( buffer, 32, "   %d, %.2f", point->label, point->value );
 			b3Pos ps = b3OffsetPos( p, offset );
-			draw->DrawStringFcn( ps, buffer, point->color, draw->context );
+			draw->drawStringFcn( ps, buffer, point->color, draw->context );
 		}
 
 		int lineCount = world->taskContexts.data[i].lineCount;
@@ -2116,11 +2119,11 @@ void b3World_Draw( b3WorldId worldId, b3DebugDraw* draw, uint64_t maskBits )
 			b3DebugLine* line = lines + j;
 			b3Pos p1 = line->p1;
 			b3Pos p2 = line->p2;
-			draw->DrawSegmentFcn( p1, p2, line->color, draw->context );
-			draw->DrawPointFcn( p1, 10.0f, line->color, draw->context );
+			draw->drawSegmentFcn( p1, p2, line->color, draw->context );
+			draw->drawPointFcn( p1, 10.0f, line->color, draw->context );
 			snprintf( buffer, 32, "%d", line->label );
 			b3Pos ps = b3OffsetPos( p1, offset );
-			draw->DrawStringFcn( ps, buffer, line->color, draw->context );
+			draw->drawStringFcn( ps, buffer, line->color, draw->context );
 		}
 	}
 }
@@ -2389,7 +2392,7 @@ bool b3Contact_IsValid( b3ContactId id )
 	return id.generation == contact->generation;
 }
 
-void b3World_EnableSleeping( b3WorldId worldId, bool flag )
+void b3World_EnableSleep( b3WorldId worldId, bool flag )
 {
 	b3World* world = b3GetUnlockedWorldFromId( worldId );
 	if ( world == NULL )
@@ -2402,7 +2405,7 @@ void b3World_EnableSleeping( b3WorldId worldId, bool flag )
 		return;
 	}
 
-	B3_REC( world, WorldEnableSleeping, worldId, flag );
+	B3_REC( world, WorldEnableSleep, worldId, flag );
 
 	world->enableSleep = flag;
 
@@ -2420,7 +2423,7 @@ void b3World_EnableSleeping( b3WorldId worldId, bool flag )
 	}
 }
 
-bool b3World_IsSleepingEnabled( b3WorldId worldId )
+bool b3World_IsSleepEnabled( b3WorldId worldId )
 {
 	b3World* world = b3GetWorldFromId( worldId );
 	return world->enableSleep;
@@ -2453,7 +2456,14 @@ void b3World_EnableSSE2Fallback( b3WorldId worldId, bool flag )
 		return;
 	}
 
+	world->enableSSE2Fallback = flag;
 	world->simdWidth = flag ? 4 : b3GetSIMDWidth();
+}
+
+bool b3World_IsSSE2FallbackEnabled( b3WorldId worldId )
+{
+	b3World* world = b3GetWorldFromId( worldId );
+	return world->enableSSE2Fallback;
 }
 
 int b3World_GetAwakeBodyCount( b3WorldId worldId )
@@ -2579,11 +2589,11 @@ float b3World_GetHitEventThreshold( b3WorldId worldId )
 	return world->hitEventThreshold;
 }
 
-void b3World_SetContactTuning( b3WorldId worldId, float hertz, float dampingRatio, float contactSpeed )
+void b3World_SetContactTuning( b3WorldId worldId, float hertz, float dampingRatio, float pushSpeed )
 {
 	B3_CHECK_INPUT( b3IsValidFloat( hertz ) );
 	B3_CHECK_INPUT( b3IsValidFloat( dampingRatio ) );
-	B3_CHECK_INPUT( b3IsValidFloat( contactSpeed ) );
+	B3_CHECK_INPUT( b3IsValidFloat( pushSpeed ) );
 
 	b3World* world = b3GetUnlockedWorldFromId( worldId );
 	if ( world == NULL )
@@ -2591,11 +2601,19 @@ void b3World_SetContactTuning( b3WorldId worldId, float hertz, float dampingRati
 		return;
 	}
 
-	B3_REC( world, WorldSetContactTuning, worldId, hertz, dampingRatio, contactSpeed );
+	B3_REC( world, WorldSetContactTuning, worldId, hertz, dampingRatio, pushSpeed );
 
 	world->contactHertz = b3ClampFloat( hertz, 0.0f, FLT_MAX );
 	world->contactDampingRatio = b3ClampFloat( dampingRatio, 0.0f, FLT_MAX );
-	world->contactSpeed = b3ClampFloat( contactSpeed, 0.0f, FLT_MAX );
+	world->contactSpeed = b3ClampFloat( pushSpeed, 0.0f, FLT_MAX );
+}
+
+void b3World_GetContactTuning( b3WorldId worldId, float* hertz, float* dampingRatio, float* pushSpeed )
+{
+	b3World* world = b3GetWorldFromId( worldId );
+	*hertz = world->contactHertz;
+	*dampingRatio = world->contactDampingRatio;
+	*pushSpeed = world->contactSpeed;
 }
 
 void b3World_SetContactRecycleDistance( b3WorldId worldId, float recycleDistance )
@@ -2620,9 +2638,9 @@ float b3World_GetContactRecycleDistance( b3WorldId worldId )
 	return world->contactRecycleDistance;
 }
 
-void b3World_SetMaximumLinearSpeed( b3WorldId worldId, float maximumLinearSpeed )
+void b3World_SetMaxLinearSpeed( b3WorldId worldId, float maxLinearSpeed )
 {
-	B3_CHECK_INPUT( b3IsValidFloat( maximumLinearSpeed ) && maximumLinearSpeed > 0.0f );
+	B3_CHECK_INPUT( b3IsValidFloat( maxLinearSpeed ) && maxLinearSpeed > 0.0f );
 
 	b3World* world = b3GetUnlockedWorldFromId( worldId );
 	if ( world == NULL )
@@ -2630,12 +2648,12 @@ void b3World_SetMaximumLinearSpeed( b3WorldId worldId, float maximumLinearSpeed 
 		return;
 	}
 
-	B3_REC( world, WorldSetMaximumLinearSpeed, worldId, maximumLinearSpeed );
+	B3_REC( world, WorldSetMaxLinearSpeed, worldId, maxLinearSpeed );
 
-	world->maxLinearSpeed = maximumLinearSpeed;
+	world->maxLinearSpeed = maxLinearSpeed;
 }
 
-float b3World_GetMaximumLinearSpeed( b3WorldId worldId )
+float b3World_GetMaxLinearSpeed( b3WorldId worldId )
 {
 	b3World* world = b3GetWorldFromId( worldId );
 	return world->maxLinearSpeed;
@@ -2694,7 +2712,7 @@ void* b3World_GetUserData( b3WorldId worldId )
 	return world->userData;
 }
 
-void b3World_SetFrictionCallback( b3WorldId worldId, b3FrictionCallback* callback )
+void b3World_SetFrictionCallback( b3WorldId worldId, b3FrictionFcn* callback )
 {
 	b3World* world = b3GetUnlockedWorldFromId( worldId );
 	if ( world == NULL )
@@ -2705,7 +2723,7 @@ void b3World_SetFrictionCallback( b3WorldId worldId, b3FrictionCallback* callbac
 	world->frictionCallback = callback != NULL ? callback : b3DefaultFrictionCallback;
 }
 
-void b3World_SetRestitutionCallback( b3WorldId worldId, b3RestitutionCallback* callback )
+void b3World_SetRestitutionCallback( b3WorldId worldId, b3RestitutionFcn* callback )
 {
 	b3World* world = b3GetUnlockedWorldFromId( worldId );
 	if ( world == NULL )
@@ -2769,6 +2787,12 @@ void b3World_StartRecording( b3WorldId worldId, b3Recording* recording )
 
 	if ( world == NULL || recording == NULL || world->recording != NULL )
 	{
+		return;
+	}
+
+	if ( world->customFilterFcn != NULL )
+	{
+		b3Log( "b3World_StartRecording: custom filtering is not supported when recording" );
 		return;
 	}
 
@@ -2882,19 +2906,19 @@ static uint64_t b3GetWorldByteCount( b3World* world, bool log )
 	}
 
 	// broad-phase
-	int staticTreeBytes = b3DynamicTree_GetByteCount( world->broadPhase.trees + b3_staticBody );
-	int kinematicTreeBytes = b3DynamicTree_GetByteCount( world->broadPhase.trees + b3_kinematicBody );
-	int dynamicTreeBytes = b3DynamicTree_GetByteCount( world->broadPhase.trees + b3_dynamicBody );
+	size_t staticTreeBytes = b3DynamicTree_GetByteCount( world->broadPhase.trees + b3_staticBody );
+	size_t kinematicTreeBytes = b3DynamicTree_GetByteCount( world->broadPhase.trees + b3_kinematicBody );
+	size_t dynamicTreeBytes = b3DynamicTree_GetByteCount( world->broadPhase.trees + b3_dynamicBody );
 	b3HashSet* pairSet = &world->broadPhase.pairSet;
 	int pairSetBytes = b3GetHashSetBytes( pairSet );
-	total += (uint64_t)staticTreeBytes + kinematicTreeBytes + dynamicTreeBytes + pairSetBytes;
+	total += (uint64_t)staticTreeBytes + (uint64_t)kinematicTreeBytes + (uint64_t)dynamicTreeBytes + (uint64_t)pairSetBytes;
 
 	if ( log )
 	{
 		b3Log( "broad-phase" );
-		b3Log( "static tree: %d", staticTreeBytes );
-		b3Log( "kinematic tree: %d", kinematicTreeBytes );
-		b3Log( "dynamic tree: %d", dynamicTreeBytes );
+		b3Log( "static tree: %zu", staticTreeBytes );
+		b3Log( "kinematic tree: %zu", kinematicTreeBytes );
+		b3Log( "dynamic tree: %zu", dynamicTreeBytes );
 		b3Log( "pairSet: %d (%d, %d)", pairSetBytes, pairSet->count, pairSet->capacity );
 	}
 
@@ -3160,16 +3184,16 @@ static bool TreeQueryCallback( int proxyId, uint64_t userData, void* context )
 	return result;
 }
 
-b3TreeStats b3World_OverlapAABB( b3WorldId worldId, b3AABB aabb, b3QueryFilter filter, b3OverlapResultFcn* fcn, void* context )
+void b3World_OverlapAABB( b3WorldId worldId, b3Pos origin, b3AABB aabb, b3QueryFilter filter, b3OverlapResultFcn* fcn,
+						  void* context )
 {
-	b3TreeStats treeStats = { 0 };
-
-	B3_CHECK_INPUT_RETURN( b3IsValidAABB( aabb ), treeStats );
+	B3_CHECK_INPUT( b3IsValidPos( origin ) );
+	B3_CHECK_INPUT( b3IsValidAABB( aabb ) );
 
 	b3World* world = b3GetUnlockedWorldFromId( worldId );
 	if ( world == NULL )
 	{
-		return treeStats;
+		return;
 	}
 
 	b3RecQueryWriter recWriter = { 0 };
@@ -3178,6 +3202,7 @@ b3TreeStats b3World_OverlapAABB( b3WorldId worldId, b3AABB aabb, b3QueryFilter f
 		b3RecQueryBegin( &recWriter, context, filter.id, filter.name );
 		recWriter.userFcn.overlapFcn = fcn;
 		b3RecW_WORLDID( &recWriter.buf, worldId );
+		b3RecW_POSITION( &recWriter.buf, origin );
 		b3RecW_AABB( &recWriter.buf, aabb );
 		b3RecW_QUERYFILTER( &recWriter.buf, filter );
 		recWriter.countOffset = b3RecReserveU32( &recWriter.buf );
@@ -3185,37 +3210,36 @@ b3TreeStats b3World_OverlapAABB( b3WorldId worldId, b3AABB aabb, b3QueryFilter f
 		context = &recWriter;
 	}
 
+	b3AABB worldBox = b3OffsetAABB( aabb, origin );
+
 	WorldQueryContext worldContext = { world, fcn, filter, context };
 
 	for ( int i = 0; i < b3_bodyTypeCount; ++i )
 	{
-		b3TreeStats treeResult =
-			b3DynamicTree_Query( world->broadPhase.trees + i, aabb, filter.maskBits, false, TreeQueryCallback, &worldContext );
-
-		treeStats.nodeVisits += treeResult.nodeVisits;
-		treeStats.leafVisits += treeResult.leafVisits;
+		b3DynamicTree_OverlapAABB( world->broadPhase.trees + i, worldBox, filter.maskBits, false, TreeQueryCallback,
+								   &worldContext );
 	}
 
 	if ( world->recording != NULL )
 	{
 		b3RecPatchU32( &recWriter.buf, recWriter.countOffset, recWriter.hitCount );
-		b3RecW_TREESTATS( &recWriter.buf, treeStats );
 		b3RecQueryCommit( world->recording, b3_recOpQueryOverlapAABB, &recWriter );
 	}
-
-	return treeStats;
 }
 
-b3TreeStats b3World_OverlapAABB_Static( b3WorldId worldId, b3AABB aabb, b3QueryFilter filter, b3OverlapResultFcn* fcn,
-										void* context )
+void b3World_OverlapAABB_Static( b3WorldId worldId, b3Pos origin, b3AABB aabb, b3QueryFilter filter,
+								 b3OverlapResultFcn* fcn, void* context )
 {
-	B3_CHECK_INPUT_RETURN( b3IsValidAABB( aabb ), (b3TreeStats){ 0 } );
+	B3_CHECK_INPUT( b3IsValidPos( origin ) );
+	B3_CHECK_INPUT( b3IsValidAABB( aabb ) );
 
 	b3World* world = b3GetWorldFromId( worldId );
 
+	b3AABB worldBox = b3OffsetAABB( aabb, origin );
+
 	WorldQueryContext worldContext = { world, fcn, filter, context };
-	return b3DynamicTree_QueryRelaxed( world->broadPhase.trees + b3_staticBody, aabb, filter.maskBits, false,
-									   TreeQueryCallback, &worldContext );
+	b3DynamicTree_QueryRelaxed( world->broadPhase.trees + b3_staticBody, worldBox, filter.maskBits, false,
+								TreeQueryCallback, &worldContext );
 }
 
 typedef struct WorldOverlapContext
@@ -3261,17 +3285,15 @@ static bool b3TreeOverlapCallback( int proxyId, uint64_t userData, void* context
 	return result;
 }
 
-b3TreeStats b3World_OverlapShape( b3WorldId worldId, b3Pos origin, const b3ShapeProxy* proxy, b3QueryFilter filter,
-								  b3OverlapResultFcn* fcn, void* context )
+void b3World_OverlapShape( b3WorldId worldId, b3Pos origin, const b3ShapeProxy* proxy, b3QueryFilter filter,
+						   b3OverlapResultFcn* fcn, void* context )
 {
-	b3TreeStats treeStats = { 0 };
-
-	B3_CHECK_INPUT_RETURN( b3IsValidPosition( origin ), treeStats );
+	B3_CHECK_INPUT( b3IsValidPos( origin ) );
 
 	b3World* world = b3GetUnlockedWorldFromId( worldId );
 	if ( world == NULL )
 	{
-		return treeStats;
+		return;
 	}
 
 	b3RecQueryWriter recWriter = { 0 };
@@ -3296,27 +3318,21 @@ b3TreeStats b3World_OverlapShape( b3WorldId worldId, b3Pos origin, const b3Shape
 
 	for ( int i = 0; i < b3_bodyTypeCount; ++i )
 	{
-		b3TreeStats treeResult = b3DynamicTree_Query( world->broadPhase.trees + i, aabb, filter.maskBits, false,
-													  b3TreeOverlapCallback, &worldContext );
-
-		treeStats.nodeVisits += treeResult.nodeVisits;
-		treeStats.leafVisits += treeResult.leafVisits;
+		b3DynamicTree_OverlapAABB( world->broadPhase.trees + i, aabb, filter.maskBits, false, b3TreeOverlapCallback,
+								   &worldContext );
 	}
 
 	if ( world->recording != NULL )
 	{
 		b3RecPatchU32( &recWriter.buf, recWriter.countOffset, recWriter.hitCount );
-		b3RecW_TREESTATS( &recWriter.buf, treeStats );
 		b3RecQueryCommit( world->recording, b3_recOpQueryOverlapShape, &recWriter );
 	}
-
-	return treeStats;
 }
 
-b3TreeStats b3World_OverlapShape_Static( b3WorldId worldId, b3Pos origin, const b3ShapeProxy* proxy,
-										 b3QueryFilter filter, b3OverlapResultFcn* fcn, void* context )
+void b3World_OverlapShape_Static( b3WorldId worldId, b3Pos origin, const b3ShapeProxy* proxy, b3QueryFilter filter,
+								  b3OverlapResultFcn* fcn, void* context )
 {
-	B3_CHECK_INPUT_RETURN( b3IsValidPosition( origin ), (b3TreeStats){ 0 } );
+	B3_CHECK_INPUT( b3IsValidPos( origin ) );
 
 	b3World* world = b3GetWorldFromId( worldId );
 
@@ -3325,8 +3341,8 @@ b3TreeStats b3World_OverlapShape_Static( b3WorldId worldId, b3Pos origin, const 
 		world, fcn, filter, *proxy, origin, context,
 	};
 
-	return b3DynamicTree_QueryRelaxed( world->broadPhase.trees + b3_staticBody, aabb, filter.maskBits, false,
-									   b3TreeOverlapCallback, &worldContext );
+	b3DynamicTree_QueryRelaxed( world->broadPhase.trees + b3_staticBody, aabb, filter.maskBits, false, b3TreeOverlapCallback,
+								&worldContext );
 }
 
 typedef struct WorldMoverContext
@@ -3379,7 +3395,7 @@ static bool TreeCollideCallback( int proxyId, uint64_t userData, void* context )
 void b3World_CollideMover( b3WorldId worldId, b3Pos origin, const b3Capsule* mover, b3QueryFilter filter, b3PlaneResultFcn* fcn,
 						   void* context )
 {
-	B3_CHECK_INPUT( b3IsValidPosition( origin ) );
+	B3_CHECK_INPUT( b3IsValidPos( origin ) );
 
 	b3World* world = b3GetUnlockedWorldFromId( worldId );
 	if ( world == NULL )
@@ -3414,7 +3430,7 @@ void b3World_CollideMover( b3WorldId worldId, b3Pos origin, const b3Capsule* mov
 
 	for ( int i = 0; i < b3_bodyTypeCount; ++i )
 	{
-		b3DynamicTree_Query( world->broadPhase.trees + i, aabb, filter.maskBits, false, TreeCollideCallback, &worldContext );
+		b3DynamicTree_OverlapAABB( world->broadPhase.trees + i, aabb, filter.maskBits, false, TreeCollideCallback, &worldContext );
 	}
 
 	if ( world->recording != NULL )
@@ -3466,11 +3482,11 @@ static float RayCastCallback( const b3RayCastInput* input, int proxyId, uint64_t
 		b3ShapeId id = { shapeId + 1, world->worldId, shape->generation };
 		b3Pos point = b3OffsetPos( worldContext->origin, output.point );
 		int materialIndex = b3ClampInt( output.materialIndex, 0, shape->materialCount - 1 );
-		uint64_t userMaterialId = b3GetShapeMaterials( shape )[materialIndex].userMaterialId;
+		uint64_t userMaterial = b3GetShapeMaterials( shape )[materialIndex].userMaterial;
 
 		int triangleIndex = output.triangleIndex;
 		int childIndex = output.childIndex;
-		float fraction = worldContext->fcn( id, point, output.normal, output.fraction, userMaterialId, triangleIndex, childIndex,
+		float fraction = worldContext->fcn( id, point, output.normal, output.fraction, userMaterial, triangleIndex, childIndex,
 											worldContext->userContext );
 
 		// The user may return -1 to skip this shape
@@ -3485,18 +3501,16 @@ static float RayCastCallback( const b3RayCastInput* input, int proxyId, uint64_t
 	return input->maxFraction;
 }
 
-b3TreeStats b3World_CastRay( b3WorldId worldId, b3Pos origin, b3Vec3 translation, b3QueryFilter filter, b3CastResultFcn* fcn,
-							 void* context )
+void b3World_CastRay( b3WorldId worldId, b3Pos origin, b3Vec3 translation, b3QueryFilter filter, b3CastResultFcn* fcn,
+					  void* context )
 {
-	b3TreeStats treeStats = { 0 };
-
-	B3_CHECK_INPUT_RETURN( b3IsValidPosition( origin ), treeStats );
-	B3_CHECK_INPUT_RETURN( b3IsValidVec3( translation ), treeStats );
+	B3_CHECK_INPUT( b3IsValidPos( origin ) );
+	B3_CHECK_INPUT( b3IsValidVec3( translation ) );
 
 	b3World* world = b3GetUnlockedWorldFromId( worldId );
 	if ( world == NULL )
 	{
-		return treeStats;
+		return;
 	}
 
 	b3RecQueryWriter recWriter = { 0 };
@@ -3521,10 +3535,7 @@ b3TreeStats b3World_CastRay( b3WorldId worldId, b3Pos origin, b3Vec3 translation
 
 	for ( int i = 0; i < b3_bodyTypeCount; ++i )
 	{
-		b3TreeStats treeResult =
-			b3DynamicTree_RayCast( world->broadPhase.trees + i, &input, filter.maskBits, false, RayCastCallback, &worldContext );
-		treeStats.nodeVisits += treeResult.nodeVisits;
-		treeStats.leafVisits += treeResult.leafVisits;
+		b3DynamicTree_CastRay( world->broadPhase.trees + i, &input, filter.maskBits, false, RayCastCallback, &worldContext );
 
 		if ( worldContext.fraction == 0.0f )
 		{
@@ -3537,30 +3548,27 @@ b3TreeStats b3World_CastRay( b3WorldId worldId, b3Pos origin, b3Vec3 translation
 	if ( world->recording != NULL )
 	{
 		b3RecPatchU32( &recWriter.buf, recWriter.countOffset, recWriter.hitCount );
-		b3RecW_TREESTATS( &recWriter.buf, treeStats );
 		b3RecQueryCommit( world->recording, b3_recOpQueryCastRay, &recWriter );
 	}
-
-	return treeStats;
 }
 
-b3TreeStats b3World_CastRay_Static( b3WorldId worldId, b3Pos origin, b3Vec3 translation, b3QueryFilter filter,
-									b3CastResultFcn* fcn, void* context )
+void b3World_CastRay_Static( b3WorldId worldId, b3Pos origin, b3Vec3 translation, b3QueryFilter filter,
+							 b3CastResultFcn* fcn, void* context )
 {
-	B3_CHECK_INPUT_RETURN( b3IsValidPosition( origin ), (b3TreeStats){ 0 } );
-	B3_CHECK_INPUT_RETURN( b3IsValidVec3( translation ), (b3TreeStats){ 0 } );
+	B3_CHECK_INPUT( b3IsValidPos( origin ) );
+	B3_CHECK_INPUT( b3IsValidVec3( translation ) );
 
 	b3World* world = b3GetWorldFromId( worldId );
 
 	b3RayCastInput input = { b3ToVec3( origin ), translation, 1.0f };
 	WorldRayCastContext worldContext = { world, fcn, filter, 1.0f, origin, context };
 
-	return b3DynamicTree_RayCastRelaxed( world->broadPhase.trees + b3_staticBody, &input, filter.maskBits, false,
-										 RayCastCallback, &worldContext );
+	b3DynamicTree_RayCastRelaxed( world->broadPhase.trees + b3_staticBody, &input, filter.maskBits, false, RayCastCallback,
+								  &worldContext );
 }
 
 // This callback finds the closest hit. This is the most common callback used in games.
-static float b3RayCastClosestFcn( b3ShapeId shapeId, b3Pos point, b3Vec3 normal, float fraction, uint64_t userMaterialId,
+static float b3RayCastClosestFcn( b3ShapeId shapeId, b3Pos point, b3Vec3 normal, float fraction, uint64_t userMaterial,
 								  int triangleIndex, int childIndex, void* context )
 {
 	// Ignore initial overlap
@@ -3574,7 +3582,7 @@ static float b3RayCastClosestFcn( b3ShapeId shapeId, b3Pos point, b3Vec3 normal,
 	rayResult->point = point;
 	rayResult->normal = normal;
 	rayResult->fraction = fraction;
-	rayResult->userMaterialId = userMaterialId;
+	rayResult->userMaterial = userMaterial;
 	rayResult->triangleIndex = triangleIndex;
 	rayResult->childIndex = childIndex;
 	rayResult->hit = true;
@@ -3585,7 +3593,7 @@ b3RayResult b3World_CastRayClosest( b3WorldId worldId, b3Pos origin, b3Vec3 tran
 {
 	b3RayResult result = { 0 };
 
-	B3_CHECK_INPUT_RETURN( b3IsValidPosition( origin ), result );
+	B3_CHECK_INPUT_RETURN( b3IsValidPos( origin ), result );
 	B3_CHECK_INPUT_RETURN( b3IsValidVec3( translation ), result );
 
 	b3World* world = b3GetUnlockedWorldFromId( worldId );
@@ -3608,10 +3616,7 @@ b3RayResult b3World_CastRayClosest( b3WorldId worldId, b3Pos origin, b3Vec3 tran
 
 	for ( int i = 0; i < b3_bodyTypeCount; ++i )
 	{
-		b3TreeStats treeResult =
-			b3DynamicTree_RayCast( world->broadPhase.trees + i, &input, filter.maskBits, false, RayCastCallback, &worldContext );
-		result.nodeVisits += treeResult.nodeVisits;
-		result.leafVisits += treeResult.leafVisits;
+		b3DynamicTree_CastRay( world->broadPhase.trees + i, &input, filter.maskBits, false, RayCastCallback, &worldContext );
 
 		if ( worldContext.fraction == 0.0f )
 		{
@@ -3681,12 +3686,12 @@ static float b3ShapeCastCallback( const b3BoxCastInput* input, int proxyId, uint
 	{
 		b3ShapeId id = { shapeId + 1, world->worldId, shape->generation };
 		int materialIndex = b3ClampInt( output.materialIndex, 0, shape->materialCount - 1 );
-		uint64_t userMaterialId = b3GetShapeMaterials( shape )[materialIndex].userMaterialId;
+		uint64_t userMaterial = b3GetShapeMaterials( shape )[materialIndex].userMaterial;
 
 		int triangleIndex = output.triangleIndex;
 		int childIndex = output.childIndex;
 		float fraction = worldContext->fcn( id, b3OffsetPos( worldContext->origin, output.point ), output.normal, output.fraction,
-											userMaterialId, triangleIndex, childIndex, worldContext->userContext );
+											userMaterial, triangleIndex, childIndex, worldContext->userContext );
 
 		// The user may return -1 to skip this shape
 		if ( 0.0f <= fraction && fraction <= 1.0f )
@@ -3700,18 +3705,16 @@ static float b3ShapeCastCallback( const b3BoxCastInput* input, int proxyId, uint
 	return input->maxFraction;
 }
 
-b3TreeStats b3World_CastShape( b3WorldId worldId, b3Pos origin, const b3ShapeProxy* proxy, b3Vec3 translation,
-							   b3QueryFilter filter, b3CastResultFcn* fcn, void* context )
+void b3World_CastShape( b3WorldId worldId, b3Pos origin, const b3ShapeProxy* proxy, b3Vec3 translation, b3QueryFilter filter,
+						b3CastResultFcn* fcn, void* context )
 {
-	b3TreeStats treeStats = { 0 };
-
-	B3_CHECK_INPUT_RETURN( b3IsValidPosition( origin ), treeStats );
-	B3_CHECK_INPUT_RETURN( b3IsValidVec3( translation ), treeStats );
+	B3_CHECK_INPUT( b3IsValidPos( origin ) );
+	B3_CHECK_INPUT( b3IsValidVec3( translation ) );
 
 	b3World* world = b3GetUnlockedWorldFromId( worldId );
 	if ( world == NULL )
 	{
-		return treeStats;
+		return;
 	}
 
 	b3RecQueryWriter recWriter = { 0 };
@@ -3749,10 +3752,8 @@ b3TreeStats b3World_CastShape( b3WorldId worldId, b3Pos origin, const b3ShapePro
 
 	for ( int i = 0; i < b3_bodyTypeCount; ++i )
 	{
-		b3TreeStats treeResult = b3DynamicTree_BoxCast( world->broadPhase.trees + i, &treeInput, filter.maskBits, false,
-														b3ShapeCastCallback, &worldContext );
-		treeStats.nodeVisits += treeResult.nodeVisits;
-		treeStats.leafVisits += treeResult.leafVisits;
+		b3DynamicTree_CastBox( world->broadPhase.trees + i, &treeInput, filter.maskBits, false, b3ShapeCastCallback,
+							   &worldContext );
 
 		if ( worldContext.fraction == 0.0f )
 		{
@@ -3765,18 +3766,15 @@ b3TreeStats b3World_CastShape( b3WorldId worldId, b3Pos origin, const b3ShapePro
 	if ( world->recording != NULL )
 	{
 		b3RecPatchU32( &recWriter.buf, recWriter.countOffset, recWriter.hitCount );
-		b3RecW_TREESTATS( &recWriter.buf, treeStats );
 		b3RecQueryCommit( world->recording, b3_recOpQueryCastShape, &recWriter );
 	}
-
-	return treeStats;
 }
 
-b3TreeStats b3World_CastShape_Static( b3WorldId worldId, b3Pos origin, const b3ShapeProxy* proxy, b3Vec3 translation,
-									  b3QueryFilter filter, b3CastResultFcn* fcn, void* context )
+void b3World_CastShape_Static( b3WorldId worldId, b3Pos origin, const b3ShapeProxy* proxy, b3Vec3 translation,
+							   b3QueryFilter filter, b3CastResultFcn* fcn, void* context )
 {
-	B3_CHECK_INPUT_RETURN( b3IsValidPosition( origin ), (b3TreeStats){ 0 } );
-	B3_CHECK_INPUT_RETURN( b3IsValidVec3( translation ), (b3TreeStats){ 0 } );
+	B3_CHECK_INPUT( b3IsValidPos( origin ) );
+	B3_CHECK_INPUT( b3IsValidVec3( translation ) );
 
 	b3World* world = b3GetWorldFromId( worldId );
 
@@ -3795,8 +3793,8 @@ b3TreeStats b3World_CastShape_Static( b3WorldId worldId, b3Pos origin, const b3S
 	b3AABB localBox = b3MakeAABB( proxy->points, proxy->count, proxy->radius );
 	b3BoxCastInput treeInput = { b3OffsetAABB( localBox, origin ), translation, 1.0f };
 
-	return b3DynamicTree_BoxCastRelaxed( world->broadPhase.trees + b3_staticBody, &treeInput, filter.maskBits, false,
-										 b3ShapeCastCallback, &worldContext );
+	b3DynamicTree_BoxCastRelaxed( world->broadPhase.trees + b3_staticBody, &treeInput, filter.maskBits, false,
+								  b3ShapeCastCallback, &worldContext );
 }
 
 typedef struct WorldMoverCastContext
@@ -3860,7 +3858,7 @@ static float MoverCastCallback( const b3BoxCastInput* input, int proxyId, uint64
 float b3World_CastMover( b3WorldId worldId, b3Pos origin, const b3Capsule* mover, b3Vec3 translation, b3QueryFilter filter,
 						 b3MoverFilterFcn* fcn, void* context )
 {
-	B3_CHECK_INPUT_RETURN( b3IsValidPosition( origin ), 1.0f );
+	B3_CHECK_INPUT_RETURN( b3IsValidPos( origin ), 1.0f );
 	B3_CHECK_INPUT_RETURN( b3IsValidVec3( translation ), 1.0f );
 
 	b3World* world = b3GetUnlockedWorldFromId( worldId );
@@ -3906,7 +3904,7 @@ float b3World_CastMover( b3WorldId worldId, b3Pos origin, const b3Capsule* mover
 
 	for ( int i = 0; i < b3_bodyTypeCount; ++i )
 	{
-		b3DynamicTree_BoxCast( world->broadPhase.trees + i, &treeInput, filter.maskBits, false, MoverCastCallback,
+		b3DynamicTree_CastBox( world->broadPhase.trees + i, &treeInput, filter.maskBits, false, MoverCastCallback,
 							   &worldContext );
 
 		if ( worldContext.fraction == 0.0f )
@@ -3936,19 +3934,22 @@ void b3World_SetCustomFilterCallback( b3WorldId worldId, b3CustomFilterFcn* fcn,
 	{
 		return;
 	}
+
+	if ( fcn != NULL && world->recording != NULL )
+	{
+		b3Log( "b3World_SetCustomFilterCallback: customFilter not supported while recording" );
+		B3_ASSERT( false && "customFilter callbacks are not supported while recording" );
+		return;
+	}
+
 	world->customFilterFcn = fcn;
 	world->customFilterContext = context;
 }
 
-void b3World_SetPreSolveCallback( b3WorldId worldId, b3PreSolveFcn* fcn, void* context )
+uint64_t b3World_GetStateHash( b3WorldId worldId )
 {
-	b3World* world = b3GetUnlockedWorldFromId( worldId );
-	if ( world == NULL )
-	{
-		return;
-	}
-	world->preSolveFcn = fcn;
-	world->preSolveContext = context;
+	b3World* world = b3GetWorldFromId( worldId );
+	return b3HashWorldState( world );
 }
 
 void b3World_SetGravity( b3WorldId worldId, b3Vec3 gravity )
@@ -4007,7 +4008,7 @@ static bool ExplosionCallback( int proxyId, uint64_t userData, void* context )
 	input.useRadii = true;
 
 	b3SimplexCache cache = { 0 };
-	b3DistanceOutput output = b3ShapeDistance( &input, &cache, NULL, 0 );
+	b3DistanceOutput output = b3ComputeShapeDistance( &input, &cache, NULL, 0 );
 
 	float radius = explosionContext->radius;
 	float falloff = explosionContext->falloff;
@@ -4063,7 +4064,7 @@ static bool ExplosionCallback( int proxyId, uint64_t userData, void* context )
 	return true;
 }
 
-void b3World_Explode( b3WorldId worldId, const b3ExplosionDef* explosionDef )
+void b3World_Explode( b3WorldId worldId, const b3Explosion* explosionDef )
 {
 	uint64_t maskBits = explosionDef->maskBits;
 	b3Pos position = explosionDef->position;
@@ -4071,7 +4072,7 @@ void b3World_Explode( b3WorldId worldId, const b3ExplosionDef* explosionDef )
 	float falloff = explosionDef->falloff;
 	float impulsePerArea = explosionDef->impulsePerArea;
 
-	B3_CHECK_INPUT( b3IsValidPosition( position ) );
+	B3_CHECK_INPUT( b3IsValidPos( position ) );
 	B3_CHECK_INPUT( b3IsValidFloat( radius ) && radius >= 0.0f );
 	B3_CHECK_INPUT( b3IsValidFloat( falloff ) && falloff >= 0.0f );
 	B3_CHECK_INPUT( b3IsValidFloat( impulsePerArea ) );
@@ -4094,7 +4095,7 @@ void b3World_Explode( b3WorldId worldId, const b3ExplosionDef* explosionDef )
 	b3AABB localBox = { { -extent, -extent, -extent }, { extent, extent, extent } };
 	b3AABB aabb = b3OffsetAABB( localBox, position );
 
-	b3DynamicTree_Query( world->broadPhase.trees + b3_dynamicBody, aabb, maskBits, false, ExplosionCallback, &explosionContext );
+	b3DynamicTree_OverlapAABB( world->broadPhase.trees + b3_dynamicBody, aabb, maskBits, false, ExplosionCallback, &explosionContext );
 
 	world->locked = false;
 }

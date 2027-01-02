@@ -16,7 +16,7 @@ static int SegmentDistanceTest( void )
 	b3Vec3 p2 = { 2.0f, 0.0f };
 	b3Vec3 q2 = { 1.0f, 0.0f };
 
-	b3SegmentDistanceResult result = b3SegmentDistance( p1, q1, p2, q2 );
+	b3SegmentDistanceResult result = b3ComputeSegmentDistance( p1, q1, p2, q2 );
 
 	ENSURE_SMALL( result.fraction1 - 0.5f, FLT_EPSILON );
 	ENSURE_SMALL( result.fraction2 - 1.0f, FLT_EPSILON );
@@ -46,7 +46,7 @@ static int ShapeDistanceTest( void )
 	input.useRadii = false;
 
 	b3SimplexCache cache = { 0 };
-	b3DistanceOutput output = b3ShapeDistance( &input, &cache, NULL, 0 );
+	b3DistanceOutput output = b3ComputeShapeDistance( &input, &cache, NULL, 0 );
 
 	ENSURE_SMALL( output.distance - 1.0f, FLT_EPSILON );
 
@@ -71,7 +71,7 @@ static int ShapeCastTest( void )
 	input.maxFraction = 1.0f;
 	input.canEncroach = false;
 
-	b3CastOutput output = b3ShapeCast( &input );
+	b3CastOutput output = b3CastShape( &input );
 
 	ENSURE( output.hit );
 	ENSURE_SMALL( output.fraction - 0.5f, 0.005f );
@@ -102,7 +102,7 @@ static b3ShapeCastPairInput EncroachCastInput( b3Vec3 translationB )
 static int ShapeCastEncroachRecedeTest( void )
 {
 	b3ShapeCastPairInput input = EncroachCastInput( (b3Vec3){ 1.0f, 0.0f, 0.0f } );
-	b3CastOutput output = b3ShapeCast( &input );
+	b3CastOutput output = b3CastShape( &input );
 	ENSURE( output.hit == false );
 
 	return 0;
@@ -111,7 +111,7 @@ static int ShapeCastEncroachRecedeTest( void )
 static int ShapeCastEncroachSlideTest( void )
 {
 	b3ShapeCastPairInput input = EncroachCastInput( (b3Vec3){ 0.0f, 2.0f, 0.0f } );
-	b3CastOutput output = b3ShapeCast( &input );
+	b3CastOutput output = b3CastShape( &input );
 	ENSURE( output.hit == false );
 
 	return 0;
@@ -120,7 +120,7 @@ static int ShapeCastEncroachSlideTest( void )
 static int ShapeCastEncroachClosingTest( void )
 {
 	b3ShapeCastPairInput input = EncroachCastInput( (b3Vec3){ -1.0f, 0.0f, 0.0f } );
-	b3CastOutput output = b3ShapeCast( &input );
+	b3CastOutput output = b3CastShape( &input );
 	ENSURE( output.hit );
 	ENSURE_SMALL( output.fraction, FLT_EPSILON );
 	ENSURE_SMALL( output.normal.x - 1.0f, 0.001f );
@@ -138,7 +138,7 @@ static int ShapeCastEncroachGradedTest( void )
 
 	b3ShapeCastPairInput input = EncroachCastInput( (b3Vec3){ -1.0f, 0.0f, 0.0f } );
 	input.proxyB = (b3ShapeProxy){ vbs, ARRAY_COUNT( vbs ), 0.0f };
-	b3CastOutput output = b3ShapeCast( &input );
+	b3CastOutput output = b3CastShape( &input );
 	ENSURE( output.hit );
 	ENSURE_SMALL( output.fraction - 0.0025f, 0.0005f );
 	ENSURE_SMALL( output.normal.x - 1.0f, 0.001f );
@@ -157,11 +157,11 @@ static int ShapeCastEncroachMaxFractionTest( void )
 	b3ShapeCastPairInput input = EncroachCastInput( (b3Vec3){ -1.0f, 0.0f, 0.0f } );
 	input.proxyB = (b3ShapeProxy){ vbs, ARRAY_COUNT( vbs ), 0.0f };
 	input.maxFraction = 0.002f;
-	b3CastOutput output = b3ShapeCast( &input );
+	b3CastOutput output = b3CastShape( &input );
 	ENSURE( output.hit == false );
 
 	input.maxFraction = 0.003f;
-	output = b3ShapeCast( &input );
+	output = b3CastShape( &input );
 	ENSURE( output.hit );
 	ENSURE_SMALL( output.fraction - 0.0025f, 0.0005f );
 
@@ -178,7 +178,7 @@ static int ShapeCastEncroachGrazeTest( void )
 
 	b3ShapeCastPairInput input = EncroachCastInput( (b3Vec3){ -0.001f, 2.0f, 0.0f } );
 	input.proxyB = (b3ShapeProxy){ vbs, ARRAY_COUNT( vbs ), 0.0f };
-	b3CastOutput output = b3ShapeCast( &input );
+	b3CastOutput output = b3CastShape( &input );
 	ENSURE( output.hit == false );
 
 	return 0;
@@ -188,7 +188,7 @@ static int ShapeCastStartTouchingDefaultTest( void )
 {
 	b3ShapeCastPairInput input = EncroachCastInput( (b3Vec3){ 1.0f, 0.0f, 0.0f } );
 	input.canEncroach = false;
-	b3CastOutput output = b3ShapeCast( &input );
+	b3CastOutput output = b3CastShape( &input );
 	ENSURE( output.hit );
 
 	return 0;
@@ -203,7 +203,7 @@ static int ShapeCastEncroachOverlapTest( void )
 
 	b3ShapeCastPairInput input = EncroachCastInput( (b3Vec3){ 1.0f, 0.0f, 0.0f } );
 	input.proxyB = (b3ShapeProxy){ vcs, ARRAY_COUNT( vcs ), 0.0f };
-	b3CastOutput output = b3ShapeCast( &input );
+	b3CastOutput output = b3CastShape( &input );
 	ENSURE( output.hit );
 
 	return 0;
@@ -225,7 +225,7 @@ static int TimeOfImpactTest( void )
 	input.sweepB = (b3Sweep){ b3Vec3_zero, b3Vec3_zero, (b3Vec3){ -2.0f, 0.0f, 0.0f }, b3Quat_identity, b3Quat_identity };
 	input.maxFraction = 1.0f;
 
-	b3TOIOutput output = b3TimeOfImpact( &input );
+	b3TOIOutput output = b3ComputeTimeOfImpact( &input );
 
 	ENSURE( output.state == b3_toiStateHit );
 	ENSURE_SMALL( output.fraction - 0.5f, 0.005f );

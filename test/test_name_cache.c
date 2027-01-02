@@ -12,7 +12,7 @@
 // Direct unit test of the cache: dedup, reverse lookup, empty/null, arbitrary length, no leak.
 static int CacheUnit( void )
 {
-	int64_t base = b3GetByteCount();
+	size_t base = b3GetByteCount();
 
 	b3NameCache cache = b3CreateNameCache();
 
@@ -98,11 +98,11 @@ static void BuildNamedScene( b3WorldId worldId )
 	}
 }
 
-static int CheckReplayNames( b3RecPlayer* player )
+static int CheckReplayNames( b3Replay* player )
 {
 	for ( int i = 0; i < ARRAY_COUNT( s_bodyNames ); ++i )
 	{
-		b3BodyId id = b3RecPlayer_GetBodyId( player, 1 + i ); // ordinal 0 is the ground
+		b3BodyId id = b3Replay_GetBody( player, 1 + i ); // ordinal 0 is the ground
 		ENSURE( b3Body_IsValid( id ) );
 		const char* name = b3Body_GetName( id );
 		ENSURE( name != NULL && strcmp( name, s_bodyNames[i] ) == 0 );
@@ -136,16 +136,16 @@ static int NameRoundTrip( void )
 	b3World_StopRecording( worldId );
 	b3DestroyWorld( worldId );
 
-	ENSURE( b3ValidateReplay( b3Recording_GetData( rec ), b3Recording_GetSize( rec ), 1 ) );
+	ENSURE( b3ValidateRecording( b3Recording_GetData( rec ), b3Recording_GetSize( rec ), 1 ) );
 
-	b3RecPlayer* player = b3CreatePlayer( b3Recording_GetData( rec ), b3Recording_GetSize( rec ), 1 );
+	b3Replay* player = b3CreateReplay( b3Recording_GetData( rec ), b3Recording_GetSize( rec ), 1 );
 	ENSURE( player != NULL );
 
-	b3RecPlayer_SeekFrame( player, 20 );
-	ENSURE( !b3RecPlayer_HasDiverged( player ) );
+	b3Replay_SeekFrame( player, 20 );
+	ENSURE( !b3Replay_HasDiverged( player ) );
 	ENSURE( CheckReplayNames( player ) == 0 );
 
-	b3DestroyPlayer( player );
+	b3DestroyReplay( player );
 	b3DestroyRecording( rec );
 	return 0;
 }
@@ -155,7 +155,7 @@ static int NameRoundTrip( void )
 // the tracked byte count to return to baseline so a re-load that drops duplicate copies leaks nothing.
 static int RollbackNames( void )
 {
-	int64_t base = b3GetByteCount();
+	size_t base = b3GetByteCount();
 
 	b3Recording* rec = b3CreateRecording( 0 );
 	ENSURE( rec != NULL );
@@ -178,24 +178,24 @@ static int RollbackNames( void )
 	b3World_StopRecording( worldId );
 	b3DestroyWorld( worldId );
 
-	b3RecPlayer* player = b3CreatePlayer( b3Recording_GetData( rec ), b3Recording_GetSize( rec ), 1 );
+	b3Replay* player = b3CreateReplay( b3Recording_GetData( rec ), b3Recording_GetSize( rec ), 1 );
 	ENSURE( player != NULL );
 
 	// Play to the end so the keyframe ring is populated.
-	b3RecPlayer_SeekFrame( player, totalFrames );
-	ENSURE( !b3RecPlayer_HasDiverged( player ) );
+	b3Replay_SeekFrame( player, totalFrames );
+	ENSURE( !b3Replay_HasDiverged( player ) );
 
 	// Scrub backward and forward across keyframe boundaries. Each restore rebuilds the name table.
 	int targets[] = { 10, 60, 5, 70, 1, 40 };
 	for ( int k = 0; k < ARRAY_COUNT( targets ); ++k )
 	{
-		b3RecPlayer_SeekFrame( player, targets[k] );
-		ENSURE( b3RecPlayer_GetFrame( player ) == targets[k] );
-		ENSURE( !b3RecPlayer_HasDiverged( player ) );
+		b3Replay_SeekFrame( player, targets[k] );
+		ENSURE( b3Replay_GetFrame( player ) == targets[k] );
+		ENSURE( !b3Replay_HasDiverged( player ) );
 		ENSURE( CheckReplayNames( player ) == 0 );
 	}
 
-	b3DestroyPlayer( player );
+	b3DestroyReplay( player );
 	b3DestroyRecording( rec );
 
 	// Every restore reloaded the name table; dropped duplicate copies must be freed, not leaked.

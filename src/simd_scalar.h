@@ -5,6 +5,7 @@
 
 #include "core.h"
 
+#include "box3d/math_functions.h"
 #include "box3d/types.h"
 
 #include <math.h>
@@ -244,11 +245,6 @@ B3_FORCE_INLINE bool b3OverlapAABBV( b3AABBV a, b3AABBV b )
 		   b.lowerBound.x <= a.upperBound.x && b.lowerBound.y <= a.upperBound.y && b.lowerBound.z <= a.upperBound.z;
 }
 
-B3_FORCE_INLINE bool b3OverlapNode( b3AABBV av, const b3TreeNode* node )
-{
-	return b3OverlapAABBV( av, node->aabb );
-}
-
 B3_FORCE_INLINE bool b3OverlapV( const b3AABB* a, const b3AABB* b )
 {
 	return b3OverlapAABBV( *a, *b );
@@ -257,11 +253,6 @@ B3_FORCE_INLINE bool b3OverlapV( const b3AABB* a, const b3AABB* b )
 B3_FORCE_INLINE b3AABBV b3UnionAABBV( b3AABBV a, b3AABBV b )
 {
 	return b3AABB_Union( a, b );
-}
-
-B3_FORCE_INLINE b3AABBV b3UnionPairV( const b3TreeNode* pair )
-{
-	return b3AABB_Union( pair[0].aabb, pair[1].aabb );
 }
 
 B3_FORCE_INLINE void b3StoreAABBV( b3AABB* aabb, b3AABBV value, bool condition )

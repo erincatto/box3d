@@ -24,7 +24,7 @@
 struct QueryIndexRow
 {
 	int frame;
-	b3RecQueryType type;
+	b3ReplayQueryType type;
 	int kindOrdinal;
 	int instance; // occurrence among same-key queries in its frame
 	uint64_t key;
@@ -107,23 +107,23 @@ static const char* ReplayJointTypeName( b3JointType type )
 	}
 }
 
-static const char* ReplayQueryTypeName( b3RecQueryType type )
+static const char* ReplayQueryTypeName( b3ReplayQueryType type )
 {
 	switch ( type )
 	{
-		case b3_recQueryOverlapAABB:
+		case b3_replayQueryOverlapAABB:
 			return "overlap AABB";
-		case b3_recQueryOverlapShape:
+		case b3_replayQueryOverlapShape:
 			return "overlap shape";
-		case b3_recQueryCastRay:
+		case b3_replayQueryCastRay:
 			return "cast ray";
-		case b3_recQueryCastShape:
+		case b3_replayQueryCastShape:
 			return "cast shape";
-		case b3_recQueryCastRayClosest:
+		case b3_replayQueryCastRayClosest:
 			return "cast ray closest";
-		case b3_recQueryCastMover:
+		case b3_replayQueryCastMover:
 			return "cast mover";
-		case b3_recQueryCollideMover:
+		case b3_replayQueryCollideMover:
 			return "collide mover";
 		default:
 			return "?";
@@ -137,23 +137,23 @@ static ImVec4 PanelColor( b3HexColor hexColor )
 	return ImGui::ColorConvertU32ToFloat4( IM_COL32( ( h >> 16 ) & 0xFF, ( h >> 8 ) & 0xFF, h & 0xFF, 255 ) );
 }
 
-// Number of b3RecQueryType values, for per-kind bookkeeping in the outline and search.
+// Number of b3ReplayQueryType values, for per-kind bookkeeping in the outline and search.
 static constexpr int ReplayQueryTypeCount = 7;
 
 // Outline text and the 3D overlay share one color per query kind, so a row reads as the geometry it
-// draws. Matches the colors b3RecPlayer_DrawFrameQueries paints with.
-static b3HexColor QueryKindColor( b3RecQueryType type )
+// draws. Matches the colors b3Replay_DrawFrameQueries paints with.
+static b3HexColor QueryKindColor( b3ReplayQueryType type )
 {
 	switch ( type )
 	{
-		case b3_recQueryCastRay:
-		case b3_recQueryCastRayClosest:
+		case b3_replayQueryCastRay:
+		case b3_replayQueryCastRayClosest:
 			return b3_colorYellow;
-		case b3_recQueryCastShape:
+		case b3_replayQueryCastShape:
 			return b3_colorSkyBlue;
-		case b3_recQueryCastMover:
+		case b3_replayQueryCastMover:
 			return b3_colorLightSkyBlue;
-		case b3_recQueryCollideMover:
+		case b3_replayQueryCollideMover:
 			return b3_colorTan;
 		default:
 			return b3_colorLimeGreen; // overlap AABB and overlap shape
@@ -186,7 +186,7 @@ static bool ContainsNoCase( const char* haystack, const char* needle )
 
 // Compose a query's display label from its caller id and label, falling back to kind and per-kind
 // ordinal when untagged. e.g. "bullet (53)", "bullet", "#53", or "cast ray #0".
-static void FormatQueryLabel( char* out, int cap, const char* name, uint64_t id, b3RecQueryType type, int kindOrdinal )
+static void FormatQueryLabel( char* out, int cap, const char* name, uint64_t id, b3ReplayQueryType type, int kindOrdinal )
 {
 	if ( name != nullptr && id != 0 )
 	{
@@ -244,7 +244,7 @@ public:
 		m_selQuery = -1;
 		m_selQueryKey = 0;
 		m_selQueryLabel[0] = '\0';
-		m_selQueryKind = b3_recQueryOverlapAABB;
+		m_selQueryKind = b3_replayQueryOverlapAABB;
 		m_selQueryKindOrdinal = -1;
 		m_selQueryInstance = 0;
 		m_hoverQuery = -1;
@@ -309,7 +309,7 @@ public:
 	{
 		if ( m_player != nullptr )
 		{
-			b3DestroyPlayer( m_player );
+			b3DestroyReplay( m_player );
 			m_player = nullptr;
 		}
 		m_replayWorldId = b3_nullWorldId;
@@ -341,11 +341,11 @@ public:
 
 		// The player copies the bytes, so the recording can be freed right away. Replaying at the host
 		// worker count makes the per-step StateHash check double as a cross-thread determinism test.
-		b3Recording* recording = b3LoadRecordingFromFile( m_path );
+		b3Recording* recording = b3CreateRecordingFromFile( m_path );
 		if ( recording != nullptr )
 		{
 			m_player =
-				b3CreatePlayer( b3Recording_GetData( recording ), b3Recording_GetSize( recording ), m_context->workerCount );
+				b3CreateReplay( b3Recording_GetData( recording ), b3Recording_GetSize( recording ), m_context->workerCount );
 			b3DestroyRecording( recording );
 		}
 		else
@@ -357,25 +357,25 @@ public:
 
 		if ( m_player == nullptr )
 		{
-			m_info = b3RecPlayerInfo{};
+			m_info = b3ReplayInfo{};
 			snprintf( m_status, sizeof( m_status ), "failed to open file" );
 			return;
 		}
 
 		// Honor the persisted keyframe policy before any stepping captures keyframes.
 		size_t bytes = (size_t)m_context->replayKeyframeBudgetMB * 1024u * 1024u;
-		b3RecPlayer_SetKeyframePolicy( m_player, bytes, m_context->replayKeyframeMinInterval );
+		b3Replay_SetKeyframePolicy( m_player, bytes, m_context->replayKeyframeMinInterval );
 
 		// Wire the renderer's debug-shape callbacks into the player's world. Without them the replay
 		// world has no GPU mesh handles and draws nothing. This rebuilds the world and rewinds to
 		// frame 0, so adopt the world id afterward.
 		b3WorldDef defTemplate = b3DefaultWorldDef();
 		AttachToWorldDef( &defTemplate );
-		b3RecPlayer_SetDebugShapeCallbacks( m_player, defTemplate.createDebugShape, defTemplate.destroyDebugShape,
+		b3Replay_SetDebugShapeCallbacks( m_player, defTemplate.createDebugShape, defTemplate.destroyDebugShape,
 											defTemplate.userDebugShapeContext );
 
-		m_replayWorldId = b3RecPlayer_GetWorldId( m_player );
-		m_info = b3RecPlayer_GetInfo( m_player );
+		m_replayWorldId = b3Replay_GetWorld( m_player );
+		m_info = b3Replay_GetInfo( m_player );
 		snprintf( m_status, sizeof( m_status ), "loaded" );
 
 		// Frame the recorded motion on a fresh open. A restart keeps the user's current camera.
@@ -450,12 +450,12 @@ public:
 			// Step forward in wall-clock slices so the bar animates. Forward stepping captures
 			// keyframes at the interval; a restart then returns to frame 0 with the ring kept.
 			uint64_t ticks = b3GetTicks();
-			while ( b3RecPlayer_IsAtEnd( m_player ) == false && b3GetMilliseconds( ticks ) < 12.0f )
+			while ( b3Replay_IsAtEnd( m_player ) == false && b3GetMilliseconds( ticks ) < 12.0f )
 			{
-				b3RecPlayer_StepFrame( m_player );
+				b3Replay_StepFrame( m_player );
 			}
 
-			int frame = b3RecPlayer_GetFrame( m_player );
+			int frame = b3Replay_GetFrame( m_player );
 			int total = m_info.frameCount > 0 ? m_info.frameCount : 1;
 			float frac = frame >= total ? 1.0f : (float)frame / (float)total;
 			char overlay[32];
@@ -463,10 +463,10 @@ public:
 			ImGui::TextUnformatted( "Generating keyframes" );
 			ImGui::ProgressBar( frac, ImVec2( -FLT_MIN, 0.0f ), overlay );
 
-			if ( b3RecPlayer_IsAtEnd( m_player ) )
+			if ( b3Replay_IsAtEnd( m_player ) )
 			{
-				b3RecPlayer_Restart( m_player );
-				m_replayWorldId = b3RecPlayer_GetWorldId( m_player );
+				b3Replay_Restart( m_player );
+				m_replayWorldId = b3Replay_GetWorld( m_player );
 				m_generating = false;
 				m_context->pause = true;
 				ImGui::CloseCurrentPopup();
@@ -520,21 +520,21 @@ public:
 	{
 		if ( staged )
 		{
-			b3RecPlayer_SubStepFrame( m_player );
+			b3Replay_SubStepFrame( m_player );
 		}
 		else
 		{
-			b3RecPlayer_StepFrame( m_player );
+			b3Replay_StepFrame( m_player );
 		}
-		m_replayWorldId = b3RecPlayer_GetWorldId( m_player );
+		m_replayWorldId = b3Replay_GetWorld( m_player );
 	}
 
 	// Jump to a recorded frame. Rewinds through the nearest keyframe, so a backward hop costs the
 	// re-simulation from there.
 	void SeekTo( int frame )
 	{
-		b3RecPlayer_SeekFrame( m_player, frame );
-		m_replayWorldId = b3RecPlayer_GetWorldId( m_player );
+		b3Replay_SeekFrame( m_player, frame );
+		m_replayWorldId = b3Replay_GetWorld( m_player );
 		m_frameAccumulator = 0.0f;
 	}
 
@@ -560,7 +560,7 @@ public:
 		else if ( key == KEY_COMMA )
 		{
 			int back = ( mods & MOD_SHIFT ) ? 5 : 1;
-			SeekTo( b3RecPlayer_GetFrame( m_player ) - back );
+			SeekTo( b3Replay_GetFrame( m_player ) - back );
 			m_context->pause = true;
 		}
 	}
@@ -573,7 +573,7 @@ public:
 		// mid-replay, so hold off drawing it.
 		if ( m_generating )
 		{
-			m_stepCount = m_player != nullptr ? b3RecPlayer_GetFrame( m_player ) : 0;
+			m_stepCount = m_player != nullptr ? b3Replay_GetFrame( m_player ) : 0;
 			return;
 		}
 
@@ -584,7 +584,7 @@ public:
 				// Stepping takes over from playback, like the transport buttons.
 				m_context->singleStep = b3MaxInt( 0, m_context->singleStep - 1 );
 				m_context->pause = true;
-				if ( b3RecPlayer_IsAtEnd( m_player ) == false )
+				if ( b3Replay_IsAtEnd( m_player ) == false )
 				{
 					AdvanceOne( m_subStepOnCreate );
 				}
@@ -597,12 +597,12 @@ public:
 				while ( m_frameAccumulator >= 1.0f )
 				{
 					m_frameAccumulator -= 1.0f;
-					if ( b3RecPlayer_IsAtEnd( m_player ) )
+					if ( b3Replay_IsAtEnd( m_player ) )
 					{
 						if ( m_loop )
 						{
-							b3RecPlayer_Restart( m_player );
-							m_replayWorldId = b3RecPlayer_GetWorldId( m_player );
+							b3Replay_Restart( m_player );
+							m_replayWorldId = b3Replay_GetWorld( m_player );
 						}
 						else
 						{
@@ -615,7 +615,7 @@ public:
 			}
 
 			// Keep the info panel "step N" line on the replay frame.
-			m_stepCount = b3RecPlayer_GetFrame( m_player );
+			m_stepCount = b3Replay_GetFrame( m_player );
 		}
 
 		if ( B3_IS_NULL( m_replayWorldId ) )
@@ -679,11 +679,11 @@ public:
 		if ( m_drawAllQueries )
 		{
 			// Draw all, emphasizing the selected one so it stands out from the crowd.
-			b3RecPlayer_DrawFrameQueries( m_player, &debugDraw, -1, m_selQuery );
+			b3Replay_DrawFrameQueries( m_player, &debugDraw, -1, m_selQuery );
 		}
 		else if ( m_selQuery >= 0 )
 		{
-			b3RecPlayer_DrawFrameQueries( m_player, &debugDraw, m_selQuery, m_selQuery );
+			b3Replay_DrawFrameQueries( m_player, &debugDraw, m_selQuery, m_selQuery );
 		}
 
 		// Light up the query row under the cursor even when it is not the pinned one. Set during the
@@ -692,7 +692,7 @@ public:
 		// emphasis color with the kind color.
 		if ( m_hoverQuery >= 0 )
 		{
-			b3RecPlayer_DrawFrameQueries( m_player, &debugDraw, m_hoverQuery, m_selQuery );
+			b3Replay_DrawFrameQueries( m_player, &debugDraw, m_hoverQuery, m_selQuery );
 		}
 	}
 
@@ -730,7 +730,7 @@ public:
 			b3ShapeId shape = SelectedShape();
 			if ( b3Shape_IsValid( shape ) )
 			{
-				*bounds = b3Shape_GetAABB( shape );
+				*bounds = b3Shape_GetBounds( shape );
 				return true;
 			}
 		}
@@ -743,7 +743,7 @@ public:
 		{
 			return false;
 		}
-		*bounds = b3RecPlayer_GetFrameQuery( m_player, sel ).aabb;
+		*bounds = b3Replay_GetFrameQuery( m_player, sel ).aabb;
 		return true;
 	}
 
@@ -788,13 +788,13 @@ public:
 				return false;
 			}
 
-			b3AABB aabb = b3RecPlayer_GetFrameQuery( m_player, sel ).aabb;
+			b3AABB aabb = b3Replay_GetFrameQuery( m_player, sel ).aabb;
 			if ( b3IsValidAABB( aabb ) == false )
 			{
 				return false;
 			}
 
-			*position = b3ToPos( b3AABB_Center( aabb ) );
+			*position = b3ToPos( b3AABB_GetCenter( aabb ) );
 			return true;
 		}
 
@@ -824,7 +824,7 @@ public:
 	// Transport row shared by the right panel and the Timeline tab. Play is green, Pause red.
 	void DrawTransport()
 	{
-		int frame = b3RecPlayer_GetFrame( m_player );
+		int frame = b3Replay_GetFrame( m_player );
 
 		if ( ImGui::Button( "|<" ) )
 		{
@@ -913,15 +913,15 @@ public:
 			FrameRecording();
 		}
 
-		if ( b3RecPlayer_HasDiverged( m_player ) )
+		if ( b3Replay_HasDiverged( m_player ) )
 		{
 			ImGui::TextColored( PanelColor( b3_colorRed ), "****DIVERGED****" );
 		}
 
-		const char* phaseTag = b3RecPlayer_IsAtEnd( m_player )		 ? "  (end)"
-							   : b3RecPlayer_IsAtPreStep( m_player ) ? "  (pre-step)"
+		const char* phaseTag = b3Replay_IsAtEnd( m_player )		 ? "  (end)"
+							   : b3Replay_IsAtPreStep( m_player ) ? "  (pre-step)"
 																	 : "";
-		ImGui::TextDisabled( "Frame %d / %d%s", b3RecPlayer_GetFrame( m_player ), m_info.frameCount, phaseTag );
+		ImGui::TextDisabled( "Frame %d / %d%s", b3Replay_GetFrame( m_player ), m_info.frameCount, phaseTag );
 
 		// Selection detail lives here in the info panel, not the Outline window, so the scene tree gets
 		// the full left column. The child takes the remaining panel height and scrolls a long detail.
@@ -943,7 +943,7 @@ public:
 		{
 			return b3_nullBodyId;
 		}
-		return b3RecPlayer_GetBodyId( m_player, m_selBodyOrdinal );
+		return b3Replay_GetBody( m_player, m_selBodyOrdinal );
 	}
 
 	// Every shape on a body, sized to the real count so a body with many shapes still
@@ -990,13 +990,13 @@ public:
 		{
 			return -1;
 		}
-		int n = b3RecPlayer_GetFrameQueryCount( m_player );
+		int n = b3Replay_GetFrameQueryCount( m_player );
 		if ( m_selQueryKey != 0 )
 		{
 			int instance = 0;
 			for ( int i = 0; i < n; ++i )
 			{
-				if ( b3RecPlayer_GetFrameQuery( m_player, i ).key == m_selQueryKey )
+				if ( b3Replay_GetFrameQuery( m_player, i ).key == m_selQueryKey )
 				{
 					if ( instance == m_selQueryInstance )
 					{
@@ -1014,7 +1014,7 @@ public:
 		int ord = 0;
 		for ( int i = 0; i < n; ++i )
 		{
-			if ( b3RecPlayer_GetFrameQuery( m_player, i ).type == m_selQueryKind && ord++ == m_selQueryKindOrdinal )
+			if ( b3Replay_GetFrameQuery( m_player, i ).type == m_selQueryKind && ord++ == m_selQueryKindOrdinal )
 			{
 				return i;
 			}
@@ -1024,10 +1024,10 @@ public:
 
 	int FindBodyOrdinal( b3BodyId body ) const
 	{
-		int count = b3RecPlayer_GetBodyCount( m_player );
+		int count = b3Replay_GetBodyCount( m_player );
 		for ( int i = 0; i < count; ++i )
 		{
-			if ( B3_ID_EQUALS( b3RecPlayer_GetBodyId( m_player, i ), body ) )
+			if ( B3_ID_EQUALS( b3Replay_GetBody( m_player, i ), body ) )
 			{
 				return i;
 			}
@@ -1140,19 +1140,19 @@ public:
 			return;
 		}
 
-		int resume = b3RecPlayer_GetFrame( m_player );
-		b3RecPlayer_SeekFrame( m_player, 0 );
-		while ( b3RecPlayer_IsAtEnd( m_player ) == false )
+		int resume = b3Replay_GetFrame( m_player );
+		b3Replay_SeekFrame( m_player, 0 );
+		while ( b3Replay_IsAtEnd( m_player ) == false )
 		{
-			b3RecPlayer_StepFrame( m_player );
-			int frame = b3RecPlayer_GetFrame( m_player );
-			int qn = b3RecPlayer_GetFrameQueryCount( m_player );
+			b3Replay_StepFrame( m_player );
+			int frame = b3Replay_GetFrame( m_player );
+			int qn = b3Replay_GetFrameQueryCount( m_player );
 			int kindOrdinal[ReplayQueryTypeCount] = { 0 };
 			// Running occurrence count per key, so disambiguating same-key calls stays linear in the frame.
 			std::unordered_map<uint64_t, int> keyInstance;
 			for ( int i = 0; i < qn; ++i )
 			{
-				b3RecQueryInfo q = b3RecPlayer_GetFrameQuery( m_player, i );
+				b3ReplayQueryInfo q = b3Replay_GetFrameQuery( m_player, i );
 				QueryIndexRow row;
 				row.frame = frame;
 				row.type = q.type;
@@ -1168,8 +1168,8 @@ public:
 			}
 		}
 
-		b3RecPlayer_SeekFrame( m_player, resume );
-		m_replayWorldId = b3RecPlayer_GetWorldId( m_player );
+		b3Replay_SeekFrame( m_player, resume );
+		m_replayWorldId = b3Replay_GetWorld( m_player );
 	}
 
 	// Search box over the whole-recording query index, drawn above the scene tree. The index is built
@@ -1192,7 +1192,7 @@ public:
 		ImGui::InputTextWithHint( "##qsearch", "Filter by kind, frame, or category...", m_querySearch, sizeof( m_querySearch ) );
 		ImGui::PopItemWidth();
 
-		// Kind 0 is any, otherwise a specific b3RecQueryType in enum order.
+		// Kind 0 is any, otherwise a specific b3ReplayQueryType in enum order.
 		const char* kindNames[ReplayQueryTypeCount + 1] = {
 			"any kind",	  "overlap AABB",	  "overlap shape", "cast ray",
 			"cast shape", "cast ray closest", "cast mover",	   "collide mover",
@@ -1285,10 +1285,10 @@ public:
 		// scroll to the row. Consumed at the end so it never fights the user's own expand/collapse.
 		bool reveal = m_revealSelection;
 
-		int count = b3RecPlayer_GetBodyCount( m_player );
+		int count = b3Replay_GetBodyCount( m_player );
 		for ( int ord = 0; ord < count; ++ord )
 		{
-			b3BodyId bodyId = b3RecPlayer_GetBodyId( m_player, ord );
+			b3BodyId bodyId = b3Replay_GetBody( m_player, ord );
 			if ( B3_IS_NULL( bodyId ) || b3Body_IsValid( bodyId ) == false )
 			{
 				continue;
@@ -1390,7 +1390,7 @@ public:
 		// Spatial queries recorded for the current frame. A row is colored by kind and numbered within
 		// its kind, so the Nth ray cast keeps the same label every frame the app issues it. Selecting one
 		// pins that kind and ordinal, and the overlay and detail then track it as the recording steps.
-		int qn = b3RecPlayer_GetFrameQueryCount( m_player );
+		int qn = b3Replay_GetFrameQueryCount( m_player );
 		char ql[32];
 		snprintf( ql, sizeof( ql ), "Queries (%d)###queries", qn );
 		if ( reveal && m_selKind == SelQuery )
@@ -1405,7 +1405,7 @@ public:
 			std::unordered_map<uint64_t, int> keyInstance;
 			for ( int i = 0; i < qn; ++i )
 			{
-				b3RecQueryInfo q = b3RecPlayer_GetFrameQuery( m_player, i );
+				b3ReplayQueryInfo q = b3Replay_GetFrameQuery( m_player, i );
 				int ord = kindOrdinal[q.type]++;
 				int instance = q.key != 0 ? keyInstance[q.key]++ : 0;
 				char base[64];
@@ -1512,7 +1512,7 @@ public:
 		b3Vec3 v = b3Body_GetLinearVelocity( body );
 		b3Vec3 w = b3Body_GetAngularVelocity( body );
 		float spin;
-		b3GetAxisAngle( &spin, xf.q );
+		b3GetAxisAngle( xf.q, &spin );
 
 		ImGui::Text( "id      %d", body.index1 );
 		ImGui::Text( "name    %s", ( name != nullptr && name[0] != '\0' ) ? name : "(none)" );
@@ -1549,7 +1549,7 @@ public:
 		ImGui::Text( "sensor   %s", b3Shape_IsSensor( shape ) ? "yes" : "no" );
 		b3SurfaceMaterial mat = b3Shape_GetSurfaceMaterial( shape );
 		ImGui::Text( "custom color 0x%06x", (unsigned)mat.customColor );
-		b3AABB aabb = b3Shape_GetAABB( shape );
+		b3AABB aabb = b3Shape_GetBounds( shape );
 		ImGui::Text( "aabb (%.2f, %.2f, %.2f)", aabb.lowerBound.x, aabb.lowerBound.y, aabb.lowerBound.z );
 		ImGui::Text( "     (%.2f, %.2f, %.2f)", aabb.upperBound.x, aabb.upperBound.y, aabb.upperBound.z );
 
@@ -1615,7 +1615,7 @@ public:
 		ImGui::Text( "type     %s", ReplayJointTypeName( type ) );
 		ImGui::Text( "body A   %d", b3Joint_GetBodyA( joint ).index1 );
 		ImGui::Text( "body B   %d", b3Joint_GetBodyB( joint ).index1 );
-		ImGui::Text( "collide  %s", b3Joint_GetCollideConnected( joint ) ? "yes" : "no" );
+		ImGui::Text( "collide  %s", b3Joint_IsCollisionEnabled( joint ) ? "yes" : "no" );
 		ImGui::Text( "force    %.3g", b3Length( b3Joint_GetConstraintForce( joint ) ) );
 		ImGui::Text( "torque   %.3g", b3Length( b3Joint_GetConstraintTorque( joint ) ) );
 
@@ -1628,7 +1628,7 @@ public:
 				ImGui::Text( "translation %.3f", b3PrismaticJoint_GetTranslation( joint ) );
 				break;
 			case b3_distanceJoint:
-				ImGui::Text( "length   %.3f", b3DistanceJoint_GetCurrentLength( joint ) );
+				ImGui::Text( "length   %.3f", b3DistanceJoint_GetLength( joint ) );
 				break;
 			default:
 				break;
@@ -1650,7 +1650,7 @@ public:
 			return;
 		}
 
-		b3RecQueryInfo q = b3RecPlayer_GetFrameQuery( m_player, m_selQuery );
+		b3ReplayQueryInfo q = b3Replay_GetFrameQuery( m_player, m_selQuery );
 		if ( ImGui::CollapsingHeader( "Query", ImGuiTreeNodeFlags_DefaultOpen ) == false )
 		{
 			return;
@@ -1674,13 +1674,10 @@ public:
 		}
 		ImGui::Text( "category 0x%016" PRIx64, q.filter.categoryBits );
 		ImGui::Text( "mask     0x%016" PRIx64, q.filter.maskBits );
-		if ( q.type != b3_recQueryOverlapAABB )
-		{
-			ImGui::Text( "origin   (%.2f, %.2f, %.2f)", q.origin.x, q.origin.y, q.origin.z );
-		}
+		ImGui::Text( "origin   (%.2f, %.2f, %.2f)", q.origin.x, q.origin.y, q.origin.z );
 		// Translation is the ray or sweep vector. Overlaps and collide-mover leave it zero.
-		if ( q.type == b3_recQueryCastRay || q.type == b3_recQueryCastRayClosest || q.type == b3_recQueryCastShape ||
-			 q.type == b3_recQueryCastMover )
+		if ( q.type == b3_replayQueryCastRay || q.type == b3_replayQueryCastRayClosest || q.type == b3_replayQueryCastShape ||
+			 q.type == b3_replayQueryCastMover )
 		{
 			ImGui::Text( "sweep    (%.2f, %.2f, %.2f)", q.translation.x, q.translation.y, q.translation.z );
 		}
@@ -1691,8 +1688,8 @@ public:
 		int len = 0;
 		for ( int h = 0; h < q.hitCount && len < (int)sizeof( line ) - 12; ++h )
 		{
-			b3RecQueryHit hit = b3RecPlayer_GetFrameQueryHit( m_player, m_selQuery, h );
-			len += snprintf( line + len, sizeof( line ) - len, "%d ", hit.shape.index1 );
+			b3ReplayQueryHit hit = b3Replay_GetFrameQueryHit( m_player, m_selQuery, h );
+			len += snprintf( line + len, sizeof( line ) - len, "%d ", hit.shapeId.index1 );
 		}
 		if ( q.hitCount > 0 )
 		{
@@ -1755,15 +1752,15 @@ public:
 		ImGui::PushItemWidth( 6.0f * fontSize );
 		if ( ImGui::SliderInt( "Workers", &m_context->workerCount, 1, B3_MAX_WORKERS ) )
 		{
-			b3RecPlayer_SetWorkerCount( m_player, m_context->workerCount );
+			b3Replay_SetWorkerCount( m_player, m_context->workerCount );
 		}
 		ImGui::PopItemWidth();
 
-		double mb = (double)b3RecPlayer_GetKeyframeBytes( m_player ) / ( 1024.0 * 1024.0 );
-		ImGui::TextDisabled( "keyframe spacing %d frames, %.1f MB", b3RecPlayer_GetKeyframeInterval( m_player ), mb );
+		double mb = (double)b3Replay_GetKeyframeByteCount( m_player ) / ( 1024.0 * 1024.0 );
+		ImGui::TextDisabled( "keyframe spacing %d frames, %.1f MB", b3Replay_GetKeyframeInterval( m_player ), mb );
 
 		// Scrubber seeks both directions; backward uses the keyframe ring.
-		int scrub = b3RecPlayer_GetFrame( m_player );
+		int scrub = b3Replay_GetFrame( m_player );
 		ImGui::PushItemWidth( -FLT_MIN );
 		if ( ImGui::SliderInt( "##frame", &scrub, 0, m_info.frameCount ) )
 		{
@@ -1773,7 +1770,7 @@ public:
 		ImGui::PopItemWidth();
 
 		// Mark where the replay first diverged on the scrubber track.
-		int divergeFrame = b3RecPlayer_GetDivergeFrame( m_player );
+		int divergeFrame = b3Replay_GetDivergeFrame( m_player );
 		if ( divergeFrame >= 0 && m_info.frameCount > 0 )
 		{
 			ImVec2 lo = ImGui::GetItemRectMin();
@@ -1788,10 +1785,10 @@ public:
 		ImGui::Text( "frames %d", m_info.frameCount );
 		ImGui::SameLine();
 		ImGui::Text( "   %.0f Hz, %d sub-steps", hz, m_info.subStepCount );
-		if ( m_info.lengthScale > 0.0f )
+		if ( m_info.lengthUnitsPerMeter > 0.0f )
 		{
 			ImGui::SameLine();
-			ImGui::Text( "   %g units/m", m_info.lengthScale );
+			ImGui::Text( "   %g units/m", m_info.lengthUnitsPerMeter );
 		}
 		ImGui::SameLine();
 		ImGui::Text( "   bodies %d  shapes %d  contacts %d  joints %d", c.bodyCount, c.shapeCount, c.contactCount, c.jointCount );
@@ -1834,9 +1831,9 @@ public:
 		return new ReplayViewer( context );
 	}
 
-	b3RecPlayer* m_player;
+	b3Replay* m_player;
 	b3WorldId m_replayWorldId; // player-owned world we draw and pick; separate from the empty base world
-	b3RecPlayerInfo m_info;	   // cached at load for the timeline readout and camera framing
+	b3ReplayInfo m_info;	   // cached at load for the timeline readout and camera framing
 	char m_path[256];
 	char m_status[128];
 	float m_speed;
@@ -1880,14 +1877,14 @@ public:
 	// the same order each frame.
 	uint64_t m_selQueryKey;
 	char m_selQueryLabel[64]; // pinned query's display label, for the absent-frame readout
-	b3RecQueryType m_selQueryKind;
+	b3ReplayQueryType m_selQueryKind;
 	int m_selQueryKindOrdinal;
 	int m_selQueryInstance; // occurrence among same-key queries this frame, 0 unless a tag repeats
 
 	std::vector<QueryIndexRow> m_queryIndex;
 	bool m_queryIndexBuilt;
 	char m_querySearch[64];
-	int m_querySearchKind;	  // 0 any, else b3RecQueryType + 1
+	int m_querySearchKind;	  // 0 any, else b3ReplayQueryType + 1
 	int m_querySearchMinHits; // hide queries with fewer hits
 };
 

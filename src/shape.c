@@ -176,7 +176,6 @@ static b3Shape* b3CreateShapeInternal( b3World* world, b3Body* body, b3WorldTran
 	shape->flags |= def->enableContactEvents ? b3_enableContactEvents : 0;
 	shape->flags |= def->enableCustomFiltering ? b3_enableCustomFiltering : 0;
 	shape->flags |= def->enableHitEvents ? b3_enableHitEvents : 0;
-	shape->flags |= def->enablePreSolveEvents ? b3_enablePreSolveEvents : 0;
 	shape->flags |= def->enableSpeculativeContact ? b3_enableSpeculative : 0;
 	shape->proxyKey = B3_NULL_INDEX;
 	shape->localCentroid = b3GetShapeCentroid( shape );
@@ -459,7 +458,7 @@ b3ShapeId b3CreateHeightFieldShape( b3BodyId bodyId, const b3ShapeDef* def, cons
 	return shapeId;
 }
 
-b3ShapeId b3CreateBakedCompoundShape( b3BodyId bodyId, b3ShapeDef* def, const b3CompoundData* compound )
+b3ShapeId b3CreateBakedCompoundShape( b3BodyId bodyId, const b3ShapeDef* def, const b3CompoundData* compound )
 {
 	B3_CHECK_INPUT_RETURN( compound != NULL, b3_nullShapeId );
 	B3_CHECK_INPUT_RETURN( compound->version == B3_COMPOUND_VERSION, b3_nullShapeId );
@@ -607,25 +606,26 @@ void b3DestroyShape( b3ShapeId shapeId, bool updateBodyMass )
 
 b3AABB b3ComputeShapeAABB( const b3Shape* shape, b3Transform transform )
 {
+	b3WorldTransform worldTransform = b3ToWorldTransform( transform );
 	switch ( shape->type )
 	{
 		case b3_capsuleShape:
-			return b3ComputeCapsuleAABB( &shape->capsule, transform );
+			return b3ComputeCapsuleBounds( &shape->capsule, worldTransform );
 
 		case b3_compoundShape:
-			return b3ComputeCompoundAABB( shape->compound, transform );
+			return b3ComputeCompoundBounds( shape->compound, worldTransform );
 
 		case b3_heightShape:
-			return b3ComputeHeightFieldAABB( shape->heightField, transform );
+			return b3ComputeHeightFieldBounds( shape->heightField, worldTransform );
 
 		case b3_hullShape:
-			return b3ComputeHullAABB( shape->hull, transform );
+			return b3ComputeHullBounds( shape->hull, worldTransform );
 
 		case b3_meshShape:
-			return b3ComputeMeshAABB( shape->mesh.data, transform, shape->mesh.scale );
+			return b3ComputeMeshBounds( shape->mesh.data, worldTransform, shape->mesh.scale );
 
 		case b3_sphereShape:
-			return b3ComputeSphereAABB( &shape->sphere, transform );
+			return b3ComputeSphereBounds( &shape->sphere, worldTransform );
 
 		default:
 		{
@@ -687,8 +687,8 @@ b3Vec3 b3GetShapeCentroid( const b3Shape* shape )
 			return b3Lerp( shape->capsule.center1, shape->capsule.center2, 0.5f );
 		case b3_compoundShape:
 		{
-			b3AABB aabb = b3ComputeCompoundAABB( shape->compound, b3Transform_identity );
-			return b3AABB_Center( aabb );
+			b3AABB aabb = b3ComputeCompoundBounds( shape->compound, b3WorldTransform_identity );
+			return b3AABB_GetCenter( aabb );
 		}
 		case b3_sphereShape:
 			return shape->sphere.center;
@@ -696,13 +696,13 @@ b3Vec3 b3GetShapeCentroid( const b3Shape* shape )
 			return shape->hull->center;
 		case b3_meshShape:
 		{
-			b3AABB aabb = b3ComputeMeshAABB( shape->mesh.data, b3Transform_identity, shape->mesh.scale );
-			return b3AABB_Center( aabb );
+			b3AABB aabb = b3ComputeMeshBounds( shape->mesh.data, b3WorldTransform_identity, shape->mesh.scale );
+			return b3AABB_GetCenter( aabb );
 		}
 		case b3_heightShape:
 		{
-			b3AABB aabb = b3ComputeHeightFieldAABB( shape->heightField, b3Transform_identity );
-			return b3AABB_Center( aabb );
+			b3AABB aabb = b3ComputeHeightFieldBounds( shape->heightField, b3WorldTransform_identity );
+			return b3AABB_GetCenter( aabb );
 		}
 		default:
 			return b3Vec3_zero;
@@ -793,7 +793,7 @@ b3ShapeExtent b3ComputeShapeExtent( const b3Shape* shape, b3Vec3 localCenter )
 		case b3_compoundShape:
 		{
 			// This is shouldn't be needed but here for completeness
-			b3AABB aabb = b3ComputeCompoundAABB( shape->compound, b3Transform_identity );
+			b3AABB aabb = b3ComputeCompoundBounds( shape->compound, b3WorldTransform_identity );
 			float r1 = b3Length( b3Sub( aabb.lowerBound, localCenter ) );
 			float r2 = b3Length( b3Sub( aabb.upperBound, localCenter ) );
 			extent.minExtent = b3MinFloat( r1, r2 );
@@ -819,7 +819,7 @@ b3ShapeExtent b3ComputeShapeExtent( const b3Shape* shape, b3Vec3 localCenter )
 		case b3_meshShape:
 		{
 			// This is needed for kinematic mesh sleeping
-			b3AABB aabb = b3ComputeMeshAABB( shape->mesh.data, b3Transform_identity, shape->mesh.scale );
+			b3AABB aabb = b3ComputeMeshBounds( shape->mesh.data, b3WorldTransform_identity, shape->mesh.scale );
 			float r1 = b3Length( b3Sub( aabb.lowerBound, localCenter ) );
 			float r2 = b3Length( b3Sub( aabb.upperBound, localCenter ) );
 			extent.minExtent = b3MinFloat( r1, r2 );
@@ -863,22 +863,22 @@ b3CastOutput b3RayCastShape( const b3Shape* shape, b3Transform transform, const 
 	switch ( shape->type )
 	{
 		case b3_capsuleShape:
-			output = b3RayCastCapsule( &shape->capsule, &localInput );
+			output = b3CastRayCapsule( &shape->capsule, &localInput );
 			break;
 		case b3_compoundShape:
-			output = b3RayCastCompound( shape->compound, &localInput );
+			output = b3CastRayCompound( shape->compound, &localInput );
 			break;
 		case b3_sphereShape:
-			output = b3RayCastSphere( &shape->sphere, &localInput );
+			output = b3CastRaySphere( &shape->sphere, &localInput );
 			break;
 		case b3_hullShape:
-			output = b3RayCastHull( shape->hull, &localInput );
+			output = b3CastRayHull( shape->hull, &localInput );
 			break;
 		case b3_meshShape:
-			output = b3RayCastMesh( &shape->mesh, &localInput );
+			output = b3CastRayMesh( &shape->mesh, &localInput );
 			break;
 		case b3_heightShape:
-			output = b3RayCastHeightField( shape->heightField, &localInput );
+			output = b3CastRayHeightField( shape->heightField, &localInput );
 			break;
 		default:
 			return output;
@@ -907,27 +907,27 @@ b3CastOutput b3ShapeCastShape( const b3Shape* shape, b3Transform transform, cons
 	switch ( shape->type )
 	{
 		case b3_capsuleShape:
-			output = b3ShapeCastCapsule( &shape->capsule, &localInput );
+			output = b3CastShapeCapsule( &shape->capsule, &localInput );
 			break;
 
 		case b3_compoundShape:
-			output = b3ShapeCastCompound( shape->compound, &localInput );
+			output = b3CastShapeCompound( shape->compound, &localInput );
 			break;
 
 		case b3_heightShape:
-			output = b3ShapeCastHeightField( shape->heightField, &localInput );
+			output = b3CastShapeHeightField( shape->heightField, &localInput );
 			break;
 
 		case b3_hullShape:
-			output = b3ShapeCastHull( shape->hull, &localInput );
+			output = b3CastShapeHull( shape->hull, &localInput );
 			break;
 
 		case b3_meshShape:
-			output = b3ShapeCastMesh( &shape->mesh, &localInput );
+			output = b3CastShapeMesh( &shape->mesh, &localInput );
 			break;
 
 		case b3_sphereShape:
-			output = b3ShapeCastSphere( &shape->sphere, &localInput );
+			output = b3CastShapeSphere( &shape->sphere, &localInput );
 			break;
 		default:
 			return output;
@@ -1195,9 +1195,9 @@ bool b3Shape_IsSensor( b3ShapeId shapeId )
 }
 
 // todo no tests
-b3WorldCastOutput b3Shape_RayCast( b3ShapeId shapeId, b3Pos origin, b3Vec3 translation )
+b3WorldCastOutput b3Shape_CastRay( b3ShapeId shapeId, b3Pos origin, b3Vec3 translation )
 {
-	B3_CHECK_INPUT_RETURN( b3IsValidPosition( origin ), (b3WorldCastOutput){ 0 } );
+	B3_CHECK_INPUT_RETURN( b3IsValidPos( origin ), (b3WorldCastOutput){ 0 } );
 	B3_CHECK_INPUT_RETURN( b3IsValidVec3( translation ), (b3WorldCastOutput){ 0 } );
 
 	b3World* world = b3GetWorld( shapeId.world0 );
@@ -1212,10 +1212,10 @@ b3WorldCastOutput b3Shape_RayCast( b3ShapeId shapeId, b3Pos origin, b3Vec3 trans
 	// Lift the re-centered float result back to a world position
 	b3CastOutput local = b3RayCastShape( shape, transform, &input );
 	b3WorldCastOutput output;
-	output.normal = local.normal;
 	output.point = b3OffsetPos( origin, local.point );
+	output.normal = local.normal;
 	output.fraction = local.fraction;
-	output.iterations = local.iterations;
+	output.iterationCount = local.iterationCount;
 	output.triangleIndex = local.triangleIndex;
 	output.childIndex = local.childIndex;
 	output.materialIndex = local.materialIndex;
@@ -1314,15 +1314,36 @@ float b3Shape_GetRestitution( b3ShapeId shapeId )
 	return b3GetShapeMaterials( shape )[0].restitution;
 }
 
-void b3Shape_SetSurfaceMaterial( b3ShapeId shapeId, b3SurfaceMaterial surfaceMaterial )
+void b3Shape_SetUserMaterial( b3ShapeId shapeId, uint64_t material )
 {
-	B3_CHECK_INPUT( b3IsValidMaterial( &surfaceMaterial ) );
+	b3World* world = b3GetUnlockedWorld( shapeId.world0 );
+	if ( world == NULL )
+	{
+		return;
+	}
 
-	b3World* world = b3GetWorld( shapeId.world0 );
-	B3_REC( world, ShapeSetSurfaceMaterial, shapeId, surfaceMaterial );
+	B3_REC( world, ShapeSetUserMaterial, shapeId, material );
 	b3Shape* shape = b3GetShape( world, shapeId );
 	B3_ASSERT( shape->type != b3_compoundShape );
-	b3GetShapeMaterials( shape )[0] = surfaceMaterial;
+	b3GetShapeMaterials( shape )[0].userMaterial = material;
+}
+
+uint64_t b3Shape_GetUserMaterial( b3ShapeId shapeId )
+{
+	b3World* world = b3GetWorld( shapeId.world0 );
+	b3Shape* shape = b3GetShape( world, shapeId );
+	return b3GetShapeMaterials( shape )[0].userMaterial;
+}
+
+void b3Shape_SetSurfaceMaterial( b3ShapeId shapeId, const b3SurfaceMaterial* surfaceMaterial )
+{
+	B3_CHECK_INPUT( b3IsValidMaterial( surfaceMaterial ) );
+
+	b3World* world = b3GetWorld( shapeId.world0 );
+	B3_REC( world, ShapeSetSurfaceMaterial, shapeId, *surfaceMaterial );
+	b3Shape* shape = b3GetShape( world, shapeId );
+	B3_ASSERT( shape->type != b3_compoundShape );
+	b3GetShapeMaterials( shape )[0] = *surfaceMaterial;
 	b3InvalidateContactRecycling( world, shape );
 }
 
@@ -1333,16 +1354,16 @@ b3SurfaceMaterial b3Shape_GetSurfaceMaterial( b3ShapeId shapeId )
 	return b3GetShapeMaterials( shape )[0];
 }
 
-int b3Shape_GetMeshMaterialCount( b3ShapeId shapeId )
+int b3Shape_GetMeshSurfaceMaterialCount( b3ShapeId shapeId )
 {
 	b3World* world = b3GetWorld( shapeId.world0 );
 	b3Shape* shape = b3GetShape( world, shapeId );
 	return shape->materialCount;
 }
 
-void b3Shape_SetMeshMaterial( b3ShapeId shapeId, b3SurfaceMaterial surfaceMaterial, int index )
+void b3Shape_SetMeshSurfaceMaterial( b3ShapeId shapeId, int index, const b3SurfaceMaterial* surfaceMaterial )
 {
-	B3_CHECK_INPUT( b3IsValidMaterial( &surfaceMaterial ) );
+	B3_CHECK_INPUT( b3IsValidMaterial( surfaceMaterial ) );
 
 	b3World* world = b3GetWorld( shapeId.world0 );
 	b3Shape* shape = b3GetShape( world, shapeId );
@@ -1350,8 +1371,8 @@ void b3Shape_SetMeshMaterial( b3ShapeId shapeId, b3SurfaceMaterial surfaceMateri
 	B3_ASSERT( 0 <= index && index < shape->materialCount );
 	B3_ASSERT( shape->type != b3_compoundShape );
 
-	B3_REC( world, ShapeSetMeshMaterial, shapeId, surfaceMaterial, index );
-	b3GetShapeMaterials( shape )[index] = surfaceMaterial;
+	B3_REC( world, ShapeSetMeshSurfaceMaterial, shapeId, index, *surfaceMaterial );
+	b3GetShapeMaterials( shape )[index] = *surfaceMaterial;
 	b3InvalidateContactRecycling( world, shape );
 }
 
@@ -1497,27 +1518,6 @@ bool b3Shape_AreContactEventsEnabled( b3ShapeId shapeId )
 	b3World* world = b3GetWorld( shapeId.world0 );
 	b3Shape* shape = b3GetShape( world, shapeId );
 	return shape->flags & b3_enableContactEvents;
-}
-
-void b3Shape_EnablePreSolveEvents( b3ShapeId shapeId, bool flag )
-{
-	b3World* world = b3GetUnlockedWorld( shapeId.world0 );
-	if ( world == NULL )
-	{
-		return;
-	}
-
-	B3_REC( world, ShapeEnablePreSolveEvents, shapeId, flag );
-
-	b3Shape* shape = b3GetShape( world, shapeId );
-	shape->flags = flag ? shape->flags | b3_enablePreSolveEvents : shape->flags & ~b3_enablePreSolveEvents;
-}
-
-bool b3Shape_ArePreSolveEventsEnabled( b3ShapeId shapeId )
-{
-	b3World* world = b3GetWorld( shapeId.world0 );
-	b3Shape* shape = b3GetShape( world, shapeId );
-	return shape->flags & b3_enablePreSolveEvents;
 }
 
 void b3Shape_EnableHitEvents( b3ShapeId shapeId, bool flag )
@@ -1865,7 +1865,7 @@ int b3Shape_GetSensorData( b3ShapeId shapeId, b3ShapeId* visitorIds, int capacit
 	return count;
 }
 
-b3AABB b3Shape_GetAABB( b3ShapeId shapeId )
+b3AABB b3Shape_GetBounds( b3ShapeId shapeId )
 {
 	b3World* world = b3GetWorld( shapeId.world0 );
 	if ( world == NULL )
@@ -1889,30 +1889,31 @@ b3MassData b3Shape_ComputeMassData( b3ShapeId shapeId )
 	return b3ComputeShapeMass( shape );
 }
 
-b3Vec3 b3Shape_GetClosestPoint( b3ShapeId shapeId, b3Vec3 target )
+b3Pos b3Shape_GetClosestPoint( b3ShapeId shapeId, b3Pos target )
 {
 	b3World* world = b3GetWorld( shapeId.world0 );
 	if ( world == NULL )
 	{
-		return b3Vec3_zero;
+		return b3Pos_zero;
 	}
 
 	b3Shape* shape = b3GetShape( world, shapeId );
 	b3Body* body = b3Array_Get( world->bodies, shape->bodyId );
-	// Low level closest point query is a documented float carve-out far from the origin
-	b3Transform transform = b3ToRelativeTransform( b3GetBodyTransformQuick( world, body ), b3Pos_zero );
+	b3WorldTransform transform = b3GetBodyTransformQuick( world, body );
+
+	b3Vec3 zero = b3Vec3_zero;
+	b3WorldTransform targetTransform = { target, b3Quat_identity };
 
 	b3DistanceInput input;
 	input.proxyA = b3MakeShapeProxy( shape );
-	input.proxyB = (b3ShapeProxy){ &target, 1, 0.0f };
-	input.transform = b3InvMulTransforms( transform, b3Transform_identity );
+	input.proxyB = (b3ShapeProxy){ &zero, 1, 0.0f };
+	input.transform = b3InvMulWorldTransforms( transform, targetTransform );
 	input.useRadii = true;
 
 	b3SimplexCache cache = { 0 };
-	b3DistanceOutput output = b3ShapeDistance( &input, &cache, NULL, 0 );
+	b3DistanceOutput output = b3ComputeShapeDistance( &input, &cache, NULL, 0 );
 
-	// Witness point comes back in frame A, lift it back to the query frame
-	return b3TransformPoint( transform, output.pointA );
+	return b3TransformWorldPoint( transform, output.pointA );
 }
 
 #define B3_DEBUG_WIND 0
@@ -1985,7 +1986,7 @@ void b3Shape_ApplyWind( b3ShapeId shapeId, b3Vec3 wind, float drag, float lift, 
 	b3Vec3 shapeVelocity = b3Add( state->linearVelocity, b3Cross( state->angularVelocity, lever ) );
 	b3Vec3 relativeVelocity = b3MulSub( wind, drag, shapeVelocity );
 	float speed;
-	b3Vec3 direction = b3GetLengthAndNormalize( &speed, relativeVelocity );
+	b3Vec3 direction = b3GetLengthAndNormalize( relativeVelocity, &speed );
 
 	b3Vec3 force = { 0 };
 	b3Vec3 torque = { 0 };
@@ -2072,7 +2073,7 @@ void b3Shape_ApplyWind( b3ShapeId shapeId, b3Vec3 wind, float drag, float lift, 
 
 					b3Vec3 triangleRelativeVelocity = b3MulSub( wind, drag, centerVelocity );
 					float triangleSpeed;
-					b3Vec3 triangleDirection = b3GetLengthAndNormalize( &triangleSpeed, triangleRelativeVelocity );
+					b3Vec3 triangleDirection = b3GetLengthAndNormalize( triangleRelativeVelocity, &triangleSpeed );
 
 					// Check for back-side
 					if ( b3Dot( normal, triangleDirection ) < -FLT_EPSILON )
@@ -2478,7 +2479,7 @@ b3SubmergedVolume b3ComputeSubmergedCapsule( const b3Capsule* capsule, b3Plane p
 	b3Vec3 center = b3Lerp( capsule->center1, capsule->center2, 0.5f );
 
 	float length;
-	b3Vec3 axis = b3GetLengthAndNormalize( &length, b3Sub( capsule->center2, capsule->center1 ) );
+	b3Vec3 axis = b3GetLengthAndNormalize( b3Sub( capsule->center2, capsule->center1 ), &length );
 	if ( length == 0.0f )
 	{
 		b3Sphere sphere = { center, radius };
@@ -2500,7 +2501,7 @@ b3SubmergedVolume b3ComputeSubmergedCapsule( const b3Capsule* capsule, b3Plane p
 	// s: sine theta, zero when the capsule is vertical
 	float c = b3Dot( plane.normal, axis );
 	float s;
-	b3Vec3 lateral = b3GetLengthAndNormalize( &s, b3MulSub( plane.normal, c, axis ) );
+	b3Vec3 lateral = b3GetLengthAndNormalize( b3MulSub( plane.normal, c, axis ), &s );
 
 	b3CapsuleSlicer slicer = {
 		.radius = radius,
@@ -2546,7 +2547,7 @@ void b3Shape_ApplyBuoyancy( b3ShapeId shapeId, b3Vec3 waterNormal, b3Pos waterPo
 							b3Vec3 waterVelocity, float linearDrag, float angularDrag, bool wake )
 {
 	B3_CHECK_INPUT( b3IsValidVec3( waterNormal ) && b3IsNormalized( waterNormal ) );
-	B3_CHECK_INPUT( b3IsValidPosition( waterPosition ) );
+	B3_CHECK_INPUT( b3IsValidPos( waterPosition ) );
 	B3_CHECK_INPUT( b3IsValidFloat( density ) && density >= 0.0f );
 	B3_CHECK_INPUT( b3IsValidVec3( waterVelocity ) );
 	B3_CHECK_INPUT( b3IsValidFloat( linearDrag ) && linearDrag >= 0.0f );
@@ -2743,7 +2744,7 @@ static bool b3MeshTimeOfImpactFcn( b3Vec3 a, b3Vec3 b, b3Vec3 c, int triangleInd
 	toiContext->toiInput.proxyA.points = triangle;
 	toiContext->toiInput.proxyA.count = 3;
 
-	b3TOIOutput output = b3TimeOfImpact( &toiContext->toiInput );
+	b3TOIOutput output = b3ComputeTimeOfImpact( &toiContext->toiInput );
 
 	// It is possible for a hit at fraction == 0
 
@@ -2757,7 +2758,7 @@ static bool b3MeshTimeOfImpactFcn( b3Vec3 a, b3Vec3 b, b3Vec3 c, int triangleInd
 		// fallback to TOI of a small circle around the fast shape centroid
 		b3TOIInput fallbackInput = toiContext->toiInput;
 		fallbackInput.proxyB = (b3ShapeProxy){ &toiContext->localCentroidB, 1, toiContext->fallbackRadius + B3_LINEAR_SLOP };
-		output = b3TimeOfImpact( &fallbackInput );
+		output = b3ComputeTimeOfImpact( &fallbackInput );
 
 		if ( 0.0f < output.fraction && output.fraction < toiContext->toiInput.maxFraction )
 		{
@@ -2802,7 +2803,7 @@ static bool b3CompoundTimeOfImpactFcn( const b3CompoundData* compound, int child
 			toiContext->toiInput.proxyA.points = &child.capsule.center1;
 			toiContext->toiInput.proxyA.count = 2;
 			toiContext->toiInput.proxyA.radius = child.capsule.radius;
-			output = b3TimeOfImpact( &toiContext->toiInput );
+			output = b3ComputeTimeOfImpact( &toiContext->toiInput );
 		}
 		break;
 
@@ -2811,7 +2812,7 @@ static bool b3CompoundTimeOfImpactFcn( const b3CompoundData* compound, int child
 			toiContext->toiInput.proxyA.points = b3GetHullPoints( child.hull );
 			toiContext->toiInput.proxyA.count = child.hull->vertexCount;
 			toiContext->toiInput.proxyA.radius = 0.0f;
-			output = b3TimeOfImpact( &toiContext->toiInput );
+			output = b3ComputeTimeOfImpact( &toiContext->toiInput );
 		}
 		break;
 
@@ -2855,7 +2856,7 @@ static bool b3CompoundTimeOfImpactFcn( const b3CompoundData* compound, int child
 			toiContext->toiInput.proxyA.points = &child.sphere.center;
 			toiContext->toiInput.proxyA.count = 1;
 			toiContext->toiInput.proxyA.radius = child.sphere.radius;
-			output = b3TimeOfImpact( &toiContext->toiInput );
+			output = b3ComputeTimeOfImpact( &toiContext->toiInput );
 		}
 		break;
 
@@ -2979,7 +2980,7 @@ b3TOIOutput b3ShapeTimeOfImpact( b3Shape* shapeA, b3Shape* shapeB, b3Sweep* swee
 	input.sweepB = *sweepB;
 	input.maxFraction = maxFraction;
 
-	b3TOIOutput output = b3TimeOfImpact( &input );
+	b3TOIOutput output = b3ComputeTimeOfImpact( &input );
 
 #if 0
 	// todo I'm not sure this is worth it for convex vs convex.
@@ -2993,7 +2994,7 @@ b3TOIOutput b3ShapeTimeOfImpact( b3Shape* shapeA, b3Shape* shapeB, b3Sweep* swee
 		// fallback to TOI of a small circle around the fast shape centroid
 		b3Vec3 centroid = b3GetShapeCentroid( shapeB );
 		input.proxyB = ( b3ShapeProxy ){ &centroid, 1, B3_SPECULATIVE_DISTANCE };
-		output = b3TimeOfImpact( &input );
+		output = b3ComputeTimeOfImpact( &input );
 		return output;
 	}
 #endif
@@ -3043,5 +3044,5 @@ uint64_t b3GetShapeUserMaterialId( const b3Shape* shape, int childIndex, int tri
 	}
 
 	materialIndex = b3ClampInt( materialIndex, 0, shape->materialCount - 1 );
-	return b3GetShapeMaterials( shape )[materialIndex].userMaterialId;
+	return b3GetShapeMaterials( shape )[materialIndex].userMaterial;
 }

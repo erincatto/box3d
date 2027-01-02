@@ -252,8 +252,8 @@ void b3DrawParallelJoint( b3DebugDraw* draw, b3JointSim* base, b3WorldTransform 
 	float length = 0.1f * scale;
 
 	b3WorldTransform frameA = b3MulWorldTransforms( transformA, base->localFrameA );
-	draw->DrawSegmentFcn( frameA.p, b3OffsetPos( frameA.p, b3MulSV( length, b3RotateVector( frameA.q, b3Vec3_axisZ ) ) ), b3_colorGreen, draw->context );
+	draw->drawSegmentFcn( frameA.p, b3OffsetPos( frameA.p, b3MulSV( length, b3RotateVector( frameA.q, b3Vec3_axisZ ) ) ), b3_colorGreen, draw->context );
 
 	b3WorldTransform frameB = b3MulWorldTransforms( transformB, base->localFrameB );
-	draw->DrawSegmentFcn( frameB.p, b3OffsetPos( frameB.p, b3MulSV( length, b3RotateVector( frameB.q, b3Vec3_axisZ ) ) ), b3_colorBlue, draw->context );
+	draw->drawSegmentFcn( frameB.p, b3OffsetPos( frameB.p, b3MulSV( length, b3RotateVector( frameB.q, b3Vec3_axisZ ) ) ), b3_colorBlue, draw->context );
 }
