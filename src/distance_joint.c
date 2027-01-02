@@ -171,6 +171,19 @@ float b3DistanceJoint_GetSpringDampingRatio( b3JointId jointId )
 	return joint->dampingRatio;
 }
 
+float b3DistanceJoint_GetSpringForce( b3JointId jointId )
+{
+	b3World* world = b3GetWorld( jointId.world0 );
+	b3JointSim* base = b3GetJointSimCheckType( jointId, b3_distanceJoint );
+	b3DistanceJoint* joint = &base->distanceJoint;
+	if ( joint->enableSpring )
+	{
+		return joint->impulse * world->inv_h;
+	}
+
+	return 0.0f;
+}
+
 void b3DistanceJoint_EnableMotor( b3JointId jointId, bool enableMotor )
 {
 	b3World* world = b3GetWorld( jointId.world0 );

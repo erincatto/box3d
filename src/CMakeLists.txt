@@ -115,6 +115,7 @@ set(BOX3D_INCLUDE_FILES
 	../include/box3d/constants.h
 	../include/box3d/id.h
 	../include/box3d/math_functions.h
+	../include/box3d/math_types.h
 	../include/box3d/types.h
 )
 

@@ -2720,9 +2720,10 @@ b3MassData b3ComputeHullMass( const b3HullData* shape, float density )
 	return out;
 }
 
-b3AABB b3ComputeHullBounds( const b3HullData* shape, b3Transform transform )
+b3AABB b3ComputeHullBounds( const b3HullData* shape, b3WorldTransform transform )
 {
-	return b3AABB_Transform( transform, shape->aabb );
+	b3Transform localXf = { b3Vec3_zero, transform.q };
+	return b3OffsetAABB( b3AABB_Transform( localXf, shape->aabb ), transform.p );
 }
 
 b3AABB b3ComputeSweptHullAABB( const b3HullData* shape, b3Transform xf1, b3Transform xf2 )

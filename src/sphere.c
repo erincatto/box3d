@@ -28,12 +28,13 @@ b3MassData b3ComputeSphereMass( const b3Sphere* shape, float density )
 	return out;
 }
 
-b3AABB b3ComputeSphereBounds( const b3Sphere* shape, b3Transform transform )
+b3AABB b3ComputeSphereBounds( const b3Sphere* shape, b3WorldTransform transform )
 {
-	b3Vec3 center = b3TransformPoint( transform, shape->center );
+	b3Vec3 center = b3RotateVector( transform.q, shape->center );
 	float radius = shape->radius;
 	b3Vec3 extent = { radius, radius, radius };
-	return ( b3AABB ){ b3Sub( center, extent ), b3Add( center, extent ) };
+	b3AABB localBox = { b3Sub( center, extent ), b3Add( center, extent ) };
+	return b3OffsetAABB( localBox, transform.p );
 }
 
 b3AABB b3ComputeSweptSphereAABB( const b3Sphere* shape, b3Transform xf1, b3Transform xf2 )

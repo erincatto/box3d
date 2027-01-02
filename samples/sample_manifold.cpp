@@ -3141,7 +3141,7 @@ public:
 
 	b3AABB ComputeShapeBounds( b3Transform transform ) override
 	{
-		return b3ComputeHullBounds( &m_box.base, transform );
+		return b3ComputeHullBounds( &m_box.base, b3ToWorldTransform( transform ) );
 	}
 
 	static Sample* Create( SampleContext* context )
@@ -3432,7 +3432,7 @@ public:
 			return false;
 		}
 
-		*bounds = b3ComputeHullBounds( &m_pose.box.base, m_pose.transform );
+		*bounds = b3ComputeHullBounds( &m_pose.box.base, b3ToWorldTransform( m_pose.transform ) );
 		return true;
 	}
 

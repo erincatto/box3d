@@ -910,7 +910,7 @@ B3_FORCE_INLINE uint32_t b3LoadNodeFlags( const b3TreeNode* node, bool relaxedFl
 
 B3_FORCE_INLINE void b3QueryTreeView( const b3TreeView* view, b3AABB aabb, uint64_t maskBits, bool requireAllBits,
 									  b3TreeOverlapFcn* callback, void* context, bool hasProxies,
-									  bool relaxedFlags )
+									  bool filterCategory, bool relaxedFlags )
 {
 	const b3TreeNode* nodes = view->nodes;
 
@@ -946,7 +946,7 @@ B3_FORCE_INLINE void b3QueryTreeView( const b3TreeView* view, b3AABB aabb, uint6
 				if ( hasProxies )
 				{
 					const b3TreeProxy* proxy = view->proxies + proxyId;
-					if ( b3TestCategory( proxy->categoryBits, maskBits, requireAllBits ) == false )
+					if ( filterCategory && b3TestCategory( proxy->categoryBits, maskBits, requireAllBits ) == false )
 					{
 						continue;
 					}
@@ -1385,13 +1385,24 @@ B3_FORCE_INLINE void b3QueryDynamicTree( const b3DynamicTree* tree, b3AABB aabb,
 	}
 
 	b3TreeView view = b3MakeTreeView( tree );
-	b3QueryTreeView( &view, aabb, maskBits, requireAllBits, callback, context, true, relaxedFlags );
+	b3QueryTreeView( &view, aabb, maskBits, requireAllBits, callback, context, true, true, relaxedFlags );
 }
 
 void b3DynamicTree_OverlapAABB( const b3DynamicTree* tree, b3AABB aabb, uint64_t maskBits, bool requireAllBits,
 								b3TreeOverlapFcn* callback, void* context )
 {
 	b3QueryDynamicTree( tree, aabb, maskBits, requireAllBits, callback, context, false );
+}
+
+void b3DynamicTree_OverlapAABBAll( const b3DynamicTree* tree, b3AABB aabb, b3TreeOverlapFcn* callback, void* context )
+{
+	if ( tree->proxyCount == 0 )
+	{
+		return;
+	}
+
+	b3TreeView view = b3MakeTreeView( tree );
+	b3QueryTreeView( &view, aabb, 0, false, callback, context, true, false, false );
 }
 
 void b3DynamicTree_QueryRelaxed( const b3DynamicTree* tree, b3AABB aabb, uint64_t maskBits, bool requireAllBits,
@@ -1467,11 +1478,11 @@ void b3TreeView_Query( const b3TreeView* view, b3AABB aabb, uint64_t maskBits, b
 {
 	if ( view->proxies == NULL )
 	{
-		b3QueryTreeView( view, aabb, maskBits, requireAllBits, callback, context, false, false );
+		b3QueryTreeView( view, aabb, maskBits, requireAllBits, callback, context, false, false, false );
 		return;
 	}
 
-	b3QueryTreeView( view, aabb, maskBits, requireAllBits, callback, context, true, false );
+	b3QueryTreeView( view, aabb, maskBits, requireAllBits, callback, context, true, true, false );
 }
 
 void b3TreeView_QueryClosest( const b3TreeView* view, b3Vec3 point, uint64_t maskBits, bool requireAllBits,

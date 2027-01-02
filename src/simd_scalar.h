@@ -5,6 +5,7 @@
 
 #include "core.h"
 
+#include "box3d/math_functions.h"
 #include "box3d/types.h"
 
 #include <math.h>

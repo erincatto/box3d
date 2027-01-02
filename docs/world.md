@@ -154,8 +154,6 @@ The samples application draws the Box3D world using `b3DebugDraw`.
 
 ![Simulation Loop](images/simulation_loop.svg)
 
-<!-- todo_doc: Verify whether Box3D's simulation loop diagram needs any updates for 3D-specific stages (e.g., sensorHits, jointEvents) or matches this diagram closely enough. -->
-
 The Box3D simulation loop can be useful to understand when you process results.
 
 Multithreading is represented in the diagram.

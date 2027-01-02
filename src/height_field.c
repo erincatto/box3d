@@ -812,9 +812,10 @@ int b3GetHeightFieldVertexTriangles( const b3HeightFieldData* heightField, int v
 	return count;
 }
 
-b3AABB b3ComputeHeightFieldBounds( const b3HeightFieldData* shape, b3Transform transform )
+b3AABB b3ComputeHeightFieldBounds( const b3HeightFieldData* shape, b3WorldTransform transform )
 {
-	return b3AABB_Transform( transform, shape->aabb );
+	b3Transform localXf = { b3Vec3_zero, transform.q };
+	return b3OffsetAABB( b3AABB_Transform( localXf, shape->aabb ), transform.p );
 }
 
 b3CastOutput b3CastRayHeightField( const b3HeightFieldData* heightField, const b3RayCastInput* input )

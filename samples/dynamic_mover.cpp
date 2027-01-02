@@ -163,7 +163,7 @@ void DynamicMover::CreateMoverJoint( b3BodyId baseId )
 {
 	b3MoverJointDef moverDef = b3DefaultMoverJointDef();
 	moverDef.linearVelocity = m_velocity;
-	moverDef.maxForce = m_maxGroundForce;
+	moverDef.maxVelocityForce = m_maxGroundForce;
 	moverDef.base.bodyIdA = baseId;
 	moverDef.base.bodyIdB = m_moverId;
 	moverDef.base.enableCollision = true;

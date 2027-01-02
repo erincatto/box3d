@@ -260,7 +260,7 @@ b3WorldId b3CreateWorld( const b3WorldDef* def )
 	world->generation = revision;
 	world->inUse = true;
 
-	world->stack = b3CreateStack( 2048 );
+	world->stack = b3CreateStack( b3MaxInt( 2048, def->capacity.arenaByteCount ) );
 
 	for ( int i = 0; i < B3_MAX_MANIFOLDS; ++i )
 	{
@@ -1188,6 +1188,9 @@ static void b3EndStep( b3World* world )
 	world->profile.step = b3GetMilliseconds( context->stepTicks );
 
 	B3_ASSERT( world->stack.allocation == 0 );
+
+	world->maxCapacity.arenaByteCount =
+		b3MaxInt( world->maxCapacity.arenaByteCount, b3GetMaxStackAllocation( &world->stack ) );
 
 	// Ensure stack is large enough
 	b3GrowStack( &world->stack );
@@ -2787,6 +2790,12 @@ void b3World_StartRecording( b3WorldId worldId, b3Recording* recording )
 		return;
 	}
 
+	if ( world->customFilterFcn != NULL )
+	{
+		b3Log( "b3World_StartRecording: custom filtering is not supported when recording" );
+		return;
+	}
+
 	b3StartRecordingIntoBuffer( world, recording );
 }
 
@@ -3925,8 +3934,22 @@ void b3World_SetCustomFilterCallback( b3WorldId worldId, b3CustomFilterFcn* fcn,
 	{
 		return;
 	}
+
+	if ( fcn != NULL && world->recording != NULL )
+	{
+		b3Log( "b3World_SetCustomFilterCallback: customFilter not supported while recording" );
+		B3_ASSERT( false && "customFilter callbacks are not supported while recording" );
+		return;
+	}
+
 	world->customFilterFcn = fcn;
 	world->customFilterContext = context;
+}
+
+uint64_t b3World_GetStateHash( b3WorldId worldId )
+{
+	b3World* world = b3GetWorldFromId( worldId );
+	return b3HashWorldState( world );
 }
 
 void b3World_SetGravity( b3WorldId worldId, b3Vec3 gravity )

@@ -4,7 +4,7 @@
 #pragma once
 
 #include "base.h"
-#include "math_functions.h"
+#include "math_types.h"
 #include "types.h"
 
 #include <stdbool.h>
@@ -30,7 +30,7 @@ B3_API void b3DynamicTree_DestroyProxy( b3DynamicTree* tree, int proxyId );
 /// Move a proxy to a new AABB by removing and reinserting into the tree.
 B3_API void b3DynamicTree_MoveProxy( b3DynamicTree* tree, int proxyId, b3AABB aabb );
 
-/// Modify the category bits on a proxy. This is an expensive operation.
+/// Modify the category bits on a proxy.
 B3_API void b3DynamicTree_SetCategoryBits( b3DynamicTree* tree, int proxyId, uint64_t categoryBits );
 
 /// Get the category bits on a proxy.
@@ -40,6 +40,11 @@ B3_API uint64_t b3DynamicTree_GetCategoryBits( const b3DynamicTree* tree, int pr
 /// AABB.
 B3_API void b3DynamicTree_OverlapAABB( const b3DynamicTree* tree, b3AABB aabb, uint64_t maskBits, bool requireAllBits,
 									   b3TreeOverlapFcn* fcn, void* context );
+
+/// Query an AABB for overlapping proxies. The callback is called for each proxy that overlaps the
+/// supplied AABB. No filtering is performed.
+B3_API void b3DynamicTree_OverlapAABBAll( const b3DynamicTree* tree, b3AABB aabb, b3TreeOverlapFcn* fcn,
+										  void* context );
 
 /// Query an AABB for the closest object. The callback function is called for each proxy that might be closest to the
 /// supplied point.
@@ -502,22 +507,22 @@ B3_API b3MassData b3ComputeCapsuleMass( const b3Capsule* shape, float density );
 B3_API b3MassData b3ComputeHullMass( const b3HullData* shape, float density );
 
 /// Compute the bounding box of a transformed sphere
-B3_API b3AABB b3ComputeSphereBounds( const b3Sphere* shape, b3Transform transform );
+B3_API b3AABB b3ComputeSphereBounds( const b3Sphere* shape, b3WorldTransform transform );
 
 /// Compute the bounding box of a transformed capsule
-B3_API b3AABB b3ComputeCapsuleBounds( const b3Capsule* shape, b3Transform transform );
+B3_API b3AABB b3ComputeCapsuleBounds( const b3Capsule* shape, b3WorldTransform transform );
 
 /// Compute the bounding box of a transformed hull
-B3_API b3AABB b3ComputeHullBounds( const b3HullData* shape, b3Transform transform );
+B3_API b3AABB b3ComputeHullBounds( const b3HullData* shape, b3WorldTransform transform );
 
 /// Compute the bounding box of a transformed mesh. Scale may be non-uniform and have negative components.
-B3_API b3AABB b3ComputeMeshBounds( const b3MeshData* shape, b3Transform transform, b3Vec3 scale );
+B3_API b3AABB b3ComputeMeshBounds( const b3MeshData* shape, b3WorldTransform transform, b3Vec3 scale );
 
 /// Compute the bounding box of a transformed height-field
-B3_API b3AABB b3ComputeHeightFieldBounds( const b3HeightFieldData* shape, b3Transform transform );
+B3_API b3AABB b3ComputeHeightFieldBounds( const b3HeightFieldData* shape, b3WorldTransform transform );
 
 /// Compute the bounding box of a compound
-B3_API b3AABB b3ComputeCompoundBounds( const b3CompoundData* shape, b3Transform transform );
+B3_API b3AABB b3ComputeCompoundBounds( const b3CompoundData* shape, b3WorldTransform transform );
 
 /**@}*/ // geometry
 

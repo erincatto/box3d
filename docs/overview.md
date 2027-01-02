@@ -1,7 +1,5 @@
 # Overview
 
-<!-- todo_doc: decide whether to keep a "work in progress" caution banner here until v1.0 -->
-
 Box3D is a 3D rigid body simulation library for games. Programmers can use it in their games to make
 objects move in realistic ways and make the game world more interactive. From the game engine's
 point of view, a physics engine is a system for procedural animation.
@@ -43,8 +41,6 @@ at the Reference section and samples application included with Box3D to learn mo
 > the main branch.
 
 ## Feedback and bugs
-
-<!-- todo_doc: verify GitHub issues/discussions URLs and whether Box3D shares the Box2D Discord -->
 
 Please file bugs and feature requests here: [Box3D
 Issues](https://github.com/erincatto/box3d/issues)

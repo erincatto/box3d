@@ -325,7 +325,7 @@ b3CompoundData* b3CreateCompound( const b3CompoundDef* def )
 			materialCount += 1;
 		}
 
-		b3AABB aabb = b3ComputeCapsuleBounds( &capsuleDef->capsule, b3Transform_identity );
+		b3AABB aabb = b3ComputeCapsuleBounds( &capsuleDef->capsule, b3WorldTransform_identity );
 		b3DynamicTree_CreateProxy( &tree, aabb, ~0ull, childIndex );
 		childIndex += 1;
 	}
@@ -344,7 +344,7 @@ b3CompoundData* b3CreateCompound( const b3CompoundDef* def )
 		{
 			const b3CompoundHullDef* hullDef = def->hulls + i;
 			const b3HullData* hull = hullDef->hull;
-			b3AABB aabb = b3ComputeHullBounds( hull, hullDef->transform );
+			b3AABB aabb = b3ComputeHullBounds( hull, b3ToWorldTransform( hullDef->transform ) );
 			b3DynamicTree_CreateProxy( &tree, aabb, ~0ull, childIndex );
 			childIndex += 1;
 
@@ -401,7 +401,7 @@ b3CompoundData* b3CreateCompound( const b3CompoundDef* def )
 			const b3CompoundMeshDef* meshDef = def->meshes + i;
 
 			const b3MeshData* meshData = meshDef->meshData;
-			b3AABB aabb = b3ComputeMeshBounds( meshData, meshDef->transform, meshDef->scale );
+			b3AABB aabb = b3ComputeMeshBounds( meshData, b3ToWorldTransform( meshDef->transform ), meshDef->scale );
 			b3DynamicTree_CreateProxy( &tree, aabb, ~0ull, childIndex );
 			childIndex += 1;
 
@@ -478,7 +478,7 @@ b3CompoundData* b3CreateCompound( const b3CompoundDef* def )
 			materialCount += 1;
 		}
 
-		b3AABB aabb = b3ComputeSphereBounds( &sphereDef->sphere, b3Transform_identity );
+		b3AABB aabb = b3ComputeSphereBounds( &sphereDef->sphere, b3WorldTransform_identity );
 		b3DynamicTree_CreateProxy( &tree, aabb, ~0ull, childIndex );
 		childIndex += 1;
 	}
@@ -697,9 +697,10 @@ const b3CompoundData* b3ValidateCompound( const uint8_t* bytes, int byteCount )
 	return compound;
 }
 
-b3AABB b3ComputeCompoundBounds( const b3CompoundData* shape, b3Transform transform )
+b3AABB b3ComputeCompoundBounds( const b3CompoundData* shape, b3WorldTransform transform )
 {
-	return b3AABB_Transform( transform, shape->bounds );
+	b3Transform localXf = { b3Vec3_zero, transform.q };
+	return b3OffsetAABB( b3AABB_Transform( localXf, shape->bounds ), transform.p );
 }
 
 struct b3CompoundOverlapContext

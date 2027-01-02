@@ -4,14 +4,16 @@
 #pragma once
 
 #include "base.h"
+#include "math_types.h"
 
-/// Used to detect bad values. In float mode positions greater than about 16km have precision
-/// problems, so 100km is a safe limit. Large world mode keeps coordinates accurate much farther
-/// from the origin, so the sanity limit widens to keep valid far-field positions from tripping it.
+/// Used to detect bad values. Positions greater than about 16km will have precision problems in
+/// single precision, so 100km as a limit should be fine in all cases. In large world mode the
+/// broad-phase starts to have excessive padding at 10,000km, so a value beyond 100,000km is
+/// extreme.
 #if defined( BOX3D_DOUBLE_PRECISION )
-#define B3_HUGE ( 1.0e9f * b3GetLengthUnitsPerMeter() )
+#define B3_HUGE ( ( 100000.0f * 1000.0f ) * b3_lengthUnitsPerMeter )
 #else
-#define B3_HUGE ( 1.0e5f * b3GetLengthUnitsPerMeter() )
+#define B3_HUGE ( ( 100.0f * 1000.0f ) * b3_lengthUnitsPerMeter )
 #endif
 
 /// Maximum parallel workers. Used for some fixed size arrays.
@@ -31,7 +33,7 @@
 /// A small length used as a collision and constraint tolerance. Usually it is
 /// chosen to be numerically significant, but visually insignificant. In meters.
 /// @warning modifying this can have a significant impact on stability
-#define B3_LINEAR_SLOP ( 0.005f * b3GetLengthUnitsPerMeter() )
+#define B3_LINEAR_SLOP ( 0.005f * b3_lengthUnitsPerMeter )
 
 /// The minimum length of a capsules. Very short capsules should be created as spheres
 /// to avoid numerical problems.
@@ -77,7 +79,7 @@
 /// This is used to fatten AABBs in the dynamic tree. This allows proxies
 /// to move by a small amount without triggering a tree adjustment. This is in meters.
 /// @warning modifying this can have a significant impact on performance
-#define B3_MAX_AABB_MARGIN ( 0.05f * b3GetLengthUnitsPerMeter() )
+#define B3_MAX_AABB_MARGIN ( 0.05f * b3_lengthUnitsPerMeter )
 
 /// Per-shape AABB margin is a fraction of the shape extent (capped by B3_MAX_AABB_MARGIN).
 /// Small shapes get small margins; large shapes are clamped to the cap.

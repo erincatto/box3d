@@ -1540,8 +1540,8 @@ public:
 		{
 			b3Vec3 position = b3ToVec3( b3Body_GetWorldCenter( m_probeId ) );
 
-			b3Vec3 closest;
-			float distance = b3Body_GetClosestPoint( m_probeId, m_hub, &closest );
+			b3Pos closest;
+			float distance = b3Body_GetClosestPoint( m_probeId, b3ToPos( m_hub ), &closest );
 			float gap = distance - GetCoreRadius();
 			if ( gap <= m_reach )
 			{
@@ -1588,9 +1588,9 @@ public:
 		}
 
 		// Direction from the hub to the nearest point of the probe core, straight up once the hub is inside
-		b3Vec3 closest;
-		float distance = b3Body_GetClosestPoint( m_probeId, m_hub, &closest );
-		b3Vec3 direction = distance > 0.0f ? b3Normalize( closest - m_hub ) : b3Vec3_axisY;
+		b3Pos closest;
+		float distance = b3Body_GetClosestPoint( m_probeId, b3ToPos( m_hub ), &closest );
+		b3Vec3 direction = distance > 0.0f ? b3Normalize( b3SubPos( closest, b3ToPos( m_hub ) ) ) : b3Vec3_axisY;
 		bool fanAdmits = FanAdmits( direction );
 		int edgeAdmitCount = 0;
 		for ( int k = 0; k < m_spokeCount; ++k )

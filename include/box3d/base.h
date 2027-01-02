@@ -199,6 +199,14 @@ B3_API void b3SetLengthUnitsPerMeter( float lengthUnits );
 /// Get the current length units per meter.
 B3_API float b3GetLengthUnitsPerMeter( void );
 
+#ifdef __cplusplus
+/// This value is exported for efficiency. Don't modify directly.
+extern "C" BOX3D_EXPORT float b3_lengthUnitsPerMeter;
+#else
+/// This value is exported for efficiency.
+BOX3D_EXPORT extern float b3_lengthUnitsPerMeter;
+#endif
+
 //! @cond
 
 /// Get the absolute number of system ticks. The value is platform specific.

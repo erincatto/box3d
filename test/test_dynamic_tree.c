@@ -422,6 +422,22 @@ static int TreeCategoryFilter( void )
 	ENSURE( oneHit.count == 1 );
 	ENSURE( oneHit.ids[0] == 0 );
 
+	// OverlapAABBAll ignores category bits, even zero category bits
+	b3DynamicTree_SetCategoryBits( tree, proxies[0], 0 );
+	HitSet allHits = { 0 };
+	b3DynamicTree_OverlapAABBAll( tree, queryBox, CollectCallback, &allHits );
+
+	HitSet bruteAll = { 0 };
+	for ( int i = 0; i < PROXY_COUNT; ++i )
+	{
+		if ( b3AABB_Overlaps( boxes[i], queryBox ) )
+		{
+			bruteAll.ids[bruteAll.count] = i;
+			bruteAll.count += 1;
+		}
+	}
+	ENSURE( SameSet( &allHits, &bruteAll ) == 0 );
+
 	b3DestroyDynamicTree( tree );
 	return 0;
 }

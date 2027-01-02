@@ -589,7 +589,7 @@ b3JointId b3CreateMoverJoint( b3WorldId worldId, const b3MoverJointDef* def )
 	B3_CHECK_JOINT_DEF( def );
 	B3_CHECK_INPUT_RETURN( b3IsValidJointDef( &def->base ), (b3JointId){ 0 } );
 	B3_CHECK_INPUT_RETURN( b3IsValidVec3( def->linearVelocity ), (b3JointId){ 0 } );
-	B3_CHECK_INPUT_RETURN( b3IsValidFloat( def->maxForce ) && def->maxForce >= 0.0f, (b3JointId){ 0 } );
+	B3_CHECK_INPUT_RETURN( b3IsValidFloat( def->maxVelocityForce ) && def->maxVelocityForce >= 0.0f, (b3JointId){ 0 } );
 
 	b3World* world = b3GetUnlockedWorldFromId( worldId );
 	if ( world == NULL )
@@ -602,7 +602,7 @@ b3JointId b3CreateMoverJoint( b3WorldId worldId, const b3MoverJointDef* def )
 
 	joint->moverJoint = (b3MoverJoint){ 0 };
 	joint->moverJoint.linearVelocity = def->linearVelocity;
-	joint->moverJoint.maxForce = def->maxForce;
+	joint->moverJoint.maxForce = def->maxVelocityForce;
 
 	b3JointId jointId = { joint->jointId + 1, world->worldId, pair.joint->generation };
 	B3_REC_CREATE( world, CreateMoverJoint, jointId, worldId, *def );

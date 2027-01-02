@@ -645,7 +645,7 @@ b3MoverJointDef b3RecR_MOVERJOINTDEF( b3RecReader* rdr )
 	b3MoverJointDef def = b3DefaultMoverJointDef();
 	b3RecR_JointBase( rdr, &def.base );
 	def.linearVelocity = b3RecR_VEC3( rdr );
-	def.maxForce = b3RecR_F32( rdr );
+	def.maxVelocityForce = b3RecR_F32( rdr );
 	return def;
 }
 
@@ -1003,6 +1003,21 @@ static void b3RecDispatch_BodyAllowFastRotation( const b3RecArgs_BodyAllowFastRo
 static void b3RecDispatch_BodyEnableContactRecycling( const b3RecArgs_BodyEnableContactRecycling* a, b3RecReader* rdr )
 {
 	b3Body_EnableContactRecycling( b3RecMakeBodyId( rdr, a->body ), a->flag );
+}
+
+static void b3RecDispatch_BodyEnableContactEvents( const b3RecArgs_BodyEnableContactEvents* a, b3RecReader* rdr )
+{
+	b3Body_EnableContactEvents( b3RecMakeBodyId( rdr, a->body ), a->flag );
+}
+
+static void b3RecDispatch_BodyClearForces( const b3RecArgs_BodyClearForces* a, b3RecReader* rdr )
+{
+	b3Body_ClearForces( b3RecMakeBodyId( rdr, a->body ) );
+}
+
+static void b3RecDispatch_BodyWakeTouching( const b3RecArgs_BodyWakeTouching* a, b3RecReader* rdr )
+{
+	b3Body_WakeTouching( b3RecMakeBodyId( rdr, a->body ) );
 }
 
 static void b3RecDispatch_BodyEnableHitEvents( const b3RecArgs_BodyEnableHitEvents* a, b3RecReader* rdr )

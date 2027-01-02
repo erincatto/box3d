@@ -264,9 +264,24 @@ static bool CustomFilter( b3ShapeId shapeIdA, b3ShapeId shapeIdB, void* context 
 int TestWorldCoverage( void )
 {
 	b3WorldDef worldDef = b3DefaultWorldDef();
+	worldDef.capacity.arenaByteCount = 4096;
 
 	b3WorldId worldId = b3CreateWorld( &worldDef );
 	ENSURE( b3World_IsValid( worldId ) );
+
+	b3Filter filterA = b3DefaultFilter();
+	b3Filter filterB = b3DefaultFilter();
+	ENSURE( filterA.categoryBits == 1 );
+	ENSURE( b3ShouldFiltersCollide( filterA, filterB ) );
+	filterB.categoryBits = 2;
+	filterB.maskBits = 2;
+	ENSURE( b3ShouldFiltersCollide( filterA, filterB ) == false );
+	filterA.groupIndex = 5;
+	filterB.groupIndex = 5;
+	ENSURE( b3ShouldFiltersCollide( filterA, filterB ) );
+	filterA.groupIndex = -5;
+	filterB.groupIndex = -5;
+	ENSURE( b3ShouldFiltersCollide( filterA, filterB ) == false );
 
 	b3World_EnableSleep( worldId, true );
 	b3World_EnableSleep( worldId, false );
@@ -336,6 +351,12 @@ int TestWorldCoverage( void )
 	ENSURE( userData == &value );
 
 	b3World_Step( worldId, 1.0f, 1 );
+
+	uint64_t hash = b3World_GetStateHash( worldId );
+	ENSURE( hash != 0 );
+
+	b3Capacity cap = b3World_GetMaxCapacity( worldId );
+	ENSURE( cap.arenaByteCount >= 0 );
 
 	b3DestroyWorld( worldId );
 

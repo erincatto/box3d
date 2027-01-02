@@ -39,7 +39,7 @@
 _Static_assert( B3_MAX_MANIFOLD_POINTS >= 4, "B3_MAX_MANIFOLD_POINTS must be at least 4" );
 
 // This allows the user to change the length units at runtime
-static float b3_lengthUnitsPerMeter = 1.0f;
+float b3_lengthUnitsPerMeter = 1.0f;
 
 void b3SetLengthUnitsPerMeter( float lengthUnits )
 {

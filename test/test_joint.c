@@ -501,6 +501,9 @@ static int TestDistanceJoint( void )
 	b3DistanceJoint_SetSpringDampingRatio( jointId, 0.6f );
 	ENSURE( b3DistanceJoint_GetSpringDampingRatio( jointId ) == 0.6f );
 
+	float springForce = b3DistanceJoint_GetSpringForce( jointId );
+	MAYBE_UNUSED( springForce );
+
 	b3DistanceJoint_EnableLimit( jointId, true );
 	ENSURE( b3DistanceJoint_IsLimitEnabled( jointId ) == true );
 

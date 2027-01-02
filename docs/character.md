@@ -107,14 +107,14 @@ motor joint except it only accepts velocity commands. The joint drives the linea
 mover relative to the ground body toward a target velocity in the x-z plane of frame B, leaving the
 y-axis free for gravity and the pogo joint. It does not affect rotation.
 
-The planar force is clamped to a circle of radius `maxForce`.
+The planar force is clamped to a circle of radius `maxVelocityForce`.
 
 ```c
 b3MoverJointDef jointDef = b3DefaultMoverJointDef();
 jointDef.base.bodyIdA = myGroundId;
 jointDef.base.bodyIdB = myMoverId;
 jointDef.base.enableCollision = true;
-jointDef.maxForce = 2000.0f;
+jointDef.maxVelocityForce = 2000.0f;
 
 b3JointId myMoverJointId = b3CreateMoverJoint(myWorldId, &jointDef);
 ```

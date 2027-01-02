@@ -309,6 +309,10 @@ B3_API void b3World_DumpShapeBounds( b3WorldId worldId, b3BodyType type );
 /// This is for internal testing
 B3_API void b3World_EnableSpeculative( b3WorldId worldId, bool flag );
 
+/// Compute a hash of the simulation state. Use this to detect desyncs, for example in rollback
+/// resimulation.
+B3_API uint64_t b3World_GetStateHash( b3WorldId worldId );
+
 /**
  * @defgroup recording Recording
  * @brief Record and replay world state for debugging.
@@ -474,6 +478,12 @@ B3_API void b3Body_ApplyForceToCenter( b3BodyId bodyId, b3Vec3 force, bool wake 
 /// @param wake also wake up the body
 B3_API void b3Body_ApplyTorque( b3BodyId bodyId, b3Vec3 torque, bool wake );
 
+/// Clear the force and torque on this body. Forces and torques are automatically cleared after each
+/// world step. So this only needs to be called if the application wants to remove the effect of
+/// previous calls to apply forces and torques before the world step is called.
+/// @param bodyId The body id
+B3_API void b3Body_ClearForces( b3BodyId bodyId );
+
 /// Apply an impulse at a point. This immediately modifies the velocity.
 /// It also modifies the angular velocity if the point of application
 /// is not at the center of mass. This optionally wakes the body.
@@ -564,6 +574,9 @@ B3_API bool b3Body_IsAwake( b3BodyId bodyId );
 /// sleep, which can be expensive and possibly unintuitive.
 B3_API void b3Body_SetAwake( b3BodyId bodyId, bool awake );
 
+/// Wake bodies touching this body. Works for static bodies.
+B3_API void b3Body_WakeTouching( b3BodyId bodyId );
+
 /// Enable or disable sleeping for this body. If sleeping is disabled the body will wake.
 B3_API void b3Body_EnableSleep( b3BodyId bodyId, bool enableSleep );
 
@@ -620,6 +633,11 @@ B3_API void b3Body_EnableContactRecycling( b3BodyId bodyId, bool flag );
 /// Is contact recycling enabled on this body?
 B3_API bool b3Body_IsContactRecyclingEnabled( b3BodyId bodyId );
 
+/// Enable/disable contact events on all shapes.
+/// @see b3ShapeDef::enableContactEvents
+/// @warning changing this at runtime may cause mismatched begin/end touch events
+B3_API void b3Body_EnableContactEvents( b3BodyId bodyId, bool flag );
+
 /// Enable/disable hit events on all shapes
 /// @see b3ShapeDef::enableHitEvents
 B3_API void b3Body_EnableHitEvents( b3BodyId bodyId, bool flag );
@@ -661,8 +679,8 @@ B3_API b3Vec3 b3Body_GetMaxExtent( b3BodyId bodyId );
 /// The maximum extent vector from any point on the body shapes to the body origin. Conservative.
 B3_API b3Vec3 b3Body_GetMaxExtentFromOrigin( b3BodyId bodyId );
 
-/// Get the closest point on a body to a world target.
-B3_API float b3Body_GetClosestPoint( b3BodyId bodyId, b3Vec3 target, b3Vec3* result );
+/// Get the closest point on a body to a world target. Target and result are world positions.
+B3_API float b3Body_GetClosestPoint( b3BodyId bodyId, b3Pos target, b3Pos* result );
 
 /// Cast a ray at a specific body using a specified body transform.
 /// Ignores back-side collision on meshes and height-fields.
@@ -931,8 +949,8 @@ B3_API b3AABB b3Shape_GetBounds( b3ShapeId shapeId );
 /// Compute the mass data for a shape
 B3_API b3MassData b3Shape_ComputeMassData( b3ShapeId shapeId );
 
-/// Get the closest point on a shape to a target point. Target and result are in world space.
-B3_API b3Vec3 b3Shape_GetClosestPoint( b3ShapeId shapeId, b3Vec3 target );
+/// Get the closest point on a shape to a target point. Target and result are world positions.
+B3_API b3Pos b3Shape_GetClosestPoint( b3ShapeId shapeId, b3Pos target );
 
 /// Apply a wind force to the body for this shape using the density of air. This considers
 /// the projected area of the shape in the wind direction. This also considers
@@ -1092,6 +1110,9 @@ B3_API void b3DistanceJoint_SetSpringDampingRatio( b3JointId jointId, float damp
 
 /// Get the spring damping ratio
 B3_API float b3DistanceJoint_GetSpringDampingRatio( b3JointId jointId );
+
+/// Get the current spring force.
+B3_API float b3DistanceJoint_GetSpringForce( b3JointId jointId );
 
 /// Enable joint limit. The limit only works if the joint spring is enabled. Otherwise the joint is
 /// rigid and the limit has no effect.

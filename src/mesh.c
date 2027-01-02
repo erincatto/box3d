@@ -2906,12 +2906,13 @@ bool b3OverlapMesh( const b3Mesh* shape, b3Transform shapeTransform, const b3Sha
 	return false;
 }
 
-b3AABB b3ComputeMeshBounds( const b3MeshData* shape, b3Transform transform, b3Vec3 scale )
+b3AABB b3ComputeMeshBounds( const b3MeshData* shape, b3WorldTransform transform, b3Vec3 scale )
 {
 	b3Vec3 scaledLower = b3Mul( scale, shape->bounds.lowerBound );
 	b3Vec3 scaledUpper = b3Mul( scale, shape->bounds.upperBound );
 	b3AABB bounds = { b3Min( scaledLower, scaledUpper ), b3Max( scaledLower, scaledUpper ) };
-	return b3AABB_Transform( transform, bounds );
+	b3Transform localXf = { b3Vec3_zero, transform.q };
+	return b3OffsetAABB( b3AABB_Transform( localXf, bounds ), transform.p );
 }
 
 b3CastOutput b3CastRayMesh( const b3Mesh* mesh, const b3RayCastInput* input )

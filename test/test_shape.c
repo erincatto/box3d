@@ -220,7 +220,7 @@ static int ShapeMassTest( void )
 static int ShapeAABBTest( void )
 {
 	{
-		b3AABB b = b3ComputeSphereBounds( &sphere, b3Transform_identity );
+		b3AABB b = b3ComputeSphereBounds( &sphere, b3WorldTransform_identity );
 		ENSURE_SMALL( b.lowerBound.x, FLT_EPSILON );
 		ENSURE_SMALL( b.lowerBound.y + 1.0f, FLT_EPSILON );
 		ENSURE_SMALL( b.lowerBound.z + 1.0f, FLT_EPSILON );
@@ -230,7 +230,7 @@ static int ShapeAABBTest( void )
 	}
 
 	{
-		b3AABB b = b3ComputeCapsuleBounds( &capsule, b3Transform_identity );
+		b3AABB b = b3ComputeCapsuleBounds( &capsule, b3WorldTransform_identity );
 		ENSURE_SMALL( b.lowerBound.x + 2.0f, FLT_EPSILON );
 		ENSURE_SMALL( b.lowerBound.y + 1.0f, FLT_EPSILON );
 		ENSURE_SMALL( b.lowerBound.z + 1.0f, FLT_EPSILON );
@@ -239,7 +239,7 @@ static int ShapeAABBTest( void )
 		ENSURE_SMALL( b.upperBound.z - 1.0f, FLT_EPSILON );
 	}
 	{
-		b3AABB b = b3ComputeHullBounds( &box.base, b3Transform_identity );
+		b3AABB b = b3ComputeHullBounds( &box.base, b3WorldTransform_identity );
 		ENSURE_SMALL( b.lowerBound.x + 1.0f, FLT_EPSILON );
 		ENSURE_SMALL( b.lowerBound.y + 1.0f, FLT_EPSILON );
 		ENSURE_SMALL( b.lowerBound.z + 1.0f, FLT_EPSILON );

@@ -6,12 +6,12 @@
 #include "base.h"
 #include "constants.h"
 #include "id.h"
-#include "math_functions.h"
+#include "math_types.h"
 
 #include <stddef.h>
 #include <stdint.h>
 
-#define B3_DEFAULT_CATEGORY_BITS UINT64_MAX
+#define B3_DEFAULT_CATEGORY_BITS 1
 #define B3_DEFAULT_MASK_BITS UINT64_MAX
 
 /// The task type for the pull model.
@@ -183,6 +183,9 @@ typedef struct b3Capacity
 
 	/// Number of expected contacts.
 	int contactCount;
+
+	/// Reserve arena allocator space, used for temporary allocations.
+	int arenaByteCount;
 } b3Capacity;
 
 /// World definition used to create a simulation world. Must be initialized using b3DefaultWorldDef.
@@ -443,6 +446,18 @@ typedef struct b3Filter
 /// Use this to initialize your filter
 /// @ingroup shape
 B3_API b3Filter b3DefaultFilter( void );
+
+/// Should two shapes collide based on their filters?
+/// @ingroup shape
+B3_INLINE bool b3ShouldFiltersCollide( b3Filter filterA, b3Filter filterB )
+{
+	if ( filterA.groupIndex == filterB.groupIndex && filterA.groupIndex != 0 )
+	{
+		return filterA.groupIndex > 0;
+	}
+
+	return ( filterA.maskBits & filterB.categoryBits ) != 0 && ( filterA.categoryBits & filterB.maskBits ) != 0;
+}
 
 /// Material properties supported per triangle on meshes and height fields
 /// @ingroup shape
@@ -859,7 +874,7 @@ typedef struct b3MoverJointDef
 	b3Vec3 linearVelocity;
 
 	/// The maximum motor force in newtons.
-	float maxForce;
+	float maxVelocityForce;
 } b3MoverJointDef;
 
 /// Use this to initialize your joint definition

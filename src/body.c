@@ -536,26 +536,25 @@ b3AABB b3Body_ComputeBounds( b3BodyId bodyId )
 	return aabb;
 }
 
-float b3Body_GetClosestPoint( b3BodyId bodyId, b3Vec3 target, b3Vec3* result )
+float b3Body_GetClosestPoint( b3BodyId bodyId, b3Pos target, b3Pos* result )
 {
 	b3World* world = b3GetUnlockedWorld( bodyId.world0 );
 	if ( world == NULL )
 	{
-		*result = (b3Vec3){ 0 };
+		*result = b3Pos_zero;
 		return 0.0f;
 	}
 
 	b3Body* body = b3GetBodyFullId( world, bodyId );
 	b3WorldTransform worldTransform = b3GetBodyTransform( world, body->id );
-	b3Transform transform = b3ToRelativeTransform( worldTransform, b3Pos_zero );
+	b3Transform transform = b3ToRelativeTransform( worldTransform, target );
 
 	float closestDistance = FLT_MAX;
 	b3Vec3 closestPoint = transform.p;
 
+	b3Vec3 zero = b3Vec3_zero;
 	b3DistanceInput input = { 0 };
-	input.proxyA = (b3ShapeProxy){ &target, 1, 0.0f };
-
-	// Target rides in frame A at the origin, so the relative pose of the shape in A is the body transform
+	input.proxyA = (b3ShapeProxy){ &zero, 1, 0.0f };
 	input.transform = transform;
 	input.useRadii = false;
 
@@ -582,7 +581,7 @@ float b3Body_GetClosestPoint( b3BodyId bodyId, b3Vec3 target, b3Vec3* result )
 		}
 	}
 
-	*result = closestPoint;
+	*result = b3OffsetPos( target, closestPoint );
 	return closestDistance;
 }
 
@@ -1457,6 +1456,16 @@ void b3Body_ApplyTorque( b3BodyId bodyId, b3Vec3 torque, bool wake )
 	}
 }
 
+void b3Body_ClearForces( b3BodyId bodyId )
+{
+	b3World* world = b3GetWorld( bodyId.world0 );
+	B3_REC( world, BodyClearForces, bodyId );
+	b3Body* body = b3GetBodyFullId( world, bodyId );
+	b3BodySim* bodySim = b3GetBodySim( world, body );
+	bodySim->force = b3Vec3_zero;
+	bodySim->torque = b3Vec3_zero;
+}
+
 void b3Body_ApplyLinearImpulse( b3BodyId bodyId, b3Vec3 impulse, b3Pos point, bool wake )
 {
 	B3_CHECK_INPUT( b3IsValidVec3( impulse ) );
@@ -2096,6 +2105,47 @@ void b3Body_SetAwake( b3BodyId bodyId, bool awake )
 	world->locked = false;
 }
 
+void b3Body_WakeTouching( b3BodyId bodyId )
+{
+	b3World* world = b3GetUnlockedWorld( bodyId.world0 );
+	if ( world == NULL )
+	{
+		return;
+	}
+
+	B3_REC( world, BodyWakeTouching, bodyId );
+
+	world->locked = true;
+
+	b3Body* body = b3GetBodyFullId( world, bodyId );
+
+	int contactKey = body->headContactKey;
+	while ( contactKey != B3_NULL_INDEX )
+	{
+		int contactId = contactKey >> 1;
+		int edgeIndex = contactKey & 1;
+
+		b3Contact* contact = b3Array_Get( world->contacts, contactId );
+		b3Shape* shapeA = b3Array_Get( world->shapes, contact->shapeIdA );
+		b3Shape* shapeB = b3Array_Get( world->shapes, contact->shapeIdB );
+
+		if ( shapeA->bodyId == bodyId.index1 - 1 )
+		{
+			b3Body* otherBody = b3Array_Get( world->bodies, shapeB->bodyId );
+			b3WakeBody( world, otherBody );
+		}
+		else
+		{
+			b3Body* otherBody = b3Array_Get( world->bodies, shapeA->bodyId );
+			b3WakeBody( world, otherBody );
+		}
+
+		contactKey = contact->edges[edgeIndex].nextKey;
+	}
+
+	world->locked = false;
+}
+
 bool b3Body_IsEnabled( b3BodyId bodyId )
 {
 	b3World* world = b3GetWorld( bodyId.world0 );
@@ -2495,6 +2545,22 @@ bool b3Body_IsContactRecyclingEnabled( b3BodyId bodyId )
 	b3World* world = b3GetWorld( bodyId.world0 );
 	b3Body* body = b3GetBodyFullId( world, bodyId );
 	return ( body->flags & b3_enableContactRecycling ) != 0;
+}
+
+void b3Body_EnableContactEvents( b3BodyId bodyId, bool flag )
+{
+	b3World* world = b3GetWorld( bodyId.world0 );
+
+	B3_REC( world, BodyEnableContactEvents, bodyId, flag );
+
+	b3Body* body = b3GetBodyFullId( world, bodyId );
+	int shapeId = body->headShapeId;
+	while ( shapeId != B3_NULL_INDEX )
+	{
+		b3Shape* shape = b3Array_Get( world->shapes, shapeId );
+		shape->flags = flag ? shape->flags | b3_enableContactEvents : shape->flags & ~b3_enableContactEvents;
+		shapeId = shape->nextShapeId;
+	}
 }
 
 void b3Body_EnableHitEvents( b3BodyId bodyId, bool flag )

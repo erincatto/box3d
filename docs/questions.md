@@ -9,8 +9,6 @@ Box3D uses the [MIT license](https://en.wikipedia.org/wiki/MIT_License) and can 
 charge. Credit should be included if possible. Support is
 [appreciated](https://github.com/sponsors/erincatto).
 
-<!-- todo_doc: Add Box3D logo link once hosted (Box2D links https://box2d.org/images/logo.svg). -->
-
 ## Platform support
 
 Box3D is developed using C17 and can be compiled for any platform with a conforming C17 compiler.
@@ -247,10 +245,9 @@ Cross-platform determinism holds when:
   and `b3Atan2()`. The standard `sinf`, `cosf` and `atan2f` give different results on different
   platforms.
 
-<!-- todo_doc: Mention b3World_GetStateHash() here once exposed in the public Box3D API. -->
-
 Determinism is brittle. A compiler upgrade or a small code change can break it. Test it regularly
-with `DeterminismTest` or by replaying [recordings](@ref recording) across your platforms.
+with `DeterminismTest`, `b3World_GetStateHash()`, or by replaying [recordings](@ref recording)
+across your platforms.
 
 ### Can I do lockstep multiplayer?
 

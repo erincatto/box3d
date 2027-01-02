@@ -1378,7 +1378,11 @@ static int AllOps( void )
 	b3Body_EnableSleep( bodyId, false );
 	b3Body_SetBullet( bodyId, true );
 	b3Body_EnableContactRecycling( bodyId, false );
+	b3Body_EnableContactEvents( bodyId, true );
 	b3Body_EnableHitEvents( bodyId, true );
+	b3Body_ApplyForceToCenter( bodyId, (b3Vec3){ 10.0f, 0.0f, 0.0f }, true );
+	b3Body_ClearForces( bodyId );
+	b3Body_WakeTouching( groundId );
 	b3Body_SetRotationFixed( bodyId, true );
 	b3MassData massData;
 	massData.mass = 2.0f;
@@ -1626,7 +1630,7 @@ static int AllOps( void )
 	moverDef.base.bodyIdB = moverBodyId;
 	moverDef.base.enableCollision = true;
 	moverDef.linearVelocity = (b3Vec3){ 1.0f, 0.0f, 0.5f };
-	moverDef.maxForce = 0.5f;
+	moverDef.maxVelocityForce = 0.5f;
 	b3JointId moverJointId = b3CreateMoverJoint( worldId, &moverDef );
 
 	b3PogoJointDef pogoDef = b3DefaultPogoJointDef();

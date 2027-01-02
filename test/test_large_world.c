@@ -164,6 +164,9 @@ typedef struct QueryResult
 	float rayRelX; // world ray cast hit point x relative to the base
 	bool shapeRayHit;
 	float shapeRayRelX; // direct shape ray cast hit point x relative to the base
+	float shapeClosestRelX;
+	float bodyClosestRelX;
+	float bodyClosestDistance;
 } QueryResult;
 
 typedef struct CastContext
@@ -262,6 +265,14 @@ static QueryResult RunQueries( float baseX )
 	result.shapeRayHit = shapeRay.hit;
 	result.shapeRayRelX = shapeRay.hit ? b3SubPos( shapeRay.point, base ).x : 0.0f;
 
+	// Closest point queries from 5 m left of the box, landing on the left face at relative x = -1
+	b3Pos shapeClosest = b3Shape_GetClosestPoint( shapeId, rayOrigin );
+	result.shapeClosestRelX = b3SubPos( shapeClosest, base ).x;
+
+	b3Pos bodyClosest = b3Pos_zero;
+	result.bodyClosestDistance = b3Body_GetClosestPoint( bodyId, rayOrigin, &bodyClosest );
+	result.bodyClosestRelX = b3SubPos( bodyClosest, base ).x;
+
 	b3DestroyWorld( worldId );
 	return result;
 }
@@ -281,6 +292,9 @@ static int LargeWorldQueryTest( void )
 	ENSURE_SMALL( origin.rayRelX + 1.0f, 0.05f );
 	ENSURE( origin.shapeRayHit );
 	ENSURE_SMALL( origin.shapeRayRelX + 1.0f, 0.05f );
+	ENSURE_SMALL( origin.shapeClosestRelX + 1.0f, 1.0e-3f );
+	ENSURE_SMALL( origin.bodyClosestRelX + 1.0f, 1.0e-3f );
+	ENSURE_SMALL( origin.bodyClosestDistance - 4.0f, 1.0e-3f );
 
 #if defined( BOX3D_DOUBLE_PRECISION )
 	QueryResult far = RunQueries( 1.0e7f );
@@ -297,6 +311,9 @@ static int LargeWorldQueryTest( void )
 	ENSURE( far.planeCount == origin.planeCount );
 	ENSURE_SMALL( far.rayRelX - origin.rayRelX, 1.0e-3f );
 	ENSURE_SMALL( far.shapeRayRelX - origin.shapeRayRelX, 1.0e-3f );
+	ENSURE_SMALL( far.shapeClosestRelX - origin.shapeClosestRelX, 1.0e-3f );
+	ENSURE_SMALL( far.bodyClosestRelX - origin.bodyClosestRelX, 1.0e-3f );
+	ENSURE_SMALL( far.bodyClosestDistance - origin.bodyClosestDistance, 1.0e-3f );
 #endif
 
 	return 0;

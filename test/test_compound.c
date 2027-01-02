@@ -466,14 +466,14 @@ static int CompoundAABBContainsChildren( void )
 	b3CompoundDef def = { .spheres = spheres, .sphereCount = 2 };
 	b3CompoundData* c = b3CreateCompound( &def );
 
-	b3AABB local = b3ComputeCompoundBounds( c, b3Transform_identity );
+	b3AABB local = b3ComputeCompoundBounds( c, b3WorldTransform_identity );
 	ENSURE( local.lowerBound.x <= -4.0f + 1e-5f );
 	ENSURE( local.upperBound.x >= 4.5f - 1e-5f );
 	ENSURE( local.lowerBound.y <= -1.0f + 1e-5f );
 	ENSURE( local.upperBound.y >= 1.0f - 1e-5f );
 
 	// Translation commutes through the bounding-box transform.
-	b3Transform xf = { .p = { 10, 20, 30 }, .q = b3Quat_identity };
+	b3WorldTransform xf = { .p = { 10, 20, 30 }, .q = b3Quat_identity };
 	b3AABB world = b3ComputeCompoundBounds( c, xf );
 	ENSURE_SMALL( world.lowerBound.x - ( local.lowerBound.x + 10.0f ), 1e-4f );
 	ENSURE_SMALL( world.upperBound.y - ( local.upperBound.y + 20.0f ), 1e-4f );
@@ -1224,7 +1224,7 @@ static int CompoundSerializeRoundtrip( void )
 	b3CompoundData* a = BuildSerializableCompound( md );
 
 	// Snapshot a few queries on the original.
-	b3AABB aabbA = b3ComputeCompoundBounds( a, b3Transform_identity );
+	b3AABB aabbA = b3ComputeCompoundBounds( a, b3WorldTransform_identity );
 	b3RayCastInput rayInput = { .origin = { 0, 0, 0 }, .translation = { 20, 0, 0 }, .maxFraction = 1.0f };
 	b3CastOutput rayA = b3CastRayCompound( a, &rayInput );
 	ENSURE( rayA.hit );
@@ -1253,7 +1253,7 @@ static int CompoundSerializeRoundtrip( void )
 	ENSURE( memcmp( buffer, reference, (size_t)byteCount ) == 0 );
 
 	// Bounds and ray cast on the deserialized compound match the original.
-	b3AABB aabbB = b3ComputeCompoundBounds( b, b3Transform_identity );
+	b3AABB aabbB = b3ComputeCompoundBounds( b, b3WorldTransform_identity );
 	ENSURE_SMALL( aabbA.lowerBound.x - aabbB.lowerBound.x, 1e-5f );
 	ENSURE_SMALL( aabbA.upperBound.z - aabbB.upperBound.z, 1e-5f );
 

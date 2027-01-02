@@ -606,25 +606,26 @@ void b3DestroyShape( b3ShapeId shapeId, bool updateBodyMass )
 
 b3AABB b3ComputeShapeAABB( const b3Shape* shape, b3Transform transform )
 {
+	b3WorldTransform worldTransform = b3ToWorldTransform( transform );
 	switch ( shape->type )
 	{
 		case b3_capsuleShape:
-			return b3ComputeCapsuleBounds( &shape->capsule, transform );
+			return b3ComputeCapsuleBounds( &shape->capsule, worldTransform );
 
 		case b3_compoundShape:
-			return b3ComputeCompoundBounds( shape->compound, transform );
+			return b3ComputeCompoundBounds( shape->compound, worldTransform );
 
 		case b3_heightShape:
-			return b3ComputeHeightFieldBounds( shape->heightField, transform );
+			return b3ComputeHeightFieldBounds( shape->heightField, worldTransform );
 
 		case b3_hullShape:
-			return b3ComputeHullBounds( shape->hull, transform );
+			return b3ComputeHullBounds( shape->hull, worldTransform );
 
 		case b3_meshShape:
-			return b3ComputeMeshBounds( shape->mesh.data, transform, shape->mesh.scale );
+			return b3ComputeMeshBounds( shape->mesh.data, worldTransform, shape->mesh.scale );
 
 		case b3_sphereShape:
-			return b3ComputeSphereBounds( &shape->sphere, transform );
+			return b3ComputeSphereBounds( &shape->sphere, worldTransform );
 
 		default:
 		{
@@ -686,7 +687,7 @@ b3Vec3 b3GetShapeCentroid( const b3Shape* shape )
 			return b3Lerp( shape->capsule.center1, shape->capsule.center2, 0.5f );
 		case b3_compoundShape:
 		{
-			b3AABB aabb = b3ComputeCompoundBounds( shape->compound, b3Transform_identity );
+			b3AABB aabb = b3ComputeCompoundBounds( shape->compound, b3WorldTransform_identity );
 			return b3AABB_GetCenter( aabb );
 		}
 		case b3_sphereShape:
@@ -695,12 +696,12 @@ b3Vec3 b3GetShapeCentroid( const b3Shape* shape )
 			return shape->hull->center;
 		case b3_meshShape:
 		{
-			b3AABB aabb = b3ComputeMeshBounds( shape->mesh.data, b3Transform_identity, shape->mesh.scale );
+			b3AABB aabb = b3ComputeMeshBounds( shape->mesh.data, b3WorldTransform_identity, shape->mesh.scale );
 			return b3AABB_GetCenter( aabb );
 		}
 		case b3_heightShape:
 		{
-			b3AABB aabb = b3ComputeHeightFieldBounds( shape->heightField, b3Transform_identity );
+			b3AABB aabb = b3ComputeHeightFieldBounds( shape->heightField, b3WorldTransform_identity );
 			return b3AABB_GetCenter( aabb );
 		}
 		default:
@@ -792,7 +793,7 @@ b3ShapeExtent b3ComputeShapeExtent( const b3Shape* shape, b3Vec3 localCenter )
 		case b3_compoundShape:
 		{
 			// This is shouldn't be needed but here for completeness
-			b3AABB aabb = b3ComputeCompoundBounds( shape->compound, b3Transform_identity );
+			b3AABB aabb = b3ComputeCompoundBounds( shape->compound, b3WorldTransform_identity );
 			float r1 = b3Length( b3Sub( aabb.lowerBound, localCenter ) );
 			float r2 = b3Length( b3Sub( aabb.upperBound, localCenter ) );
 			extent.minExtent = b3MinFloat( r1, r2 );
@@ -818,7 +819,7 @@ b3ShapeExtent b3ComputeShapeExtent( const b3Shape* shape, b3Vec3 localCenter )
 		case b3_meshShape:
 		{
 			// This is needed for kinematic mesh sleeping
-			b3AABB aabb = b3ComputeMeshBounds( shape->mesh.data, b3Transform_identity, shape->mesh.scale );
+			b3AABB aabb = b3ComputeMeshBounds( shape->mesh.data, b3WorldTransform_identity, shape->mesh.scale );
 			float r1 = b3Length( b3Sub( aabb.lowerBound, localCenter ) );
 			float r2 = b3Length( b3Sub( aabb.upperBound, localCenter ) );
 			extent.minExtent = b3MinFloat( r1, r2 );
@@ -1888,30 +1889,31 @@ b3MassData b3Shape_ComputeMassData( b3ShapeId shapeId )
 	return b3ComputeShapeMass( shape );
 }
 
-b3Vec3 b3Shape_GetClosestPoint( b3ShapeId shapeId, b3Vec3 target )
+b3Pos b3Shape_GetClosestPoint( b3ShapeId shapeId, b3Pos target )
 {
 	b3World* world = b3GetWorld( shapeId.world0 );
 	if ( world == NULL )
 	{
-		return b3Vec3_zero;
+		return b3Pos_zero;
 	}
 
 	b3Shape* shape = b3GetShape( world, shapeId );
 	b3Body* body = b3Array_Get( world->bodies, shape->bodyId );
-	// Low level closest point query is a documented float carve-out far from the origin
-	b3Transform transform = b3ToRelativeTransform( b3GetBodyTransformQuick( world, body ), b3Pos_zero );
+	b3WorldTransform transform = b3GetBodyTransformQuick( world, body );
+
+	b3Vec3 zero = b3Vec3_zero;
+	b3WorldTransform targetTransform = { target, b3Quat_identity };
 
 	b3DistanceInput input;
 	input.proxyA = b3MakeShapeProxy( shape );
-	input.proxyB = (b3ShapeProxy){ &target, 1, 0.0f };
-	input.transform = b3InvMulTransforms( transform, b3Transform_identity );
+	input.proxyB = (b3ShapeProxy){ &zero, 1, 0.0f };
+	input.transform = b3InvMulWorldTransforms( transform, targetTransform );
 	input.useRadii = true;
 
 	b3SimplexCache cache = { 0 };
 	b3DistanceOutput output = b3ComputeShapeDistance( &input, &cache, NULL, 0 );
 
-	// Witness point comes back in frame A, lift it back to the query frame
-	return b3TransformPoint( transform, output.pointA );
+	return b3TransformWorldPoint( transform, output.pointA );
 }
 
 #define B3_DEBUG_WIND 0

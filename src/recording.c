@@ -553,7 +553,7 @@ void b3RecW_MOVERJOINTDEF( b3RecBuffer* buf, b3MoverJointDef v )
 {
 	b3RecW_JointBase( buf, &v.base );
 	b3RecW_VEC3( buf, v.linearVelocity );
-	b3RecW_F32( buf, v.maxForce );
+	b3RecW_F32( buf, v.maxVelocityForce );
 }
 
 void b3RecW_POGOJOINTDEF( b3RecBuffer* buf, b3PogoJointDef v )

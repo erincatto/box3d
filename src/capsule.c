@@ -52,18 +52,18 @@ b3MassData b3ComputeCapsuleMass( const b3Capsule* shape, float density )
 	return out;
 }
 
-b3AABB b3ComputeCapsuleBounds( const b3Capsule* shape, b3Transform transform )
+b3AABB b3ComputeCapsuleBounds( const b3Capsule* shape, b3WorldTransform transform )
 {
 	float r = shape->radius;
 
-	b3Vec3 center1 = b3TransformPoint( transform, shape->center1 );
-	b3Vec3 center2 = b3TransformPoint( transform, shape->center2 );
+	b3Vec3 center1 = b3RotateVector( transform.q, shape->center1 );
+	b3Vec3 center2 = b3RotateVector( transform.q, shape->center2 );
 	b3Vec3 extent = { r, r, r };
 
-	b3AABB aabb;
-	aabb.lowerBound = b3Sub( b3Min( center1, center2 ), extent );
-	aabb.upperBound = b3Add( b3Max( center1, center2 ), extent );
-	return aabb;
+	b3AABB localBox;
+	localBox.lowerBound = b3Sub( b3Min( center1, center2 ), extent );
+	localBox.upperBound = b3Add( b3Max( center1, center2 ), extent );
+	return b3OffsetAABB( localBox, transform.p );
 }
 
 b3AABB b3ComputeSweptCapsuleAABB( const b3Capsule* shape, b3Transform xf1, b3Transform xf2 )

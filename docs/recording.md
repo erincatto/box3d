@@ -44,7 +44,9 @@ initial capacity.
 world as the seed, so it works whether you call it before any bodies exist or deep into a running
 simulation. It has no effect if the world is already recording.
 
-<!-- todo_doc: Box2D blocks recording when custom filter callbacks are installed and documents that with a warning callout. Decide whether Box3D should match that behavior and update this note accordingly. -->
+> [!important]
+> Recording doesn't work with custom filter callbacks. If one is installed no recording is
+> generated.
 
 When you are done, save the buffer and free it. The convenience helper writes the raw bytes:
 
