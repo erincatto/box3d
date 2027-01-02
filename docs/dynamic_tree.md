@@ -8,17 +8,15 @@ The dynamic tree is a hierarchical AABB tree. Each internal node in the tree has
 leaf node is a single user AABB. The tree uses rotations and incremental rebuilds to stay balanced,
 even in the case of degenerate input.
 
-<!-- todo_doc: note Box3D currently keeps b3DynamicTree_* names rather than Box2D's b2CreateDynamicTree/b2DynamicTree_OverlapAABB/etc. -->
-
 ```c
-b3DynamicTree tree = b3DynamicTree_Create(256);
+b3DynamicTree* tree = b3CreateDynamicTree(256);
 
 b3AABB aabb = {lowerBound, upperBound};
-int proxyId = b3DynamicTree_CreateProxy(&tree, aabb, categoryBits, userData);
-b3DynamicTree_MoveProxy(&tree, proxyId, newAabb);
-b3DynamicTree_DestroyProxy(&tree, proxyId);
+int proxyId = b3DynamicTree_CreateProxy(tree, aabb, categoryBits, userData);
+b3DynamicTree_MoveProxy(tree, proxyId, newAabb);
+b3DynamicTree_DestroyProxy(tree, proxyId);
 
-b3DynamicTree_Destroy(&tree);
+b3DestroyDynamicTree(tree);
 ```
 
 The tree structure allows for efficient ray casts and region queries. For example, you may have

@@ -79,14 +79,14 @@ public:
 		m_drawDistance = 1.0f;
 		m_loadScale = 1.0f;
 		m_height = 0;
-		m_tree = {};
+		m_tree = nullptr;
 
 		CreateTree();
 	}
 
 	~TreeBenchmark() override
 	{
-		b3DynamicTree_Destroy( &m_tree );
+		b3DestroyDynamicTree( m_tree );
 	}
 
 	// Breath-first search to compute node depth values start with 0 at the root.
@@ -94,14 +94,14 @@ public:
 	// each queued pair rather than looked up through the parent index.
 	int ComputeDepths()
 	{
-		m_depths.resize( m_tree.nodeCapacity, 0 );
-
-		if ( m_tree.nodes == nullptr || m_tree.proxyCount == 0 )
+		if ( m_tree == nullptr || m_tree->nodes == nullptr || m_tree->proxyCount == 0 )
 		{
 			return 0;
 		}
 
-		b3TreeNode* nodes = m_tree.nodes;
+		m_depths.resize( m_tree->nodeCapacity, 0 );
+
+		b3TreeNode* nodes = m_tree->nodes;
 		m_depths[B3_ROOT_NODE] = 0;
 
 		if ( b3IsLeaf( nodes + B3_ROOT_NODE ) )
@@ -115,7 +115,7 @@ public:
 			int depth;
 		};
 
-		QueueItem* queue = (QueueItem*)malloc( m_tree.nodeEnd * sizeof( QueueItem ) );
+		QueueItem* queue = (QueueItem*)malloc( m_tree->nodeEnd * sizeof( QueueItem ) );
 		int front = 0;
 		int back = 0;
 
@@ -136,7 +136,7 @@ public:
 
 				if ( b3IsLeaf( node ) == false )
 				{
-					B3_ASSERT( back < m_tree.nodeEnd );
+					B3_ASSERT( back < m_tree->nodeEnd );
 					queue[back++] = { b3GetLeftChild( node ), item.depth + 1 };
 				}
 			}
@@ -149,15 +149,12 @@ public:
 
 	void CreateTree()
 	{
-		if ( m_tree.nodeCapacity > 0 )
-		{
-			b3DynamicTree_Destroy( &m_tree );
-			m_tree = {};
-		}
+		b3DestroyDynamicTree( m_tree );
+		m_tree = nullptr;
 
 		m_proxies.clear();
 
-		m_tree = b3DynamicTree_Create( 512 );
+		m_tree = b3CreateDynamicTree( 512 );
 
 		char filePath[64] = {};
 		snprintf( filePath, 64, "data/trees/%s.txt", m_fileNames[m_fileIndex] );
@@ -252,14 +249,14 @@ public:
 		for ( int i = 0; i < count; ++i )
 		{
 			// Arbitrary category bits to ensure correctness
-			m_proxies[i].proxyId = b3DynamicTree_CreateProxy( &m_tree, m_proxies[i].aabb, 1, i );
+			m_proxies[i].proxyId = b3DynamicTree_CreateProxy( m_tree, m_proxies[i].aabb, 1, i );
 			m_proxies[i].queryTimeStamp = 0;
 			m_proxies[i].rayTimeStamp = 0;
 		}
 
 		m_buildTime = b3GetMilliseconds( ticks );
-		b3DynamicTree_Validate( &m_tree );
-		m_areaRatio = b3DynamicTree_GetAreaRatio( &m_tree );
+		b3DynamicTree_Validate( m_tree );
+		m_areaRatio = b3DynamicTree_GetAreaRatio( m_tree );
 
 		m_height = ComputeDepths();
 		m_drawLevel = -1;
@@ -269,11 +266,8 @@ public:
 
 	void LoadTree()
 	{
-		if ( m_tree.nodeCapacity > 0 )
-		{
-			b3DynamicTree_Destroy( &m_tree );
-			m_tree = {};
-		}
+		b3DestroyDynamicTree( m_tree );
+		m_tree = nullptr;
 
 		m_proxies.clear();
 
@@ -282,8 +276,8 @@ public:
 			m_tree = b3DynamicTree_Load( m_saveFileName, m_loadScale );
 		}
 
-		// A missing or stale save file loads as an empty tree, which has no root to walk
-		if ( m_tree.nodes == nullptr || m_tree.proxyCount == 0 )
+		// A missing or stale save file loads as null or an empty tree, which has no root to walk
+		if ( m_tree == nullptr || m_tree->nodes == nullptr || m_tree->proxyCount == 0 )
 		{
 			fprintf( stderr, "Failed to load tree '%s'\n", m_saveFileName );
 			m_height = 0;
@@ -296,9 +290,9 @@ public:
 		int maxArea = 0.0f;
 		int maxAreaIndex = -1;
 
-		for ( int i = 0; i < m_tree.nodeEnd; ++i )
+		for ( int i = 0; i < m_tree->nodeEnd; ++i )
 		{
-			b3TreeNode* node = m_tree.nodes + i;
+			b3TreeNode* node = m_tree->nodes + i;
 
 			if ( b3IsLeaf( node ) == false || b3IsEmptyNode( node ) )
 			{
@@ -317,7 +311,7 @@ public:
 
 			int proxyId = b3GetProxyId( node );
 			proxy.proxyId = proxyId;
-			m_proxies[m_tree.proxies[proxyId].userData] = proxy;
+			m_proxies[m_tree->proxies[proxyId].userData] = proxy;
 		}
 
 		printf( "max index = %d\n", maxAreaIndex );
@@ -325,8 +319,8 @@ public:
 		// constexpr int n = m_isDebug ? 1000 : INT_MAX;
 
 		m_buildTime = 0.0f;
-		b3DynamicTree_Validate( &m_tree );
-		m_areaRatio = b3DynamicTree_GetAreaRatio( &m_tree );
+		b3DynamicTree_Validate( m_tree );
+		m_areaRatio = b3DynamicTree_GetAreaRatio( m_tree );
 
 		m_height = ComputeDepths();
 		m_drawLevel = -1;
@@ -374,7 +368,7 @@ public:
 	{
 		srand( 42 );
 
-		b3AABB bounds = m_tree.nodes[B3_ROOT_NODE].aabb;
+		b3AABB bounds = m_tree->nodes[B3_ROOT_NODE].aabb;
 		b3Vec3 extents = b3AABB_GetExtents( bounds );
 		float radius = ( extents.x + extents.y + extents.z ) / 3.0f;
 
@@ -408,13 +402,13 @@ public:
 			Ray ray = m_rays[i];
 			b3RayCastInput input = { ray.origin, ray.translation, 1.0f };
 
-			b3DynamicTree_CastRay( &m_tree, &input, B3_DEFAULT_MASK_BITS, false, RayCallback, this );
+			b3DynamicTree_CastRay( m_tree, &input, B3_DEFAULT_MASK_BITS, false, RayCallback, this );
 		}
 		m_rayTime = b3GetMillisecondsAndReset( &ticks );
 
 		for ( int i = 0; i < m_testCount; ++i )
 		{
-			b3DynamicTree_OverlapAABB( &m_tree, m_overlapQueries[i], B3_DEFAULT_MASK_BITS, false, QueryCallback, this );
+			b3DynamicTree_OverlapAABB( m_tree, m_overlapQueries[i], B3_DEFAULT_MASK_BITS, false, QueryCallback, this );
 		}
 		m_overlapTime = b3GetMilliseconds( ticks );
 
@@ -425,7 +419,7 @@ public:
 			float distanceSquared = radius * radius;
 			m_closestPoint = b3ToPos( point );
 			m_haveClosest = false;
-			b3DynamicTree_QueryClosest( &m_tree, point, B3_DEFAULT_MASK_BITS, false, ClosetPointCallback, this,
+			b3DynamicTree_QueryClosest( m_tree, point, B3_DEFAULT_MASK_BITS, false, ClosetPointCallback, this,
 										&distanceSquared );
 		}
 
@@ -439,12 +433,12 @@ public:
 
 	bool DrawControls() override
 	{
-		if ( m_tree.proxyCount == 0 )
+		if ( m_tree == nullptr || m_tree->proxyCount == 0 )
 		{
 			return false;
 		}
 
-		DrawTextLine( "leaves = %d, height = %d, area = %g", m_tree.proxyCount, m_height, m_areaRatio );
+		DrawTextLine( "leaves = %d, height = %d, area = %g", m_tree->proxyCount, m_height, m_areaRatio );
 		DrawTextLine( "build time = %g ms", m_buildTime );
 		DrawTextLine( "total: ray = %g ms, overlap = %g ms, closest = %g ms", m_rayTime, m_overlapTime, m_closestTime );
 
@@ -459,9 +453,9 @@ public:
 		if ( ImGui::Button( "Top Down" ) )
 		{
 			uint64_t ticks = b3GetTicks();
-			b3DynamicTree_Rebuild( &m_tree, true );
+			b3DynamicTree_Rebuild( m_tree, true );
 			m_buildTime = b3GetMilliseconds( ticks );
-			m_areaRatio = b3DynamicTree_GetAreaRatio( &m_tree );
+			m_areaRatio = b3DynamicTree_GetAreaRatio( m_tree );
 			m_height = ComputeDepths();
 		}
 
@@ -482,7 +476,7 @@ public:
 
 		if ( ImGui::Button( "Save" ) )
 		{
-			b3DynamicTree_Save( &m_tree, m_saveFileName );
+			b3DynamicTree_Save( m_tree, m_saveFileName );
 		}
 
 		if ( ImGui::Button( "Load" ) )
@@ -501,13 +495,13 @@ public:
 
 		DrawAxes( b3WorldTransform_identity, 2.0f );
 
-		if ( m_tree.proxyCount == 0 )
+		if ( m_tree == nullptr || m_tree->proxyCount == 0 )
 		{
 			return;
 		}
 
 		b3Pos cp = m_camera->DrawOrigin();
-		b3TreeNode* nodes = m_tree.nodes;
+		b3TreeNode* nodes = m_tree->nodes;
 		float distSquared = m_drawDistance * m_drawDistance * 1000.0f * 1000.0f;
 
 		if ( m_drawLevel >= 0 )
@@ -520,7 +514,7 @@ public:
 				b3_colorCoral,	   b3_colorCornflowerBlue, b3_colorCornsilk,	   b3_colorCrimson,	   b3_colorCyan,
 			};
 
-			for ( int i = 0; i < m_tree.nodeEnd; ++i )
+			for ( int i = 0; i < m_tree->nodeEnd; ++i )
 			{
 				b3TreeNode* node = nodes + i;
 				if ( m_depths[i] != m_drawLevel || b3IsEmptyNode( node ) )
@@ -539,7 +533,7 @@ public:
 		{
 			// Live leaves only. A mark on a leaf says its ancestors still need a refit, the
 			// leaf box itself is already current, so moved leaves still draw.
-			for ( int i = 0; i < m_tree.nodeEnd; ++i )
+			for ( int i = 0; i < m_tree->nodeEnd; ++i )
 			{
 				b3TreeNode* node = nodes + i;
 
@@ -554,7 +548,7 @@ public:
 					continue;
 				}
 
-				Proxy& proxy = m_proxies[m_tree.proxies[b3GetProxyId( node )].userData];
+				Proxy& proxy = m_proxies[m_tree->proxies[b3GetProxyId( node )].userData];
 				if ( proxy.queryTimeStamp == m_timeStamp || proxy.rayTimeStamp == m_timeStamp )
 				{
 					DrawBounds( node->aabb, 0.0f, MakeColor( b3_colorLightGray ) );
@@ -593,7 +587,7 @@ public:
 	{
 		Sample::Step();
 
-		if ( m_tree.proxyCount == 0 )
+		if ( m_tree == nullptr || m_tree->proxyCount == 0 )
 		{
 			return;
 		}
@@ -605,12 +599,12 @@ public:
 			Ray ray = m_rays[m_testIndex];
 			b3RayCastInput input = { ray.origin, ray.translation, 1.0f };
 
-			b3DynamicTree_CastRay( &m_tree, &input, B3_DEFAULT_MASK_BITS, false, RayCallback, this );
+			b3DynamicTree_CastRay( m_tree, &input, B3_DEFAULT_MASK_BITS, false, RayCallback, this );
 		}
 
 		if ( m_doOverlap )
 		{
-			b3DynamicTree_OverlapAABB( &m_tree, m_overlapQueries[m_testIndex], B3_DEFAULT_MASK_BITS, false, QueryCallback, this );
+			b3DynamicTree_OverlapAABB( m_tree, m_overlapQueries[m_testIndex], B3_DEFAULT_MASK_BITS, false, QueryCallback, this );
 		}
 
 		if ( m_doClosest )
@@ -620,7 +614,7 @@ public:
 			float distanceSquared = radius * radius;
 			m_closestPoint = b3ToPos( point );
 			m_haveClosest = false;
-			b3DynamicTree_QueryClosest( &m_tree, point, B3_DEFAULT_MASK_BITS, false, ClosetPointCallback, this,
+			b3DynamicTree_QueryClosest( m_tree, point, B3_DEFAULT_MASK_BITS, false, ClosetPointCallback, this,
 										&distanceSquared );
 		}
 
@@ -646,7 +640,7 @@ public:
 
 	std::unordered_map<uint64_t, Proxy> m_proxies;
 	std::vector<uint16_t> m_depths;
-	b3DynamicTree m_tree;
+	b3DynamicTree* m_tree;
 
 	// Zeroed because the queries are only generated once a tree loads
 	Ray m_rays[m_testCount] = {};

@@ -272,7 +272,8 @@ b3CompoundData* b3CreateCompound( const b3CompoundDef* def )
 		return NULL;
 	}
 
-	b3DynamicTree tree = b3DynamicTree_Create( shapeCount );
+	b3DynamicTree tree;
+	b3CreateDynamicTreeInternal( &tree, shapeCount );
 
 	int childIndex = 0;
 
@@ -649,7 +650,7 @@ b3CompoundData* b3CreateCompound( const b3CompoundDef* def )
 	b3Free( sphereInstances, sphereCount * sizeof( b3CompoundSphere ) );
 	b3Free( materials, materialCapacity * sizeof( b3SurfaceMaterial ) );
 	b3Free( meshMaterialStaging, meshMaterialTotal * sizeof( uint16_t ) );
-	b3DynamicTree_Destroy( &tree );
+	b3DestroyDynamicTreeInternal( &tree );
 
 	return compound;
 }

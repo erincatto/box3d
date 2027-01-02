@@ -16,10 +16,10 @@
  */
 
 /// Constructing the tree initializes the node pool.
-B3_API b3DynamicTree b3DynamicTree_Create( int proxyCapacity );
+B3_API b3DynamicTree* b3CreateDynamicTree( int proxyCapacity );
 
 /// Destroy the tree, freeing the node pool.
-B3_API void b3DynamicTree_Destroy( b3DynamicTree* tree );
+B3_API void b3DestroyDynamicTree( b3DynamicTree* tree );
 
 /// Create a proxy. Provide an AABB and a userData value.
 B3_API int b3DynamicTree_CreateProxy( b3DynamicTree* tree, b3AABB aabb, uint64_t categoryBits, uint64_t userData );
@@ -29,9 +29,6 @@ B3_API void b3DynamicTree_DestroyProxy( b3DynamicTree* tree, int proxyId );
 
 /// Move a proxy to a new AABB by removing and reinserting into the tree.
 B3_API void b3DynamicTree_MoveProxy( b3DynamicTree* tree, int proxyId, b3AABB aabb );
-
-/// Enlarge a proxy and enlarge ancestors as necessary.
-B3_API void b3DynamicTree_EnlargeProxy( b3DynamicTree* tree, int proxyId, b3AABB aabb );
 
 /// Modify the category bits on a proxy. This is an expensive operation.
 B3_API void b3DynamicTree_SetCategoryBits( b3DynamicTree* tree, int proxyId, uint64_t categoryBits );
@@ -102,26 +99,17 @@ B3_API size_t b3DynamicTree_GetByteCount( const b3DynamicTree* tree );
 /// Validate this tree. For testing.
 B3_API void b3DynamicTree_Validate( const b3DynamicTree* tree );
 
-/// Validate this tree has no moved nodes. For testing.
-B3_API void b3DynamicTree_ValidateNoMoved( const b3DynamicTree* tree );
-
 /// Save this tree to a file for debugging
 B3_API void b3DynamicTree_Save( const b3DynamicTree* tree, const char* fileName );
 
 /// Load a file for debugging
-B3_API b3DynamicTree b3DynamicTree_Load( const char* fileName, float scale );
+B3_API b3DynamicTree* b3DynamicTree_Load( const char* fileName, float scale );
 
 /// Get proxy user data
-B3_INLINE uint64_t b3DynamicTree_GetUserData( const b3DynamicTree* tree, int proxyId )
-{
-	return tree->proxies[proxyId].userData;
-}
+B3_API uint64_t b3DynamicTree_GetUserData( const b3DynamicTree* tree, int proxyId );
 
 /// Get the AABB of a proxy
-B3_INLINE b3AABB b3DynamicTree_GetProxyBounds( const b3DynamicTree* tree, int proxyId )
-{
-	return tree->nodes[tree->proxies[proxyId].node].aabb;
-}
+B3_API b3AABB b3DynamicTree_GetProxyBounds( const b3DynamicTree* tree, int proxyId );
 
 /**@}*/ // tree
 

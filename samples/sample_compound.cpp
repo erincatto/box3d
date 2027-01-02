@@ -11,6 +11,8 @@
 
 #include "box3d/box3d.h"
 
+#include "dynamic_tree.h"
+
 #include <imgui.h>
 
 #include <vector>

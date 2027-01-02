@@ -21,6 +21,16 @@ _Static_assert( B3_ROOT_NODE == 0, "bad root" );
 _Static_assert( sizeof( b3TreeNode ) == 32, "expected size" );
 _Static_assert( sizeof( b3TreeProxy ) == 24, "expected size" );
 
+B3_FORCE_INLINE bool b3OverlapNode( b3AABBV av, const b3TreeNode* node )
+{
+	return b3OverlapAABBV( av, b3LoadAABBV( &node->aabb ) );
+}
+
+B3_FORCE_INLINE b3AABBV b3UnionPairV( const b3TreeNode* pair )
+{
+	return b3UnionAABBV( b3LoadAABBV( &pair[0].aabb ), b3LoadAABBV( &pair[1].aabb ) );
+}
+
 // The free sibling pair list is chained through the parent index of their first node. A pair comes from the
 // free list when there is one and from the bump pointer otherwise. A rebuild empties the free list, so
 // allocations can just bump.
@@ -64,62 +74,56 @@ static void b3FreePair( b3DynamicTree* tree, int pair )
 	tree->pairFreeList = pair;
 }
 
-b3DynamicTree b3DynamicTree_Create( int proxyCapacity )
+void b3CreateDynamicTreeInternal( b3DynamicTree* tree, int proxyCapacity )
 {
 	int capacity = b3MaxInt( proxyCapacity, 16 );
 
-	// Intentionally _not_ initialized with brace initialization, which can leave
-	// uninitialized gaps.
-	b3DynamicTree tree;
-
 	// memset needed for deterministic serialization
-	memset( &tree, 0, sizeof( b3DynamicTree ) );
+	memset( tree, 0, sizeof( b3DynamicTree ) );
 
-	tree.version = B3_DYNAMIC_TREE_VERSION;
+	tree->version = B3_DYNAMIC_TREE_VERSION;
 
 	// A tree of n proxies has 2n - 1 nodes plus the empty node beside the root
-	tree.nodeCapacity = 2 * capacity;
-	tree.nodes = (b3TreeNode*)b3AllocZero( tree.nodeCapacity * sizeof( b3TreeNode ) );
-	tree.parents = (int32_t*)b3AllocZero( tree.nodeCapacity * sizeof( int32_t ) );
-	tree.pairFreeList = B3_NULL_INDEX;
+	tree->nodeCapacity = 2 * capacity;
+	tree->nodes = (b3TreeNode*)b3AllocZero( tree->nodeCapacity * sizeof( b3TreeNode ) );
+	tree->parents = (int32_t*)b3AllocZero( tree->nodeCapacity * sizeof( int32_t ) );
+	tree->pairFreeList = B3_NULL_INDEX;
 
 	// The root and the empty node always exist
-	tree.nodes[B3_ROOT_NODE] = b3MakeEmptyNode();
-	tree.nodes[B3_ROOT_NODE + 1] = b3MakeEmptyNode();
-	tree.parents[B3_ROOT_NODE] = B3_NULL_INDEX;
-	tree.parents[B3_ROOT_NODE + 1] = B3_NULL_INDEX;
+	tree->nodes[B3_ROOT_NODE] = b3MakeEmptyNode();
+	tree->nodes[B3_ROOT_NODE + 1] = b3MakeEmptyNode();
+	tree->parents[B3_ROOT_NODE] = B3_NULL_INDEX;
+	tree->parents[B3_ROOT_NODE + 1] = B3_NULL_INDEX;
 
 	// This is the bump index.
-	tree.nodeEnd = 2;
-	tree.dfsOrdered = true;
+	tree->nodeEnd = 2;
+	tree->dfsOrdered = true;
 
-	tree.proxyCapacity = capacity;
-	tree.proxyCount = 0;
-	tree.proxies = (b3TreeProxy*)b3AllocZero( tree.proxyCapacity * sizeof( b3TreeProxy ) );
+	tree->proxyCapacity = capacity;
+	tree->proxyCount = 0;
+	tree->proxies = (b3TreeProxy*)b3AllocZero( tree->proxyCapacity * sizeof( b3TreeProxy ) );
 
 	// Build a linked list for the free list.
-	for ( int i = 0; i < tree.proxyCapacity - 1; ++i )
+	for ( int i = 0; i < tree->proxyCapacity - 1; ++i )
 	{
-		tree.proxies[i].node = B3_NULL_INDEX;
-		tree.proxies[i].next = i + 1;
+		tree->proxies[i].node = B3_NULL_INDEX;
+		tree->proxies[i].next = i + 1;
 	}
 
-	tree.proxies[tree.proxyCapacity - 1].node = B3_NULL_INDEX;
-	tree.proxies[tree.proxyCapacity - 1].next = B3_NULL_INDEX;
-	tree.proxyFreeList = 0;
+	tree->proxies[tree->proxyCapacity - 1].node = B3_NULL_INDEX;
+	tree->proxies[tree->proxyCapacity - 1].next = B3_NULL_INDEX;
+	tree->proxyFreeList = 0;
 
-	tree.swapNodes = NULL;
-	tree.leafIndices = NULL;
-	tree.leafNodes = NULL;
-	tree.leafBoxes = NULL;
-	tree.leafCenters = NULL;
-	tree.binIndices = NULL;
-	tree.rebuildCapacity = 0;
-
-	return tree;
+	tree->swapNodes = NULL;
+	tree->leafIndices = NULL;
+	tree->leafNodes = NULL;
+	tree->leafBoxes = NULL;
+	tree->leafCenters = NULL;
+	tree->binIndices = NULL;
+	tree->rebuildCapacity = 0;
 }
 
-void b3DynamicTree_Destroy( b3DynamicTree* tree )
+void b3DestroyDynamicTreeInternal( b3DynamicTree* tree )
 {
 	b3Free( tree->nodes, tree->nodeCapacity * sizeof( b3TreeNode ) );
 	b3Free( tree->parents, tree->nodeCapacity * sizeof( int32_t ) );
@@ -132,6 +136,24 @@ void b3DynamicTree_Destroy( b3DynamicTree* tree )
 	b3Free( tree->binIndices, tree->rebuildCapacity * sizeof( int32_t ) );
 
 	memset( tree, 0, sizeof( b3DynamicTree ) );
+}
+
+b3DynamicTree* b3CreateDynamicTree( int proxyCapacity )
+{
+	b3DynamicTree* tree = (b3DynamicTree*)b3Alloc( sizeof( b3DynamicTree ) );
+	b3CreateDynamicTreeInternal( tree, proxyCapacity );
+	return tree;
+}
+
+void b3DestroyDynamicTree( b3DynamicTree* tree )
+{
+	if ( tree == NULL )
+	{
+		return;
+	}
+
+	b3DestroyDynamicTreeInternal( tree );
+	b3Free( tree, sizeof( b3DynamicTree ) );
 }
 
 // Allocate a proxy from the pool. Grow the pool if necessary.
@@ -860,6 +882,20 @@ size_t b3DynamicTree_GetByteCount( const b3DynamicTree* tree )
 	size += tree->rebuildCapacity * sizeof( int32_t );
 
 	return size;
+}
+
+uint64_t b3DynamicTree_GetUserData( const b3DynamicTree* tree, int proxyId )
+{
+	B3_ASSERT( 0 <= proxyId && proxyId < tree->proxyCapacity );
+	return tree->proxies[proxyId].userData;
+}
+
+b3AABB b3DynamicTree_GetProxyBounds( const b3DynamicTree* tree, int proxyId )
+{
+	B3_ASSERT( 0 <= proxyId && proxyId < tree->proxyCapacity );
+	int nodeIndex = tree->proxies[proxyId].node;
+	B3_ASSERT( 0 <= nodeIndex && nodeIndex < tree->nodeEnd );
+	return tree->nodes[nodeIndex].aabb;
 }
 
 B3_FORCE_INLINE bool b3TestCategory( uint64_t categoryBits, uint64_t maskBits, bool requireAllBits )
@@ -2417,7 +2453,7 @@ static FILE* b3OpenTreeFile( const char* fileName, const char* mode )
 
 void b3DynamicTree_Save( const b3DynamicTree* tree, const char* fileName )
 {
-	if ( tree->nodes == NULL || tree->parents == NULL || tree->proxies == NULL )
+	if ( tree == NULL || tree->nodes == NULL || tree->parents == NULL || tree->proxies == NULL )
 	{
 		return;
 	}
@@ -2461,70 +2497,67 @@ void b3DynamicTree_Save( const b3DynamicTree* tree, const char* fileName )
 	fclose( file );
 }
 
-b3DynamicTree b3DynamicTree_Load( const char* fileName, float scale )
+b3DynamicTree* b3DynamicTree_Load( const char* fileName, float scale )
 {
-	b3DynamicTree tree = { 0 };
+	b3DynamicTree temp = { 0 };
 
 	FILE* file = b3OpenTreeFile( fileName, "rb" );
 	if ( file == NULL )
 	{
-		return tree;
+		return NULL;
 	}
 
-	int readCount = (int)fread( &tree, sizeof( b3DynamicTree ), 1, file );
+	int readCount = (int)fread( &temp, sizeof( b3DynamicTree ), 1, file );
 	if ( readCount != 1 )
 	{
 		fclose( file );
-		memset( &tree, 0, sizeof( b3DynamicTree ) );
-		return tree;
+		return NULL;
 	}
 
-	if ( tree.version != B3_DYNAMIC_TREE_VERSION )
+	if ( temp.version != B3_DYNAMIC_TREE_VERSION )
 	{
 		fclose( file );
-		memset( &tree, 0, sizeof( b3DynamicTree ) );
-		return tree;
+		return NULL;
 	}
 
-	tree.nodes = NULL;
-	tree.parents = NULL;
-	tree.proxies = NULL;
-	tree.swapNodes = NULL;
-	tree.leafIndices = NULL;
-	tree.leafNodes = NULL;
-	tree.leafBoxes = NULL;
-	tree.leafCenters = NULL;
-	tree.binIndices = NULL;
-	tree.rebuildCapacity = 0;
+	temp.nodes = NULL;
+	temp.parents = NULL;
+	temp.proxies = NULL;
+	temp.swapNodes = NULL;
+	temp.leafIndices = NULL;
+	temp.leafNodes = NULL;
+	temp.leafBoxes = NULL;
+	temp.leafCenters = NULL;
+	temp.binIndices = NULL;
+	temp.rebuildCapacity = 0;
 
-	bool ok = tree.nodeCapacity >= 2 && tree.proxyCapacity >= 1 && ( tree.nodeEnd & 1 ) == 0 && tree.nodeEnd >= 2 &&
-			  tree.nodeEnd <= tree.nodeCapacity;
+	bool ok = temp.nodeCapacity >= 2 && temp.proxyCapacity >= 1 && ( temp.nodeEnd & 1 ) == 0 && temp.nodeEnd >= 2 &&
+			  temp.nodeEnd <= temp.nodeCapacity;
 
 	if ( ok )
 	{
-		tree.nodes = (b3TreeNode*)b3Alloc( tree.nodeCapacity * sizeof( b3TreeNode ) );
-		tree.parents = (int32_t*)b3Alloc( tree.nodeCapacity * sizeof( int32_t ) );
-		tree.proxies = (b3TreeProxy*)b3Alloc( tree.proxyCapacity * sizeof( b3TreeProxy ) );
+		temp.nodes = (b3TreeNode*)b3Alloc( temp.nodeCapacity * sizeof( b3TreeNode ) );
+		temp.parents = (int32_t*)b3Alloc( temp.nodeCapacity * sizeof( int32_t ) );
+		temp.proxies = (b3TreeProxy*)b3Alloc( temp.proxyCapacity * sizeof( b3TreeProxy ) );
 
-		ok = (int)fread( tree.nodes, sizeof( b3TreeNode ), tree.nodeCapacity, file ) == tree.nodeCapacity;
-		ok = ok && (int)fread( tree.parents, sizeof( int32_t ), tree.nodeCapacity, file ) == tree.nodeCapacity;
-		ok = ok && (int)fread( tree.proxies, sizeof( b3TreeProxy ), tree.proxyCapacity, file ) == tree.proxyCapacity;
+		ok = (int)fread( temp.nodes, sizeof( b3TreeNode ), temp.nodeCapacity, file ) == temp.nodeCapacity;
+		ok = ok && (int)fread( temp.parents, sizeof( int32_t ), temp.nodeCapacity, file ) == temp.nodeCapacity;
+		ok = ok && (int)fread( temp.proxies, sizeof( b3TreeProxy ), temp.proxyCapacity, file ) == temp.proxyCapacity;
 	}
 
 	if ( ok == false )
 	{
-		b3Free( tree.nodes, tree.nodeCapacity * sizeof( b3TreeNode ) );
-		b3Free( tree.parents, tree.nodeCapacity * sizeof( int32_t ) );
-		b3Free( tree.proxies, tree.proxyCapacity * sizeof( b3TreeProxy ) );
+		b3Free( temp.nodes, temp.nodeCapacity * sizeof( b3TreeNode ) );
+		b3Free( temp.parents, temp.nodeCapacity * sizeof( int32_t ) );
+		b3Free( temp.proxies, temp.proxyCapacity * sizeof( b3TreeProxy ) );
 		fclose( file );
-		memset( &tree, 0, sizeof( b3DynamicTree ) );
-		return tree;
+		return NULL;
 	}
 
 	// An empty node has infinite bounds, so the scale has to skip it.
-	for ( int i = 0; i < tree.nodeEnd; ++i )
+	for ( int i = 0; i < temp.nodeEnd; ++i )
 	{
-		b3TreeNode* node = tree.nodes + i;
+		b3TreeNode* node = temp.nodes + i;
 		if ( b3IsEmptyNode( node ) )
 		{
 			continue;
@@ -2536,5 +2569,7 @@ b3DynamicTree b3DynamicTree_Load( const char* fileName, float scale )
 
 	fclose( file );
 
+	b3DynamicTree* tree = (b3DynamicTree*)b3Alloc( sizeof( b3DynamicTree ) );
+	*tree = temp;
 	return tree;
 }
