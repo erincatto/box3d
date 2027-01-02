@@ -14,7 +14,11 @@
 
 #include <imgui.h>
 
+#include <ImGuizmo.h>
+
+#include <float.h>
 #include <math.h>
+#include <vector>
 
 class CapsulePlane : public Sample
 {
@@ -321,6 +325,754 @@ public:
 };
 
 static int sampleMoverOverlap = RegisterSample( "Character", "MoverOverlap", MoverOverlap::Create );
+
+struct CapsuleDepenetration
+{
+	static constexpr int planeCapacity = 64;
+	static constexpr int maxPassCapacity = 8;
+
+	b3Vec3 delta;
+	b3Pos resolvedPosition;
+
+	// Planes from the first pass, relative to startPosition.
+	// Each plane normal is the outward depenetration direction and offset is the depth.
+	b3ShapeId initialShapeIds[planeCapacity];
+	b3PlaneResult initialPlanes[planeCapacity];
+	int initialPlaneCount;
+
+	// Trajectory across outer passes, passPositions[0] is startPosition.
+	b3Pos passPositions[maxPassCapacity + 1];
+	int passCount;
+	int totalSolverIterations;
+};
+
+struct DepenetrateGatherContext
+{
+	b3ShapeId shapeIds[CapsuleDepenetration::planeCapacity];
+	b3PlaneResult planes[CapsuleDepenetration::planeCapacity];
+	b3CollisionPlane collisionPlanes[CapsuleDepenetration::planeCapacity];
+	int count;
+};
+
+static bool DepenetratePlaneFcn( b3ShapeId shapeId, const b3PlaneResult* results, int planeCount, void* context )
+{
+	DepenetrateGatherContext* gather = static_cast<DepenetrateGatherContext*>( context );
+	for ( int i = 0; i < planeCount && gather->count < CapsuleDepenetration::planeCapacity; ++i )
+	{
+		int index = gather->count;
+		gather->shapeIds[index] = shapeId;
+		gather->planes[index] = results[i];
+		gather->collisionPlanes[index] = {
+			.plane = results[i].plane,
+			.pushLimit = FLT_MAX,
+			.push = 0.0f,
+			.clipVelocity = true,
+		};
+		gather->count += 1;
+	}
+	return gather->count < CapsuleDepenetration::planeCapacity;
+}
+
+// Depenetrate a capsule from all overlapping shapes using the mover API.
+// Inflating the query radius by skin (> B3_LINEAR_SLOP) leaves the original capsule strictly
+// separated because b3SolvePlanes retains B3_LINEAR_SLOP of margin.
+static CapsuleDepenetration DepenetrateCapsule( b3WorldId worldId, b3Pos startPosition, const b3Capsule* capsule,
+												b3QueryFilter filter, float skin, int maxPasses, bool useCast )
+{
+	CapsuleDepenetration result = {};
+	result.resolvedPosition = startPosition;
+	result.passPositions[0] = startPosition;
+
+	int clampedPasses = b3ClampInt( maxPasses, 1, CapsuleDepenetration::maxPassCapacity );
+	b3Capsule queryCapsule = { capsule->center1, capsule->center2, capsule->radius + skin };
+	b3Pos position = startPosition;
+	const float tolerance = 1.0e-4f;
+
+	for ( int pass = 0; pass < clampedPasses; ++pass )
+	{
+		DepenetrateGatherContext gather = {};
+		b3World_CollideMover( worldId, position, &queryCapsule, filter, DepenetratePlaneFcn, &gather );
+
+		if ( pass == 0 )
+		{
+			result.initialPlaneCount = gather.count;
+			for ( int i = 0; i < gather.count; ++i )
+			{
+				result.initialShapeIds[i] = gather.shapeIds[i];
+				result.initialPlanes[i] = gather.planes[i];
+			}
+		}
+
+		if ( gather.count == 0 )
+		{
+			break;
+		}
+
+		b3PlaneSolverResult solved = b3SolvePlanes( b3Vec3_zero, gather.collisionPlanes, gather.count );
+		result.totalSolverIterations += solved.iterationCount;
+
+		if ( b3LengthSquared( solved.delta ) < tolerance * tolerance )
+		{
+			break;
+		}
+
+		b3Vec3 stepDelta = solved.delta;
+		if ( useCast )
+		{
+			// b3World_CastMover ignores initially overlapping shapes, so the capsule can exit
+			// current overlaps while still stopping before a non-overlapping wall across the gap.
+			float fraction =
+				b3World_CastMover( worldId, position, &queryCapsule, solved.delta, filter, nullptr, nullptr );
+			stepDelta = fraction * solved.delta;
+		}
+
+		if ( b3LengthSquared( stepDelta ) < tolerance * tolerance )
+		{
+			break;
+		}
+
+		position = b3OffsetPos( position, stepDelta );
+		result.passCount += 1;
+		result.passPositions[result.passCount] = position;
+	}
+
+	result.resolvedPosition = position;
+	result.delta = b3SubPos( position, startPosition );
+	return result;
+}
+
+static bool CountOverlapFcn( b3ShapeId, void* context )
+{
+	*static_cast<int*>( context ) += 1;
+	return true;
+}
+
+static int CountCapsuleOverlaps( b3WorldId worldId, b3Pos origin, const b3Capsule* capsule, b3QueryFilter filter )
+{
+	int count = 0;
+	b3ShapeProxy proxy = { &capsule->center1, 2, capsule->radius };
+	b3World_OverlapShape( worldId, origin, &proxy, filter, CountOverlapFcn, &count );
+	return count;
+}
+
+static const char* GetShapeTypeLabel( b3ShapeType type )
+{
+	switch ( type )
+	{
+		case b3_sphereShape:
+			return "sphere";
+		case b3_capsuleShape:
+			return "capsule";
+		case b3_hullShape:
+			return "hull";
+		case b3_meshShape:
+			return "mesh";
+		case b3_heightShape:
+			return "heightfield";
+		case b3_compoundShape:
+			return "compound";
+		default:
+			return "shape";
+	}
+}
+
+static void DrawMoverGizmo( const Camera* camera, b3WorldTransform* transform, bool local )
+{
+	ImGuizmo::BeginFrame();
+	ImGuizmo::SetDrawlist( ImGui::GetBackgroundDrawList() );
+
+	ImGuiViewport* viewport = ImGui::GetMainViewport();
+	ImGuizmo::SetRect( viewport->Pos.x, viewport->Pos.y, viewport->Size.x, viewport->Size.y );
+	ImGuizmo::SetOrthographic( false );
+	ImGuizmo::Enable( ImGui::GetIO().KeyAlt == false );
+
+	ImGuizmo::OPERATION operation = ImGuizmo::TRANSLATE | ImGuizmo::ROTATE;
+
+	b3Pos origin = GetDrawOrigin();
+	b3Vec3 offset = b3SubPos( transform->p, origin );
+	b3Matrix3 r = b3MakeMatrixFromQuat( transform->q );
+	Mat4 matrix = {
+		{ r.cx.x, r.cx.y, r.cx.z, 0.0f },
+		{ r.cy.x, r.cy.y, r.cy.z, 0.0f },
+		{ r.cz.x, r.cz.y, r.cz.z, 0.0f },
+		{ offset.x, offset.y, offset.z, 1.0f },
+	};
+
+	Mat4 view = camera->View();
+	Mat4 proj = camera->Proj();
+	ImGuizmo::MODE space = local ? ImGuizmo::LOCAL : ImGuizmo::WORLD;
+	if ( ImGuizmo::Manipulate( &view.cx.x, &proj.cx.x, operation, space, &matrix.cx.x ) )
+	{
+		b3Matrix3 m = {
+			{ matrix.cx.x, matrix.cx.y, matrix.cx.z },
+			{ matrix.cy.x, matrix.cy.y, matrix.cy.z },
+			{ matrix.cz.x, matrix.cz.y, matrix.cz.z },
+		};
+		transform->q = b3NormalizeQuat( b3MakeQuatFromMatrix( &m ) );
+		transform->p = b3OffsetPos( origin, { matrix.cw.x, matrix.cw.y, matrix.cw.z } );
+	}
+}
+
+static b3MeshData* CreateDepenetrationLevelMesh()
+{
+	std::vector<b3Vec3> vertices;
+	std::vector<int32_t> indices;
+
+	auto addTriangle = [&]( b3Vec3 a, b3Vec3 b, b3Vec3 c, b3Vec3 outwardNormal ) {
+		b3Vec3 n = b3Cross( b3Sub( b, a ), b3Sub( c, a ) );
+		int32_t base = static_cast<int32_t>( vertices.size() );
+		vertices.push_back( a );
+		if ( b3Dot( n, outwardNormal ) >= 0.0f )
+		{
+			vertices.push_back( b );
+			vertices.push_back( c );
+		}
+		else
+		{
+			vertices.push_back( c );
+			vertices.push_back( b );
+		}
+		indices.push_back( base + 0 );
+		indices.push_back( base + 1 );
+		indices.push_back( base + 2 );
+	};
+
+	auto addQuad = [&]( b3Vec3 a, b3Vec3 b, b3Vec3 c, b3Vec3 d, b3Vec3 outwardNormal ) {
+		addTriangle( a, b, c, outwardNormal );
+		addTriangle( a, c, d, outwardNormal );
+	};
+
+	auto addGrid = [&]( b3Vec3 origin, b3Vec3 axisU, b3Vec3 axisV, int countU, int countV, b3Vec3 outwardNormal ) {
+		for ( int i = 0; i < countU; ++i )
+		{
+			float u0 = static_cast<float>( i ) / countU;
+			float u1 = static_cast<float>( i + 1 ) / countU;
+			for ( int j = 0; j < countV; ++j )
+			{
+				float v0 = static_cast<float>( j ) / countV;
+				float v1 = static_cast<float>( j + 1 ) / countV;
+				b3Vec3 p00 = origin + u0 * axisU + v0 * axisV;
+				b3Vec3 p10 = origin + u1 * axisU + v0 * axisV;
+				b3Vec3 p11 = origin + u1 * axisU + v1 * axisV;
+				b3Vec3 p01 = origin + u0 * axisU + v1 * axisV;
+				addQuad( p00, p10, p11, p01, outwardNormal );
+			}
+		}
+	};
+
+	// Floor
+	addGrid( { -6.0f, 0.0f, -5.0f }, { 12.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 10.0f }, 6, 5, b3Vec3_axisY );
+
+	// Back wall
+	addGrid( { -6.0f, 0.0f, -5.0f }, { 12.0f, 0.0f, 0.0f }, { 0.0f, 3.0f, 0.0f }, 6, 2, b3Vec3_axisZ );
+
+	// Left wall
+	addGrid( { -6.0f, 0.0f, -5.0f }, { 0.0f, 0.0f, 10.0f }, { 0.0f, 3.0f, 0.0f }, 5, 2, b3Vec3_axisX );
+
+	// Partition wall protruding from the back wall
+	addQuad( { -1.5f, 0.0f, -5.0f }, { -1.5f, 0.0f, -1.5f }, { -1.5f, 2.5f, -1.5f }, { -1.5f, 2.5f, -5.0f },
+			 b3Vec3_axisX );
+	addQuad( { -2.0f, 0.0f, -1.5f }, { -2.0f, 0.0f, -5.0f }, { -2.0f, 2.5f, -5.0f }, { -2.0f, 2.5f, -1.5f },
+			 b3Neg( b3Vec3_axisX ) );
+	addQuad( { -2.0f, 0.0f, -1.5f }, { -1.5f, 0.0f, -1.5f }, { -1.5f, 2.5f, -1.5f }, { -2.0f, 2.5f, -1.5f },
+			 b3Vec3_axisZ );
+	addQuad( { -2.0f, 2.5f, -5.0f }, { -1.5f, 2.5f, -5.0f }, { -1.5f, 2.5f, -1.5f }, { -2.0f, 2.5f, -1.5f },
+			 b3Vec3_axisY );
+
+	// Sloped ramp and top landing on the right
+	b3Vec3 rampNormal = b3Normalize( { -1.4f, 3.5f, 0.0f } );
+	addQuad( { 2.0f, 0.0f, -5.0f }, { 5.5f, 1.4f, -5.0f }, { 5.5f, 1.4f, -1.5f }, { 2.0f, 0.0f, -1.5f }, rampNormal );
+	addQuad( { 5.5f, 1.4f, -5.0f }, { 6.0f, 1.4f, -5.0f }, { 6.0f, 1.4f, -1.5f }, { 5.5f, 1.4f, -1.5f }, b3Vec3_axisY );
+	addTriangle( { 2.0f, 0.0f, -1.5f }, { 5.5f, 0.0f, -1.5f }, { 5.5f, 1.4f, -1.5f }, b3Vec3_axisZ );
+	addQuad( { 5.5f, 0.0f, -1.5f }, { 6.0f, 0.0f, -1.5f }, { 6.0f, 1.4f, -1.5f }, { 5.5f, 1.4f, -1.5f }, b3Vec3_axisZ );
+	addQuad( { 6.0f, 0.0f, -5.0f }, { 6.0f, 0.0f, -1.5f }, { 6.0f, 1.4f, -1.5f }, { 6.0f, 1.4f, -5.0f }, b3Vec3_axisX );
+
+	b3MeshDef def = {};
+	def.vertices = vertices.data();
+	def.indices = indices.data();
+	def.vertexCount = static_cast<int>( vertices.size() );
+	def.triangleCount = static_cast<int>( indices.size() / 3 );
+	def.weldVertices = true;
+	def.weldTolerance = 1.0e-4f;
+	def.identifyEdges = true;
+	return b3CreateMesh( &def, nullptr, 0 );
+}
+
+// Demonstrates capsule depenetration across meshes, compounds, height fields, and primitives
+// using b3World_CollideMover, b3SolvePlanes, and b3World_CastMover.
+class MoverDepenetration : public Sample
+{
+public:
+	struct Preset
+	{
+		const char* name;
+		b3Pos position;
+		b3Quat rotation;
+		b3Pos cameraPivot;
+		float cameraYaw;
+		float cameraPitch;
+		float cameraRadius;
+	};
+
+	static Sample* Create( SampleContext* context )
+	{
+		return new MoverDepenetration( context );
+	}
+
+	explicit MoverDepenetration( SampleContext* context )
+		: Sample( context )
+	{
+		m_capsule = { { 0.0f, -0.5f, 0.0f }, { 0.0f, 0.5f, 0.0f }, 0.35f };
+		m_presetIndex = 0;
+		m_maxPasses = 4;
+		m_skin = 0.01f;
+		m_useCast = true;
+		m_showGizmo = true;
+		m_gizmoLocal = false;
+		m_showPlanes = true;
+		m_showPath = true;
+		m_initialOverlapCount = 0;
+		m_resolvedOverlapCount = 0;
+		m_result = {};
+
+		// Large concave level mesh (floor, walls, partition, ramp)
+		{
+			m_levelMesh = CreateDepenetrationLevelMesh();
+			b3BodyDef bodyDef = b3DefaultBodyDef();
+			bodyDef.name = "level_mesh";
+			b3BodyId body = b3CreateBody( m_worldId, &bodyDef );
+
+			b3ShapeDef shapeDef = b3DefaultShapeDef();
+			shapeDef.name = "level_mesh";
+			shapeDef.baseMaterial.customColor = b3_colorSlateGray;
+			b3CreateMeshShape( body, &shapeDef, m_levelMesh, b3Vec3_one );
+		}
+
+		// Corner props beside the partition wall (box hull + sphere)
+		{
+			b3BodyDef bodyDef = b3DefaultBodyDef();
+			bodyDef.position = { -0.90f, 0.40f, -4.60f };
+			bodyDef.name = "crate";
+			b3BodyId body = b3CreateBody( m_worldId, &bodyDef );
+
+			b3ShapeDef shapeDef = b3DefaultShapeDef();
+			shapeDef.name = "crate_hull";
+			shapeDef.baseMaterial.customColor = b3_colorPeru;
+			b3BoxHull box = b3MakeBoxHull( 0.40f, 0.40f, 0.35f );
+			b3CreateHullShape( body, &shapeDef, &box.base );
+		}
+
+		{
+			b3BodyDef bodyDef = b3DefaultBodyDef();
+			bodyDef.position = { -0.90f, 1.15f, -4.45f };
+			bodyDef.name = "boulder";
+			b3BodyId body = b3CreateBody( m_worldId, &bodyDef );
+
+			b3ShapeDef shapeDef = b3DefaultShapeDef();
+			shapeDef.name = "boulder_sphere";
+			shapeDef.baseMaterial.customColor = b3_colorIndianRed;
+			b3Sphere sphere = { b3Vec3_zero, 0.35f };
+			b3CreateSphereShape( body, &shapeDef, &sphere );
+		}
+
+		// Baked compound archway (3 hulls, 1 capsule handrail, 1 sphere bollard)
+		{
+			b3BoxHull pillarHull = b3MakeBoxHull( 0.25f, 1.10f, 0.35f );
+			b3BoxHull lintelHull = b3MakeBoxHull( 1.20f, 0.20f, 0.40f );
+
+			b3SurfaceMaterial pillarMat = b3DefaultSurfaceMaterial();
+			pillarMat.customColor = b3_colorSteelBlue;
+			b3SurfaceMaterial trimMat = b3DefaultSurfaceMaterial();
+			trimMat.customColor = b3_colorCadetBlue;
+
+			b3CompoundHullDef hulls[3] = {
+				{ &pillarHull.base, { { -0.90f, 1.10f, 0.0f }, b3Quat_identity }, pillarMat },
+				{ &pillarHull.base, { { 0.90f, 1.10f, 0.0f }, b3Quat_identity }, pillarMat },
+				{ &lintelHull.base, { { 0.0f, 2.40f, 0.0f }, b3Quat_identity }, trimMat },
+			};
+
+			b3CompoundCapsuleDef capsules[1] = {
+				{ { { -1.35f, 0.60f, -0.50f }, { -1.35f, 1.10f, 0.50f }, 0.15f }, trimMat },
+			};
+
+			b3CompoundSphereDef spheres[1] = {
+				{ { { 1.35f, 0.35f, 0.35f }, 0.35f }, trimMat },
+			};
+
+			b3CompoundDef compoundDef = {};
+			compoundDef.hulls = hulls;
+			compoundDef.hullCount = 3;
+			compoundDef.capsules = capsules;
+			compoundDef.capsuleCount = 1;
+			compoundDef.spheres = spheres;
+			compoundDef.sphereCount = 1;
+			m_compound = b3CreateCompound( &compoundDef );
+
+			b3BodyDef bodyDef = b3DefaultBodyDef();
+			bodyDef.position = { -3.50f, 0.0f, 1.50f };
+			bodyDef.name = "archway";
+			b3BodyId body = b3CreateBody( m_worldId, &bodyDef );
+
+			b3ShapeDef shapeDef = b3DefaultShapeDef();
+			shapeDef.name = "archway";
+			b3CreateBakedCompoundShape( body, &shapeDef, m_compound );
+		}
+
+		// Non-convex torus mesh lying flat on the floor
+		{
+			m_torusMesh = b3CreateTorusMesh( 16, 12, 1.35f, 0.40f );
+			b3BodyDef bodyDef = b3DefaultBodyDef();
+			bodyDef.position = { 3.20f, 0.40f, 2.40f };
+			bodyDef.rotation = b3MakeQuatFromAxisAngle( b3Vec3_axisX, 0.5f * B3_PI );
+			bodyDef.name = "torus";
+			b3BodyId body = b3CreateBody( m_worldId, &bodyDef );
+
+			b3ShapeDef shapeDef = b3DefaultShapeDef();
+			shapeDef.name = "torus_mesh";
+			shapeDef.baseMaterial.customColor = b3_colorChocolate;
+			b3CreateMeshShape( body, &shapeDef, m_torusMesh, b3Vec3_one );
+		}
+
+		// Undulating height field and capsule log along the front edge
+		{
+			m_heightField = b3CreateWave( 11, 11, { 0.5f, 0.35f, 0.5f }, 0.125f, 0.125f, false );
+			b3BodyDef bodyDef = b3DefaultBodyDef();
+			bodyDef.position = { -2.50f, 0.0f, 5.20f };
+			bodyDef.name = "terrain";
+			b3BodyId body = b3CreateBody( m_worldId, &bodyDef );
+
+			b3ShapeDef shapeDef = b3DefaultShapeDef();
+			shapeDef.name = "heightfield";
+			shapeDef.baseMaterial.customColor = b3_colorOliveDrab;
+			b3CreateHeightFieldShape( body, &shapeDef, m_heightField );
+		}
+
+		{
+			b3BodyDef bodyDef = b3DefaultBodyDef();
+			bodyDef.position = { -1.10f, 0.55f, 6.20f };
+			bodyDef.name = "log";
+			b3BodyId body = b3CreateBody( m_worldId, &bodyDef );
+
+			b3ShapeDef shapeDef = b3DefaultShapeDef();
+			shapeDef.name = "log_capsule";
+			shapeDef.baseMaterial.customColor = b3_colorSaddleBrown;
+			b3Capsule log = { { 0.0f, 0.0f, -0.60f }, { 0.0f, 0.0f, 0.60f }, 0.25f };
+			b3CreateCapsuleShape( body, &shapeDef, &log );
+		}
+
+		ApplyPreset( 0, m_context->restart == false );
+	}
+
+	~MoverDepenetration() override
+	{
+		DestroyMeshData( m_levelMesh );
+		DestroyMeshData( m_torusMesh );
+		b3DestroyCompound( m_compound );
+		b3DestroyHeightField( m_heightField );
+	}
+
+	static const Preset* GetPresets( int* count )
+	{
+		static const Preset presets[] = {
+			{
+				"Mesh Corner + Props",
+				{ -1.32f, 0.68f, -4.15f },
+				b3Quat_identity,
+				{ -1.0f, 1.0f, -4.0f },
+				30.0f,
+				28.0f,
+				6.5f,
+			},
+			{
+				"Concave Mesh Corner",
+				{ -5.80f, 0.68f, -4.80f },
+				b3Quat_identity,
+				{ -5.0f, 1.0f, -4.0f },
+				35.0f,
+				28.0f,
+				6.5f,
+			},
+			{
+				"Mesh Ramp + Wall",
+				{ 3.50f, 1.25f, -4.80f },
+				b3Quat_identity,
+				{ 3.5f, 1.2f, -3.8f },
+				-25.0f,
+				25.0f,
+				7.0f,
+			},
+			{
+				"Compound Archway",
+				{ -3.98f, 1.50f, 1.50f },
+				b3Quat_identity,
+				{ -3.5f, 1.3f, 1.5f },
+				25.0f,
+				22.0f,
+				6.5f,
+			},
+			{
+				"Inside Torus Mesh",
+				{ 3.95f, 0.72f, 2.40f },
+				b3Quat_identity,
+				{ 3.2f, 0.8f, 2.4f },
+				-30.0f,
+				32.0f,
+				6.5f,
+			},
+			{
+				"Height Field + Capsule",
+				{ -1.50f, 1.00f, 6.20f },
+				b3Quat_identity,
+				{ -1.2f, 0.8f, 6.2f },
+				30.0f,
+				28.0f,
+				6.5f,
+			},
+		};
+		*count = static_cast<int>( sizeof( presets ) / sizeof( presets[0] ) );
+		return presets;
+	}
+
+	void ApplyPreset( int index, bool updateCamera )
+	{
+		int count = 0;
+		const Preset* presets = GetPresets( &count );
+		m_presetIndex = b3ClampInt( index, 0, count - 1 );
+
+		const Preset& preset = presets[m_presetIndex];
+		m_transform = { preset.position, preset.rotation };
+		if ( updateCamera )
+		{
+			m_camera->SetView( preset.cameraYaw, preset.cameraPitch, preset.cameraRadius, preset.cameraPivot );
+		}
+	}
+
+	b3Capsule GetWorldCapsule() const
+	{
+		return {
+			b3RotateVector( m_transform.q, m_capsule.center1 ),
+			b3RotateVector( m_transform.q, m_capsule.center2 ),
+			m_capsule.radius,
+		};
+	}
+
+	bool HasSolverControls() const override
+	{
+		return false;
+	}
+
+	bool HasProfile() const override
+	{
+		return false;
+	}
+
+	void DrawSampleWindows() override
+	{
+		if ( m_showGizmo )
+		{
+			DrawMoverGizmo( m_camera, &m_transform, m_gizmoLocal );
+		}
+	}
+
+	void MouseDown( b3Vec2, int, int ) override
+	{
+	}
+
+	void Keyboard( int key, int action, int modifiers ) override
+	{
+		if ( action != ACTION_PRESS || modifiers != 0 )
+		{
+			return;
+		}
+
+		if ( key == KEY_G )
+		{
+			m_showGizmo = !m_showGizmo;
+		}
+		else if ( key == KEY_SPACE )
+		{
+			m_transform.p = m_result.resolvedPosition;
+		}
+		else if ( key >= SAPP_KEYCODE_1 && key <= SAPP_KEYCODE_6 )
+		{
+			ApplyPreset( key - SAPP_KEYCODE_1, true );
+		}
+	}
+
+	void Step() override
+	{
+		Sample::Step();
+
+		b3Capsule worldCapsule = GetWorldCapsule();
+		b3QueryFilter filter = b3DefaultQueryFilter();
+
+		m_initialOverlapCount = CountCapsuleOverlaps( m_worldId, m_transform.p, &worldCapsule, filter );
+		m_result =
+			DepenetrateCapsule( m_worldId, m_transform.p, &worldCapsule, filter, m_skin, m_maxPasses, m_useCast );
+		m_resolvedOverlapCount = CountCapsuleOverlaps( m_worldId, m_result.resolvedPosition, &worldCapsule, filter );
+
+		// Queried pose: orange translucent + yellow wireframe when clipping, solid green when clear
+		if ( m_initialOverlapCount > 0 || m_result.initialPlaneCount > 0 )
+		{
+			DrawSolidCapsule( m_transform, m_capsule, MakeColorAlpha( b3_colorOrangeRed, 0.45f ) );
+			DrawWireCapsule( m_transform, &m_capsule, 16, MakeColor( b3_colorYellow ) );
+		}
+		else
+		{
+			DrawSolidCapsule( m_transform, m_capsule, MakeColor( b3_colorLimeGreen ) );
+		}
+
+		// Resolved pose in cyan whenever depenetration moved the capsule
+		if ( m_result.passCount > 0 )
+		{
+			b3WorldTransform resolvedTransform = { m_result.resolvedPosition, m_transform.q };
+			DrawSolidCapsule( resolvedTransform, m_capsule, MakeColor( b3_colorCyan ) );
+		}
+
+		// Per-overlap depenetration vectors from b3World_CollideMover on the first pass
+		if ( m_showPlanes )
+		{
+			for ( int i = 0; i < m_result.initialPlaneCount; ++i )
+			{
+				b3PlaneResult r = m_result.initialPlanes[i];
+				b3Pos point = b3OffsetPos( m_transform.p, r.point );
+				float arrowLength = b3MaxFloat( r.plane.offset, 0.12f );
+				DrawPoint( point, 6.0f, MakeColor( b3_colorLimeGreen ) );
+				DrawArrow( point, b3OffsetPos( point, arrowLength * r.plane.normal ), MakeColor( b3_colorLimeGreen ) );
+			}
+		}
+
+		// Combined depenetration vector and per-pass path
+		if ( m_showPath && m_result.passCount > 0 )
+		{
+			for ( int i = 0; i < m_result.passCount; ++i )
+			{
+				b3Pos a = m_result.passPositions[i];
+				b3Pos b = m_result.passPositions[i + 1];
+				DrawPoint( a, 6.0f, MakeColor( b3_colorYellow ) );
+				DrawArrow( a, b, MakeColor( b3_colorWhite ) );
+			}
+			DrawPoint( m_result.resolvedPosition, 6.0f, MakeColor( b3_colorCyan ) );
+		}
+
+		float dist = b3Length( m_result.delta );
+		DrawTextLine( "Gizmo (G), Presets (1-6), Apply (Space)" );
+		DrawTextLine( "orange = clipped, cyan = resolved, lime = planes" );
+		DrawTextLine( "overlaps: %d -> %d | planes: %d | passes: %d | dist: %.3f m", m_initialOverlapCount,
+					  m_resolvedOverlapCount, m_result.initialPlaneCount, m_result.passCount, dist );
+	}
+
+	bool DrawControls() override
+	{
+		int presetCount = 0;
+		const Preset* presets = GetPresets( &presetCount );
+
+		ImGui::TextUnformatted( "Preset" );
+		ImGui::SetNextItemWidth( -FLT_MIN );
+		if ( ImGui::BeginCombo( "##Preset", presets[m_presetIndex].name ) )
+		{
+			for ( int i = 0; i < presetCount; ++i )
+			{
+				bool selected = ( i == m_presetIndex );
+				if ( ImGui::Selectable( presets[i].name, selected ) )
+				{
+					ApplyPreset( i, true );
+				}
+				if ( selected )
+				{
+					ImGui::SetItemDefaultFocus();
+				}
+			}
+			ImGui::EndCombo();
+		}
+
+		if ( ImGui::Button( "Apply (Space)" ) )
+		{
+			m_transform.p = m_result.resolvedPosition;
+		}
+		ImGui::SameLine();
+		if ( ImGui::Button( "Reset Preset" ) )
+		{
+			ApplyPreset( m_presetIndex, false );
+		}
+
+		ImGui::Separator();
+		ImGui::SliderInt( "Max Passes", &m_maxPasses, 1, CapsuleDepenetration::maxPassCapacity );
+		ImGui::SliderFloat( "Skin Margin", &m_skin, 0.0f, 0.05f, "%.3f m" );
+		ImGui::Checkbox( "Use Cast Mover", &m_useCast );
+		ImGui::Checkbox( "Show Planes", &m_showPlanes );
+		ImGui::Checkbox( "Show Pass Path", &m_showPath );
+		ImGui::Checkbox( "Gizmo (G)", &m_showGizmo );
+		ImGui::Checkbox( "Local Axes", &m_gizmoLocal );
+
+		ImGui::Separator();
+		ImGui::Text( "Initial overlaps: %d", m_initialOverlapCount );
+		ImGui::Text( "Resolved overlaps: %d", m_resolvedOverlapCount );
+		ImGui::Text( "Initial planes: %d", m_result.initialPlaneCount );
+		ImGui::Text( "Passes: %d (solver iters: %d)", m_result.passCount, m_result.totalSolverIterations );
+		ImGui::Text( "Delta: (%.3f, %.3f, %.3f)", m_result.delta.x, m_result.delta.y, m_result.delta.z );
+		ImGui::Text( "Distance: %.4f m", b3Length( m_result.delta ) );
+
+		if ( m_result.initialPlaneCount > 0 && ImGui::CollapsingHeader( "Initial Planes", ImGuiTreeNodeFlags_DefaultOpen ) )
+		{
+			int showCount = b3MinInt( m_result.initialPlaneCount, 12 );
+			for ( int i = 0; i < showCount; ++i )
+			{
+				b3ShapeId id = m_result.initialShapeIds[i];
+				b3PlaneResult r = m_result.initialPlanes[i];
+				b3ShapeType type = b3Shape_GetType( id );
+				const char* name = b3Shape_GetName( id );
+				if ( name == nullptr || name[0] == '\0' )
+				{
+					name = GetShapeTypeLabel( type );
+				}
+
+				if ( type == b3_meshShape || type == b3_heightShape )
+				{
+					ImGui::Text( "%s [t%d] %.3f", name, r.triangleIndex, r.plane.offset );
+				}
+				else if ( type == b3_compoundShape )
+				{
+					ImGui::Text( "%s [c%d] %.3f", name, r.childIndex, r.plane.offset );
+				}
+				else
+				{
+					ImGui::Text( "%s %.3f", name, r.plane.offset );
+				}
+			}
+
+			if ( m_result.initialPlaneCount > showCount )
+			{
+				ImGui::Text( "... +%d more", m_result.initialPlaneCount - showCount );
+			}
+		}
+
+		return true;
+	}
+
+	b3MeshData* m_levelMesh;
+	b3MeshData* m_torusMesh;
+	b3CompoundData* m_compound;
+	b3HeightFieldData* m_heightField;
+
+	b3WorldTransform m_transform;
+	b3Capsule m_capsule;
+	CapsuleDepenetration m_result;
+
+	int m_presetIndex;
+	int m_maxPasses;
+	float m_skin;
+	bool m_useCast;
+	bool m_showGizmo;
+	bool m_gizmoLocal;
+	bool m_showPlanes;
+	bool m_showPath;
+
+	int m_initialOverlapCount;
+	int m_resolvedOverlapCount;
+};
+
+static int sampleMoverDepenetration = RegisterSample( "Character", "Mover Depenetration", MoverDepenetration::Create );
 
 // What the mover was last struck with. Stays on screen until the next hit.
 struct MoverImpact
