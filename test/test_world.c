@@ -1913,7 +1913,7 @@ static void StaticQueryThread( void* context )
 		int expected = b3AtomicLoadInt( &shared->expectedCount );
 
 		StaticQueryHits hits = { shared->worldId, 0, false };
-		b3World_OverlapAABB_Static( shared->worldId, box, filter, StaticQueryFcn, &hits );
+		b3World_OverlapAABB_Static( shared->worldId, b3Pos_zero, box, filter, StaticQueryFcn, &hits );
 		bool castsPassed = CheckStaticQueries( shared->worldId, expected );
 		b3AtomicFetchAddInt( &shared->queryCount, 1 );
 
@@ -2004,7 +2004,7 @@ static int TestOverlapStaticDuringStep( void )
 	// The serial path agrees with the regular overlap filtered to static bodies.
 	StaticQueryHits hits = { worldId, 0, false };
 	b3AABB box = { { -100.0f, -10.0f, -100.0f }, { 100.0f, 10.0f, 100.0f } };
-	b3World_OverlapAABB_Static( worldId, box, b3DefaultQueryFilter(), StaticQueryFcn, &hits );
+	b3World_OverlapAABB_Static( worldId, b3Pos_zero, box, b3DefaultQueryFilter(), StaticQueryFcn, &hits );
 	ENSURE( hits.count == staticCount );
 	ENSURE( hits.nonStatic == false );
 	ENSURE( CheckStaticQueries( worldId, staticCount ) );

@@ -86,9 +86,11 @@ B3_API b3ContactEvents b3World_GetContactEvents( b3WorldId worldId );
 /// reference to this data.
 B3_API b3JointEvents b3World_GetJointEvents( b3WorldId worldId );
 
-/// Overlap test for all shapes that *potentially* overlap the provided AABB.
-B3_API void b3World_OverlapAABB( b3WorldId worldId, b3AABB aabb, b3QueryFilter filter, b3OverlapResultFcn* fcn,
-								 void* context );
+/// Overlap test for all shapes that *potentially* overlap the provided AABB. The AABB is relative
+/// to the origin, which keeps the test precise far from the world origin in large world mode. Near
+/// the origin pass b3Pos_zero and a world AABB.
+B3_API void b3World_OverlapAABB( b3WorldId worldId, b3Pos origin, b3AABB aabb, b3QueryFilter filter,
+								 b3OverlapResultFcn* fcn, void* context );
 
 /// Overlap test for all shapes that overlap the provided shape proxy. The proxy points are relative
 /// to the world origin, which lets the query stay precise far from the world origin.
@@ -125,8 +127,8 @@ B3_API void b3World_CastShape( b3WorldId worldId, b3Pos origin, const b3ShapePro
 /// so it may be invoked concurrently with b3World_Step. This is not thread-safe with creation and destruction
 /// operations. This is a workaround for The Legend of California and may be removed later if the workaround is no
 /// longer needed. This is not part of a strategy to make concurrent queries thread-safe.
-B3_API void b3World_OverlapAABB_Static( b3WorldId worldId, b3AABB aabb, b3QueryFilter filter, b3OverlapResultFcn* fcn,
-										void* context );
+B3_API void b3World_OverlapAABB_Static( b3WorldId worldId, b3Pos origin, b3AABB aabb, b3QueryFilter filter,
+										b3OverlapResultFcn* fcn, void* context );
 
 /// Similar for shape overlap.
 B3_API void b3World_OverlapShape_Static( b3WorldId worldId, b3Pos origin, const b3ShapeProxy* proxy,

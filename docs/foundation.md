@@ -12,7 +12,6 @@ asserts are disabled, bad input may be rejected and a message may be logged.
 Box3D will also assert if an internal bug is detected. For this reason, it is advisable to build
 Box3D from source. The Box3D library compiles quickly.
 
-<!-- todo_doc: verify if b3SetAssertCallback will be renamed to b3SetAssertCallback to match Box2D -->
 You may wish to capture assertions in your application. In this case you can use `b3SetAssertCallback()`.
 This allows you to override the debugger break and/or perform your own error handling.
 
@@ -35,7 +34,6 @@ allocated using `b3GetByteCount()`.
 
 ## Logging
 
-<!-- todo_doc: verify if b3SetLogCallback will be renamed to b3SetLogCallback to match Box2D -->
 You can get logging from Box3D using `b3SetLogCallback()`. Logging in Box3D is basic. It is just a
 substitute for `printf`. Logging is mainly used to report invalid input data.
 
@@ -48,8 +46,6 @@ The `b3Version` structure holds the current version so you can query this at run
 b3Version version = b3GetVersion();
 printf("Box3D version %d.%d.%d\n", version.major, version.minor, version.revision);
 ```
-
-<!-- todo_doc: Box2D also exposes compile-time B2_VERSION_MAJOR/MINOR/REVISION macros; add B3_VERSION_* macros or leave runtime-only -->
 
 ## Configuration
 

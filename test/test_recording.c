@@ -946,13 +946,13 @@ static int QueryReplay( void )
 	{
 		b3Pos origin = { 0.0f, 6.0f, 0.0f };
 		b3Vec3 translation = { 0.0f, -8.0f, 0.0f };
-		b3AABB aabb = { { -5.0f, -1.0f, -5.0f }, { 5.0f, 6.0f, 5.0f } };
+		b3AABB aabb = { { -5.0f, -7.0f, -5.0f }, { 5.0f, 0.0f, 5.0f } };
 
 		b3Vec3 proxyPts = { 0.0f, 0.0f, 0.0f };
 		b3ShapeProxy proxy = { &proxyPts, 1, 0.5f };
 		b3Capsule mover = { { 0.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, 0.3f };
 
-		b3World_OverlapAABB( worldId, aabb, filter, QueryReplayOverlapFcn, NULL );
+		b3World_OverlapAABB( worldId, origin, aabb, filter, QueryReplayOverlapFcn, NULL );
 		b3World_OverlapShape( worldId, origin, &proxy, filter, QueryReplayOverlapFcn, NULL );
 		b3World_CastRay( worldId, origin, translation, filter, QueryReplayCastFcn, NULL );
 		b3World_CastRayClosest( worldId, origin, translation, filter );
@@ -981,6 +981,8 @@ static int QueryReplay( void )
 
 	b3ReplayQueryInfo first = b3Replay_GetFrameQuery( player, 0 );
 	ENSURE( first.type == b3_replayQueryOverlapAABB );
+	ENSURE( first.origin.y == 6.0 );
+	ENSURE( first.hitCount > 0 );
 
 	// The ray cast should find at least the ground, so its recorded hit list is non-empty.
 	bool sawCastRay = false;
@@ -1046,7 +1048,7 @@ static int TaggedQuery( void )
 		// Two tagged rays sharing the label "bullet" plus one untagged overlap, every frame.
 		b3World_CastRay( worldId, origin, translation, bullet53, QueryReplayCastFcn, NULL );
 		b3World_CastRay( worldId, origin, translation, bullet54, QueryReplayCastFcn, NULL );
-		b3World_OverlapAABB( worldId, aabb, untagged, QueryReplayOverlapFcn, NULL );
+		b3World_OverlapAABB( worldId, b3Pos_zero, aabb, untagged, QueryReplayOverlapFcn, NULL );
 
 		b3World_Step( worldId, 1.0f / 60.0f, 4 );
 	}
@@ -1686,7 +1688,7 @@ static int AllOps( void )
 	// Pre-step queries
 	b3QueryFilter qfilter = b3DefaultQueryFilter();
 	b3AABB qaabb = { { -10.0f, -5.0f, -10.0f }, { 10.0f, 15.0f, 10.0f } };
-	b3World_OverlapAABB( worldId, qaabb, qfilter, QueryReplayOverlapFcn, NULL );
+	b3World_OverlapAABB( worldId, b3Pos_zero, qaabb, qfilter, QueryReplayOverlapFcn, NULL );
 	b3Pos qorigin = { 0.0f, 15.0f, 0.0f };
 	b3Vec3 proxyPts = { 0.0f, 0.0f, 0.0f };
 	b3ShapeProxy proxy = { &proxyPts, 1, 0.5f };
@@ -1731,7 +1733,7 @@ static int AllOps( void )
 		// Issue queries mid-loop to exercise recording across steps
 		if ( i == 3 )
 		{
-			b3World_OverlapAABB( worldId, qaabb, qfilter, QueryReplayOverlapFcn, NULL );
+			b3World_OverlapAABB( worldId, b3Pos_zero, qaabb, qfilter, QueryReplayOverlapFcn, NULL );
 			b3World_CastRay( worldId, qorigin, qTranslation, qfilter, QueryReplayCastFcn, NULL );
 		}
 

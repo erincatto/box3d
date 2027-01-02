@@ -774,7 +774,7 @@ public:
 		for ( b3AABB box : m_stressBoxes )
 		{
 			query.aabb = box;
-			(void)b3World_OverlapAABB( m_worldId, box, filter, VillageBoxQueryFcn, &query );
+			(void)b3World_OverlapAABB( m_worldId, b3Pos_zero, box, filter, VillageBoxQueryFcn, &query );
 		}
 
 		float boxTime = b3GetMilliseconds( ticks );

@@ -105,7 +105,11 @@ void b3Log( const char* format, ... )
 
 b3Version b3GetVersion( void )
 {
-	return (b3Version){ 0, 2, 0 };
+	return (b3Version){
+		.major = B3_VERSION_MAJOR,
+		.minor = B3_VERSION_MINOR,
+		.revision = B3_VERSION_REVISION,
+	};
 }
 
 bool b3IsDoublePrecision( void )

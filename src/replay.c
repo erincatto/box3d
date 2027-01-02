@@ -1975,11 +1975,12 @@ static void b3RecStashProxy( b3RecDrawQuery* q, const b3ShapeProxy* proxy )
 
 // Tight world-space bounds of a query's swept geometry, so the viewer can frame any query and not
 // just the overlap AABB. Mover and proxy points are origin relative. A cast sweeps the shape from the
-// origin to origin plus translation. The overlap AABB is already a world-space box.
+// origin to origin plus translation.
 static void b3RecComputeQueryBounds( b3RecDrawQuery* q )
 {
 	if ( q->kind == B3_RECQ_OVERLAP_AABB )
 	{
+		q->aabb = b3OffsetAABB( q->aabb, q->origin );
 		return;
 	}
 
@@ -2044,13 +2045,14 @@ static void b3RecDispatch_QueryOverlapAABB( const b3RecArgs_QueryOverlapAABB* a,
 	if ( !rdr->ok )
 		return;
 	b3RecReplayQueryCtx rc = { rdr, rdr->hits, (int)n, 0 };
-	b3World_OverlapAABB( rdr->replayWorldId, a->aabb, a->filter, b3RecReplayOverlapTrampoline, &rc );
+	b3World_OverlapAABB( rdr->replayWorldId, a->origin, a->aabb, a->filter, b3RecReplayOverlapTrampoline, &rc );
 	if ( rc.cursor != (int)n )
 		rdr->diverged = true;
 	if ( rdr->owner )
 	{
 		b3RecDrawQuery* q = b3RecStashQueryBegin( rdr->owner, B3_RECQ_OVERLAP_AABB, rdr->hits, (int)n );
 		q->filter = a->filter;
+		q->origin = a->origin;
 		q->aabb = a->aabb;
 		b3RecComputeQueryBounds( q );
 	}
@@ -3648,8 +3650,8 @@ void b3Replay_DrawFrameQueries( const b3Replay* player, b3DebugDraw* draw, int q
 				break;
 		}
 
-		// Label the selected query at its origin so it reads by name among the others. The overlap AABB
-		// has no origin, so anchor at the box center. Untagged queries (no key) rely on the color alone.
+		// Label the selected query at its origin so it reads by name among the others. Untagged queries
+		// (no key) rely on the color alone.
 		if ( selected && q->key != 0 && draw->drawStringFcn != NULL )
 		{
 			const char* name = NULL;

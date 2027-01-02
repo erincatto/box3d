@@ -3322,7 +3322,7 @@ typedef struct b3ReplayQueryInfo
 	b3ReplayQueryType type; ///< the query type
 	b3QueryFilter filter;	///< the query filter
 	b3AABB aabb;			///< world-space bounds of the query, swept for casts
-	b3Pos origin;			///< query origin (zero for overlap AABB)
+	b3Pos origin;			///< query origin
 	b3Vec3 translation;		///< ray and cast translation
 	int hitCount;			///< number of recorded results
 	uint64_t key;			///< identity key, the hash of (id, name), 0 if untagged

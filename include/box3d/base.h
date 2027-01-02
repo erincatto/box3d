@@ -168,6 +168,15 @@ typedef struct b3Version
 	int revision;
 } b3Version;
 
+/// Significant API and behavior changes.
+#define B3_VERSION_MAJOR 0
+
+/// API changes and features.
+#define B3_VERSION_MINOR 2
+
+/// Bug fixes. No API changes.
+#define B3_VERSION_REVISION 0
+
 /// Get the current version of Box3D
 B3_API b3Version b3GetVersion( void );
 

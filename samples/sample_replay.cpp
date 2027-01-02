@@ -1674,10 +1674,7 @@ public:
 		}
 		ImGui::Text( "category 0x%016" PRIx64, q.filter.categoryBits );
 		ImGui::Text( "mask     0x%016" PRIx64, q.filter.maskBits );
-		if ( q.type != b3_replayQueryOverlapAABB )
-		{
-			ImGui::Text( "origin   (%.2f, %.2f, %.2f)", q.origin.x, q.origin.y, q.origin.z );
-		}
+		ImGui::Text( "origin   (%.2f, %.2f, %.2f)", q.origin.x, q.origin.y, q.origin.z );
 		// Translation is the ray or sweep vector. Overlaps and collide-mover leave it zero.
 		if ( q.type == b3_replayQueryCastRay || q.type == b3_replayQueryCastRayClosest || q.type == b3_replayQueryCastShape ||
 			 q.type == b3_replayQueryCastMover )

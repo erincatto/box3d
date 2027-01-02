@@ -77,10 +77,12 @@ b3AABB aabb;
 aabb.lowerBound = (b3Vec3){-1.0f, -1.0f, -1.0f};
 aabb.upperBound = (b3Vec3){1.0f, 1.0f, 1.0f};
 b3QueryFilter filter = b3DefaultQueryFilter();
-b3World_OverlapAABB(myWorldId, aabb, filter, MyOverlapCallback, &myGame);
+b3World_OverlapAABB(myWorldId, b3Pos_zero, aabb, filter, MyOverlapCallback, &myGame);
 ```
 
-<!-- todo_doc: Box2D added a b2Pos origin argument to OverlapAABB for large-world precision. Update this section and large_worlds.md if Box3D adds b3Pos origin to b3World_OverlapAABB. -->
+The query geometry is relative to the `b3Pos` origin. Near the world origin pass `b3Pos_zero` and
+world coordinates, as here. The origin matters for [large worlds](@ref large-worlds), where it keeps
+distant queries precise.
 
 Do not make any assumptions about the order of the callback. The order shapes are returned to your
 callback may seem arbitrary.
@@ -103,10 +105,6 @@ b3Sphere sphere = {b3Vec3_zero, 0.2f};
 b3ShapeProxy proxy = b3MakeProxy(&sphere.center, 1, sphere.radius);
 b3World_OverlapShape(myWorldId, b3Pos_zero, &proxy, grenadeFilter, MyOverlapCallback, &myGame);
 ```
-
-The query geometry is relative to the `b3Pos` origin. Near the world origin pass `b3Pos_zero` and
-world coordinates, as here. The origin matters for [large worlds](@ref large-worlds), where it keeps
-distant queries precise.
 
 See the **Collision : Overlap World** sample for details.
 

@@ -3175,8 +3175,10 @@ static bool TreeQueryCallback( int proxyId, uint64_t userData, void* context )
 	return result;
 }
 
-void b3World_OverlapAABB( b3WorldId worldId, b3AABB aabb, b3QueryFilter filter, b3OverlapResultFcn* fcn, void* context )
+void b3World_OverlapAABB( b3WorldId worldId, b3Pos origin, b3AABB aabb, b3QueryFilter filter, b3OverlapResultFcn* fcn,
+						  void* context )
 {
+	B3_CHECK_INPUT( b3IsValidPos( origin ) );
 	B3_CHECK_INPUT( b3IsValidAABB( aabb ) );
 
 	b3World* world = b3GetUnlockedWorldFromId( worldId );
@@ -3191,6 +3193,7 @@ void b3World_OverlapAABB( b3WorldId worldId, b3AABB aabb, b3QueryFilter filter, 
 		b3RecQueryBegin( &recWriter, context, filter.id, filter.name );
 		recWriter.userFcn.overlapFcn = fcn;
 		b3RecW_WORLDID( &recWriter.buf, worldId );
+		b3RecW_POSITION( &recWriter.buf, origin );
 		b3RecW_AABB( &recWriter.buf, aabb );
 		b3RecW_QUERYFILTER( &recWriter.buf, filter );
 		recWriter.countOffset = b3RecReserveU32( &recWriter.buf );
@@ -3198,11 +3201,14 @@ void b3World_OverlapAABB( b3WorldId worldId, b3AABB aabb, b3QueryFilter filter, 
 		context = &recWriter;
 	}
 
+	b3AABB worldBox = b3OffsetAABB( aabb, origin );
+
 	WorldQueryContext worldContext = { world, fcn, filter, context };
 
 	for ( int i = 0; i < b3_bodyTypeCount; ++i )
 	{
-		b3DynamicTree_OverlapAABB( world->broadPhase.trees + i, aabb, filter.maskBits, false, TreeQueryCallback, &worldContext );
+		b3DynamicTree_OverlapAABB( world->broadPhase.trees + i, worldBox, filter.maskBits, false, TreeQueryCallback,
+								   &worldContext );
 	}
 
 	if ( world->recording != NULL )
@@ -3212,16 +3218,19 @@ void b3World_OverlapAABB( b3WorldId worldId, b3AABB aabb, b3QueryFilter filter, 
 	}
 }
 
-void b3World_OverlapAABB_Static( b3WorldId worldId, b3AABB aabb, b3QueryFilter filter, b3OverlapResultFcn* fcn,
-								 void* context )
+void b3World_OverlapAABB_Static( b3WorldId worldId, b3Pos origin, b3AABB aabb, b3QueryFilter filter,
+								 b3OverlapResultFcn* fcn, void* context )
 {
+	B3_CHECK_INPUT( b3IsValidPos( origin ) );
 	B3_CHECK_INPUT( b3IsValidAABB( aabb ) );
 
 	b3World* world = b3GetWorldFromId( worldId );
 
+	b3AABB worldBox = b3OffsetAABB( aabb, origin );
+
 	WorldQueryContext worldContext = { world, fcn, filter, context };
-	b3DynamicTree_QueryRelaxed( world->broadPhase.trees + b3_staticBody, aabb, filter.maskBits, false, TreeQueryCallback,
-								&worldContext );
+	b3DynamicTree_QueryRelaxed( world->broadPhase.trees + b3_staticBody, worldBox, filter.maskBits, false,
+								TreeQueryCallback, &worldContext );
 }
 
 typedef struct WorldOverlapContext

@@ -41,8 +41,7 @@ typedef enum b3RecQueryKind
 } b3RecQueryKind;
 
 // Per-frame draw record for one query call. Self-contained (no aliased pointers) so the player's
-// frameQueries array can grow with a plain memcpy. Geometry is origin relative except the overlap
-// AABB, which is world space in 3D.
+// frameQueries array can grow with a plain memcpy.
 typedef struct b3RecDrawQuery
 {
 	int kind;

@@ -40,7 +40,7 @@ quaternions in both modes, so the trig and cross-platform determinism properties
 
 The public API uses these types wherever it accepts or returns a world position such as
 `b3BodyDef::position`, `b3Body_GetPosition` / `b3Body_GetTransform`, and `b3Body_SetTransform`. The
-ray-cast, shape overlap, shape cast, and mover queries also specify an origin in double-precision.
+ray-cast, overlap, shape cast, and mover queries also specify an origin in double-precision.
 
 With double-precision **on**, `b3Pos` and `b3Vec3` are distinct structs for type safety. Code that
 passed a `b3Vec3` where a world position is now required no longer compiles. Boundary helpers convert
@@ -66,24 +66,22 @@ which makes performance dip.
 
 ## Query origins
 
-`b3World_OverlapShape`, `b3World_CastShape`, `b3World_CastRay`, `b3World_CastRayClosest`,
-`b3Shape_CastRay`, `b3World_CastMover`, and `b3World_CollideMover` all take a `b3Pos` origin, and
-the query geometry is relative to that origin: the proxy points, the ray translation (whose origin
-is the ray start), the mover capsule, and the planes `b3World_CollideMover` returns.
-
-<!-- todo_doc: Box2D also takes a b2Pos origin in OverlapAABB. Update this section if b3World_OverlapAABB gains a b3Pos origin parameter. -->
+Every spatial query (`b3World_OverlapAABB`, `b3World_OverlapShape`, `b3World_CastShape`,
+`b3World_CastRay`, `b3World_CastRayClosest`, `b3Shape_CastRay`, `b3World_CastMover`, and
+`b3World_CollideMover`) takes a `b3Pos` origin, and the query geometry is relative to that origin:
+the overlap AABB and proxy points, the cast proxy, the ray translation (whose origin is the ray
+start), the mover capsule, and the planes `b3World_CollideMover` returns.
 
 I recommend using an origin that is close to the query shape and making the shape relative to that
 origin. Do this even when not using double-precision to make it easier to switch to double-precision
-in the future. For example, this shape overlap query uses a distant point as the origin and the
-sphere has small coordinates relative to that origin:
+in the future. For example, this overlap query uses a distant point as the origin and the box has
+small coordinates relative to that origin:
 
 ```c
-// A precise overlap around a distant point
+// A precise pick box around a distant point
 b3Pos origin = {1000.0, 0.0, -2000.0};
-b3Sphere sphere = {b3Vec3_zero, 0.2f};
-b3ShapeProxy proxy = b3MakeProxy(&sphere.center, 1, sphere.radius);
-b3World_OverlapShape(worldId, origin, &proxy, filter, MyCallback, &ctx);
+b3AABB box = {{-0.001f, -0.001f, -0.001f}, {0.001f, 0.001f, 0.001f}};
+b3World_OverlapAABB(worldId, origin, box, filter, MyCallback, &ctx);
 ```
 
 Internally, broad-phase bounds are converted to world float with outward rounding so they are

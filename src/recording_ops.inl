@@ -243,7 +243,8 @@ B3_REC_OP( 0x72, RevoluteJointSetMaxSpringTorque, RET_NONE, ARG( JOINTID, joint 
 
 // Spatial queries. Inputs flow through the manifest (reader side). The hit tail and result are
 // hand-written in recording.c / recording_replay.c since they are variable length.
-B3_REC_OP( 0xE8, QueryOverlapAABB, RET_NONE, ARG( WORLDID, world ) ARG( AABB, aabb ) ARG( QUERYFILTER, filter ) )
+B3_REC_OP( 0xE8, QueryOverlapAABB, RET_NONE,
+		   ARG( WORLDID, world ) ARG( POSITION, origin ) ARG( AABB, aabb ) ARG( QUERYFILTER, filter ) )
 B3_REC_OP( 0xE9, QueryOverlapShape, RET_NONE,
 		   ARG( WORLDID, world ) ARG( POSITION, origin ) ARG( SHAPEPROXY, proxy ) ARG( QUERYFILTER, filter ) )
 B3_REC_OP( 0xEA, QueryCastRay, RET_NONE,

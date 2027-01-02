@@ -154,6 +154,7 @@ static int LargeWorldBulletTest( void )
 
 typedef struct QueryResult
 {
+	bool aabbHit;
 	bool castHit;
 	float castRelX; // shape cast hit point x relative to the base
 	bool overlapHit;
@@ -217,6 +218,12 @@ static QueryResult RunQueries( float baseX )
 
 	QueryResult result = { 0 };
 
+	// AABB centered on the box
+	b3AABB queryBox = { { -0.5f, -0.5f, -0.5f }, { 0.5f, 0.5f, 0.5f } };
+	bool aabbHit = false;
+	b3World_OverlapAABB( worldId, base, queryBox, b3DefaultQueryFilter(), QueryOverlapCallback, &aabbHit );
+	result.aabbHit = aabbHit;
+
 	// Sphere proxy swept from the left into the box, hitting the left face at relative x = -1
 	b3Vec3 castPoint = { -5.0f, 0.0f, 0.0f };
 	b3ShapeProxy castProxy = { &castPoint, 1, 0.25f };
@@ -264,6 +271,7 @@ static QueryResult RunQueries( float baseX )
 static int LargeWorldQueryTest( void )
 {
 	QueryResult origin = RunQueries( 0.0f );
+	ENSURE( origin.aabbHit );
 	ENSURE( origin.castHit );
 	ENSURE( origin.overlapHit );
 	ENSURE( origin.moverFraction < 1.0f );
@@ -276,6 +284,7 @@ static int LargeWorldQueryTest( void )
 
 #if defined( BOX3D_DOUBLE_PRECISION )
 	QueryResult far = RunQueries( 1.0e7f );
+	ENSURE( far.aabbHit );
 	ENSURE( far.castHit );
 	ENSURE( far.overlapHit );
 	ENSURE( far.moverFraction < 1.0f );

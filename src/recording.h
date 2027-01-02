@@ -47,7 +47,7 @@ typedef struct b3World b3World;
 #define B3_REC_MAGIC 0x43523342u
 
 // Major recording version is bumped when writers change.
-#define B3_REC_VERSION_MAJOR 11
+#define B3_REC_VERSION_MAJOR 12
 
 // Minor tracks op-stream additions that keep the 48 byte header shape.
 #define B3_REC_VERSION_MINOR 0
